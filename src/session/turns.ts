@@ -37,6 +37,9 @@ export class Turns {
   private undone: Undone[] = []
   /** Tree at the first prompt of the session: the base of /diff. */
   base?: string
+  /** What waits to go with the person's next message (a terminal's context, harness context.md
+   *  §12): taken as a turn of theirs starts, never by one the harness starts. */
+  attach?: () => string[]
 
   constructor(
     private engine: Engine,
@@ -62,7 +65,8 @@ export class Turns {
     this.current = { ...turn }
     this.engine.o.bus.emit({ type: "task", state: "start", turnId })
     try {
-      return await this.engine.prompt(text, extra, shown, { ...meta, turnId })
+      const waiting = meta.machine ? [] : (this.attach?.() ?? [])
+      return await this.engine.prompt(text, waiting.length ? [...extra, ...waiting] : extra, shown, { ...meta, turnId })
     } finally {
       this.current = undefined
       turn.after = this.snaps?.track()

@@ -492,7 +492,7 @@ export function planReplyFrom(answer: any, maxMode?: Mode): PlanReply {
 // What the model was given beside the words typed — attachments, and a session note
 // (session/prefix.ts) — is not shown as typed.
 // The editor's block (acp.md *Editor context in a prompt*) is the client's word, not the person's.
-const ATTACHMENT = { test: (t: string) => /^<(file|directory|shell|image) /.test(t) || t.startsWith("<editor>\n") || isNote(t) }
+const ATTACHMENT = { test: (t: string) => /^<(file|directory|shell|image) /.test(t) || t.startsWith("<editor>\n") || t.startsWith("<terminal>\n") || isNote(t) }
 
 /** A stored session as turns the web UI can draw: each person's message, then what the
  *  model said, thought and ran in answer, up to the next one. A message's attachments are chips,

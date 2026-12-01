@@ -13,12 +13,16 @@ import { Root } from "./app.tsx"
 import { discardOnExit, releaseForResume } from "../acp/share.ts"
 import { FirstRun } from "./components/firstrun.tsx"
 import { TuiContext } from "./context.ts"
+import { publishState } from "../terminal/tui.ts"
 import { createView } from "./state.ts"
 import { DEFAULT_THEME, loadTheme, markdownStyle, paintBackground, reasoningStyle } from "./theme.ts"
 
 export interface TuiOptions extends Omit<AppOptions, "asker"> {
   /** Resume this session id, or "last" for the newest in this project. */
   resume?: string
+  /** What a LLeMbas terminal showed, read from `--terminal-context` already: it goes with the
+   *  person's first message (harness acp.md, *A terminal as the client*). */
+  terminalContext?: import("../terminal/context.ts").TerminalContext
 }
 
 /** Everything that exists before the session: the first-run questions, then the app. */
@@ -57,6 +61,8 @@ export function Boot(p: { options: TuiOptions; onQuit: () => void; onReload?: (a
     if (warning) view.info(warning, "warn")
     for (const w of a.loaded.warnings) view.info(w, "warn")
     for (const n of notes) view.info(n)
+    // The transcript's one line for what the terminal showed — not the content.
+    if (p.options.terminalContext && a.terminal) view.info(a.terminal.accept(p.options.terminalContext, { next: true }))
     const resume = p.options.resume
     if (resume) {
       // The last one somebody said something in: not the empty one an earlier start left.
@@ -147,6 +153,9 @@ export async function runTui(o: TuiOptions): Promise<{ reload?: string[] }> {
   renderer.once("destroy", () => done())
   let reload: string[] | undefined
   let app: App | undefined
+  // In a LLeMbas terminal the session's state is published for its bars, and emptied on every
+  // way out — this one's end, and an error's (src/terminal/tui.ts).
+  let published: { stop(): void } | undefined
   const onReload = (args: string[]) => {
     reload = args
     quit()
@@ -158,17 +167,19 @@ export async function runTui(o: TuiOptions): Promise<{ reload?: string[] }> {
   // Left on, every move of the mouse types escape codes into the shell afterwards.
   const fatal = (e: unknown) => {
     if (!renderer.isDestroyed) renderer.destroy()
+    published?.stop()
     process.stderr.write(`lembas: ${e instanceof ModelError || e instanceof ConfigError ? e.message : e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`)
     process.exit(1)
   }
   process.on("uncaughtException", fatal)
   process.on("unhandledRejection", fatal)
   try {
-    await render(() => <Boot options={o} onQuit={quit} onReload={onReload} onApp={(a) => (app = a)} />, renderer)
+    await render(() => <Boot options={o} onQuit={quit} onReload={onReload} onApp={(a) => ((app = a), (published = publishState(a, renderer)))} />, renderer)
   } catch (e) {
     fatal(e)
   }
   await finished
+  published?.stop()
   // Every way out — /quit, ctrl+c twice, ctrl+d, SIGTERM, SIGHUP — ends here, after the renderer
   // and with it the Share are gone: a session nobody said anything in goes with the
   // terminal. Not on /reload, which starts again on this very session. Bounded: leaving must not

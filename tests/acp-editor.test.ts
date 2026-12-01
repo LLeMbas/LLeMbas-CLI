@@ -127,7 +127,7 @@ test("initialize: editor and media are listed; fs on the link only", async () =>
   fake = fakeProvider([])
   config(fake.url)
   const stdio = await editor()
-  expect(stdio.init._meta.lembas.harness_spec).toBe("3.11.0")
+  expect(stdio.init._meta.lembas.harness_spec).toBe("3.12.0")
   expect(stdio.init._meta.lembas.capabilities).toContain("editor")
   expect(stdio.init._meta.lembas.capabilities).toContain("media")
   expect(stdio.init._meta.lembas.capabilities).not.toContain("fs")

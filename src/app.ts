@@ -29,6 +29,7 @@ import type { SubagentResult } from "./tool/task.ts"
 import type { Client, ResolvedModel } from "./provider/types.ts"
 import { modelTitle, firstReply, promptTitle } from "./session/title.ts"
 import { Turns } from "./session/turns.ts"
+import { TerminalSession } from "./terminal/session.ts"
 import { outstanding, type Outstanding } from "./session/outstanding.ts"
 import { Snapshots } from "./git/snapshot.ts"
 import { CWD_META, REMOTE_META, SCHEDULED_META, SCHEDULED_MODEL_META, Store } from "./session/store.ts"
@@ -90,6 +91,10 @@ export interface AppOptions {
   /** Scheduled work, or a one-shot run with nobody at it (harness interactive.md §2): never on an
    *  interactive-only model — not at the start, by a switch, or in a subagent. */
   automated?: true
+  /** The LLeMbas terminal this session runs in (harness acp.md, *A terminal as the client*):
+   *  given by the TUI and `lembas run` only — never for a session on the link or an editor's —
+   *  and only when LLEMBAS_TTY is set. Absent: nothing of it applies. */
+  terminal?: import("./terminal/env.ts").TerminalEnv
 }
 
 const UNATTENDED: Record<Mode, string | undefined> = {
@@ -118,6 +123,9 @@ export interface App {
   /** The subagents the task tool offers (built-in, global, and a trusted project's), as of start. */
   agents: import("./project/agents.ts").AgentSpec[]
   store: Store | undefined
+  /** This session's side of a LLeMbas terminal: the context the person sent, the pane they
+   *  showed. Undefined outside one. */
+  terminal?: import("./terminal/session.ts").TerminalSession
   /** Every model the server serves, by its id there, in its order. */
   modelRefs(): string[]
   /** A ref in any form it may be written in (the old `<login>/<model>` too) as the ref the
@@ -381,6 +389,8 @@ export function createApp(o: AppOptions): App {
     planDir,
     projectDir: project.dir,
   }
+  // A LLeMbas terminal's own session: the context the person sends from a pane, and that pane.
+  const terminal = o.terminal ? new TerminalSession(o.terminal, project.root) : undefined
   const baseToolCtx = () => ({
     root: project.root,
     cwd: o.cwd,
@@ -772,7 +782,13 @@ export function createApp(o: AppOptions): App {
     compaction,
     background: (call, needed) => backgroundFor(engine.model, call, needed),
     perm,
-    toolCtx: { ...baseToolCtx(), jobs: { registry, owner: baseOwner }, team: { get runtime() { return teamRt }, as: TEAM.names.lead } },
+    toolCtx: {
+      ...baseToolCtx(),
+      jobs: { registry, owner: baseOwner },
+      team: { get runtime() { return teamRt }, as: TEAM.names.lead },
+      // The main agent's alone (the spec's `offered: main`): a subagent's context has none.
+      ...(terminal ? { terminal: { executable: terminal.executable, pane: () => terminal.pane() } } : {}),
+    },
     system: (m, current, plan, ch) => system(m, current, ch, undefined, undefined, plan),
     team: {
       fix: (ref, offered) => teamRt.team.fix(ref, offered),
@@ -974,6 +990,7 @@ export function createApp(o: AppOptions): App {
   const snapshots = o.snapshots === false ? undefined : new Snapshots(project.root, project.gitRoot)
   engine.busyInput = loaded.config.busy_input ?? "steer"
   const turns = new Turns(engine, snapshots, store)
+  if (terminal) turns.attach = () => [terminal.take()].filter((b): b is string => b !== undefined)
   // By provider for an instance's models (`deepseek/deepseek-flash`), src/provider/refs.ts.
   const modelRefs = () => loaded.refs.map((r) => r.ref)
   /** Where a background call that would use `m` goes when `m` is interactive-only (harness
@@ -1168,6 +1185,7 @@ export function createApp(o: AppOptions): App {
       return on ? notAutomated(engine.model) : undefined
     },
     settings,
+    ...(terminal ? { terminal } : {}),
     memory,
     projectMemory,
     mcp,
@@ -1229,6 +1247,9 @@ export function createApp(o: AppOptions): App {
       teamRt.reset(newTeam())
       // A new session is this app's own kind again, whatever the one before it was.
       kind = o.kind ?? "terminal"
+      // What the person showed a session they talked in is not the next one's; what they sent one
+      // nobody had said anything in yet (a start, then /new or a resume) goes with them.
+      if (engine.messages.length) terminal?.reset()
       engine.newSession(s?.id)
       turns.reset()
       if (s) bus.emit({ type: "session", id: s.id, model: engine.model.ref, mode: engine.mode })
@@ -1250,6 +1271,7 @@ export function createApp(o: AppOptions): App {
       } catch {
         kind = o.kind ?? "terminal"
       }
+      if (engine.messages.length) terminal?.reset()
       engine.resume(id, store.context(id))
       // …and it is on its own model again, as it was — not on what a new session here would
       // start on. One with no model kept leaves an interactive-only model for the start order's

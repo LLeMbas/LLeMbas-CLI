@@ -1,6 +1,7 @@
 // Built-in slash commands; custom markdown commands, skills and MCP prompts join them in the
 // palette.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
+import { terminalCommands } from "../terminal/command.ts"
 import { join } from "node:path"
 import { paths } from "../config/paths.ts"
 import { asMode, MODES, type Mode } from "../config/schema.ts"
@@ -1389,6 +1390,8 @@ export const COMMANDS: Command[] = [
     description: "start again on this session — the installed binary (after an update) and every config file read afresh",
     run: (c) => c.reload(),
   },
+  // In a LLeMbas terminal only: /terminal-context (src/terminal/command.ts).
+  ...terminalCommands(),
   { name: "quit", aliases: ["exit", "q"], description: "leave", run: (c) => c.quit() },
 ]
 

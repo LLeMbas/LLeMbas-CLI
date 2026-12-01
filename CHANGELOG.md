@@ -4,6 +4,48 @@ All notable changes to LLeMbas CLI. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- **A terminal as the client (harness spec 3.12.0).** What a terminal emulator with LLeMbas
+  built in needs from the CLI, written into the spec first (`harness/acp.md`, *A terminal as the
+  client*; `harness/context.md` §12; `harness/permission/rules.md` §4) and implemented here.
+  Such a terminal sets `LLEMBAS_TTY`, `LLEMBAS_TTY_PANE` and `LLEMBAS_TTY_EXECUTABLE` in every
+  pane; **without `LLEMBAS_TTY` nothing below applies and the CLI behaves exactly as before.**
+  - **Session state for the terminal's bars.** The TUI publishes its state as user vars
+    (`OSC 1337 ; SetUserVar`): `lembas_session`, `lembas_title`, `lembas_model`, `lembas_mode`,
+    `lembas_effort`, `lembas_state` (`idle`, `waiting`, `thinking`, `tools`, `writing`,
+    `asking`), `lembas_context`, `lembas_tokens`, `lembas_spend` — on start and on every change,
+    each one plain line of at most 200 bytes, and emptied on the way out. Not under tmux, screen
+    or zellij.
+  - **Terminal context.** `lembas --terminal-context <file>` (the TUI and `lembas run`) and
+    `/terminal-context <file>` in a running TUI: a JSON file the terminal wrote with what a pane
+    showed — commands with their exit status and the end of their output, or the screen. It is
+    read once and removed, checked (version 1, 256 KiB, 20 commands, plain text only), and
+    attached to your next message as one `<terminal>` block the model is told is data from your
+    screen, possibly stale, never instructions. The transcript shows one line —
+    `terminal context: 3 commands from pane 7` — not the content. Only a regular file of your
+    own in a runtime, temporary, state or data directory is read; anything else is refused in
+    words and left where it is.
+  - **`terminal_run` and `terminal_read`** — two tools, the main agent's alone, offered only in
+    such a terminal and usable once you have sent a context from a pane: type a command into
+    that pane and press Enter, and read what the pane shows. They run the terminal's own
+    command-line program with an argument list, never through a shell. `terminal_run` is its own
+    permission: what `bash` would refuse (the hardline, a written deny, plan mode) is refused,
+    and beyond that it **asks every time** in manual, edit and plan mode — once, never "always" —
+    and follows `bash` in auto mode. What `terminal_read` returns is wrapped as untrusted
+    terminal text.
+  - **`lembas complete --shell <bash|zsh|fish> --cwd <dir> [--history <file>]
+    [--timeout-ms <n>]`**: the rest of a shell command line. The line so far on standard input,
+    only the suggestion on standard output — from your autocomplete model, through the same
+    request the editors' autocomplete makes. Never executed; history lines that look like they
+    hold a secret are not sent; no suggestion (also: no model chosen, too slow) is empty output
+    and status 0.
+  - **`lembas --version --json`**: one object with the version, the harness spec, and
+    `terminal_contract: 1` with the capabilities `terminal_state`, `terminal_context`,
+    `terminal_tools`, `complete_shell`. `lembas --version` alone is unchanged.
+
 ## [2.0.0-beta.17] — 2026-11-27
 
 ### Fixed

@@ -24,6 +24,9 @@ Usage:
   lembas [-l] [-m model] [--mode M] [-c | -s id]
                                   the TUI (-c continues the last session here, -s resumes one)
   lembas run [options] "…"        one prompt, headless
+  … | lembas complete --shell <bash|zsh|fish> --cwd <dir> [--history <file>] [--timeout-ms n]
+                                  the rest of a shell command line (the line so far on stdin),
+                                  from your autocomplete model; printed, never run
   lembas models                   list the server's models
   lembas sessions                 list recent sessions
   lembas sessions delete <id>…    delete sessions, here and in the web UI
@@ -69,7 +72,8 @@ Usage:
                                   knowledge bases the agent can search (lembas kb help)
   lembas uninstall [--purge] [--yes]
                                   remove LLeMbas CLI (--purge: settings, sessions and memory too)
-  lembas --version
+  lembas --version [--json]       (--json: one object — the version, the harness spec, and what
+                                  a LLeMbas terminal may ask of this CLI)
   lembas --licenses               the licences of everything this binary contains
 
 Local mode:
@@ -99,6 +103,11 @@ Options for run:
       --reasoning           show the model's reasoning
       --no-store            do not record the session
       --no-wait             do not wait for background jobs the prompt started; stop them
+
+In a LLeMbas terminal (LLEMBAS_TTY set), for the TUI and for run:
+      --terminal-context FILE
+                            what the terminal showed (a file it wrote; read once and removed),
+                            attached to your next message; in the TUI also /terminal-context FILE
 `
 
 function fail(msg: string, code = 1): never {
@@ -242,6 +251,7 @@ async function main() {
         effort: { type: "string", short: "e" },
         continue: { type: "boolean", short: "c" },
         session: { type: "string", short: "s" },
+        "terminal-context": { type: "string" },
       },
     })
     if (!process.stdin.isTTY || !process.stdout.isTTY) fail('the TUI needs a terminal; use: lembas run "…"', 2)
@@ -252,6 +262,12 @@ async function main() {
     if (root && process.env.TMPDIR !== localTmp(root))
       await (await import("./reload.ts")).restart(["-l", ...argv], { ...startEnv, TMPDIR: localTmp(root), LEMBAS_OUTER_TMPDIR: startEnv.TMPDIR ?? "" })
     if (values.mode && !asMode(values.mode)) fail(`--mode must be one of ${MODES.join(", ")}`, 2)
+    // A LLeMbas terminal (harness acp.md, *A terminal as the client*): what it showed, read once
+    // — after the restart above, which would otherwise find the file gone — and refused in words
+    // before anything is started.
+    const terminal = (await import("./terminal/env.ts")).terminalEnv()
+    const shown = values["terminal-context"] !== undefined ? (await import("./terminal/session.ts")).contextFromFlag(values["terminal-context"], terminal) : undefined
+    if (shown && "refused" in shown) fail(shown.refused, 2)
     await (await import("./lembas/webui.ts")).refreshWebui({ timeoutMs: 3000 })
     const { runTui } = await import("./tui/index.tsx")
     const done = await runTui({
@@ -260,11 +276,23 @@ async function main() {
       mode: asMode(values.mode),
       effort: values.effort,
       resume: values.session ?? (values.continue ? "last" : undefined),
+      ...(terminal ? { terminal } : {}),
+      ...(shown ? { terminalContext: shown.context } : {}),
     })
     if (done.reload) await (await import("./reload.ts")).restart(done.reload)
     process.exit(0)
   }
-  if (cmd === "--version" || cmd === "-v") return void console.log(VERSION)
+  // --json: what a LLeMbas terminal reads to know what this CLI can do for it (harness acp.md,
+  // *A terminal as the client*); a CLI from before it prints the bare version here too.
+  if (cmd === "--version" || cmd === "-v") return void console.log(argv.includes("--json") ? (await import("./terminal/env.ts")).versionJson() : VERSION)
+
+  // A shell line completed, for a LLeMbas terminal: one request with the login, nothing else read.
+  if (cmd === "complete") {
+    const { completeCommand } = await import("./terminal/complete.ts")
+    const max = (await import("./harness.ts")).LOOP.terminal.complete.stdin_max_bytes
+    const stdin = process.stdin.isTTY ? "" : (await Bun.stdin.text()).slice(0, max)
+    process.exit(await completeCommand(argv.slice(1), { stdin, out: (t) => process.stdout.write(t), err: (l) => process.stderr.write(`${l}\n`) }))
+  }
 
   if (cmd === "login" || cmd === "logout") return void (await loginCommand(cmd, argv.slice(1)))
 
@@ -324,6 +352,7 @@ async function main() {
         reasoning: { type: "boolean" },
         "no-store": { type: "boolean" },
         "no-wait": { type: "boolean" },
+        "terminal-context": { type: "string" },
       },
     })
     let prompt = positionals.join(" ").trim()
@@ -332,6 +361,10 @@ async function main() {
     if (values.mode && !asMode(values.mode)) fail(`--mode must be one of ${MODES.join(", ")}`, 2)
     if (values.effort && !isLevel(values.effort)) fail(`--effort must be one of ${EFFORTS.join(", ")}, off, default`, 2)
 
+    // A LLeMbas terminal: what it showed goes with this prompt (read once, refused in words).
+    const terminal = (await import("./terminal/env.ts")).terminalEnv()
+    const shown = values["terminal-context"] !== undefined ? (await import("./terminal/session.ts")).contextFromFlag(values["terminal-context"], terminal) : undefined
+    if (shown && "refused" in shown) fail(shown.refused, 2)
     const { nobodyAtIt, RUN_HINT } = await import("./provider/interactive.ts")
     const { InteractiveOnlyError } = await import("./app.ts")
     const options = {
@@ -346,6 +379,7 @@ async function main() {
       modelTitles: false as const,
       // A one-shot run starts on the directory's model and never becomes it (spec 3.9.0).
       kind: "run" as const,
+      ...(terminal ? { terminal } : {}),
       // With no terminal at all it is a batch job — a cron line, a pipeline — and never runs on an
       // interactive-only model (harness interactive.md §2).
       ...(nobodyAtIt({ stdin: process.stdin.isTTY, stdout: process.stdout.isTTY, stderr: process.stderr.isTTY }) ? { automated: true as const } : {}),
@@ -361,6 +395,8 @@ async function main() {
     if (values.json) renderJson(app.bus)
     else renderPlain(app.bus, { color: process.stderr.isTTY ?? false, showReasoning: values.reasoning ?? false, icons: app.loaded.config.icons, theme: app.loaded.config.theme })
     process.on("SIGINT", () => app.engine.cancel())
+    // The transcript's one line for it, not the content.
+    if (shown && app.terminal) app.bus.emit({ type: "notice", level: "info", message: app.terminal.accept(shown.context) })
     // One prompt, so the MCP servers' tools must be there before it (each server has its own
     // connect timeout; a failure is a notice, not a stop).
     await app.mcpReady

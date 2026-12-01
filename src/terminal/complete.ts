@@ -1,0 +1,165 @@
+// A shell line completed (harness/acp.md, *A terminal as the client*): `lembas complete --shell`.
+// The line so far on standard input, the suggested rest of it on standard output — from the
+// account's autocomplete model, through the same request `_lembas/complete` makes.
+//
+// No session, no project, no configuration but the login; no tool. What comes back is model
+// output: one plain line for the terminal to show, never run here.
+import { closeSync, fstatSync, openSync, readSync } from "node:fs"
+import { homedir } from "node:os"
+import { isAbsolute, resolve } from "node:path"
+import { parseArgs } from "node:util"
+import { completeOnServer, currentLogin, NOT_LOGGED_IN, type Login } from "../acp/editor.ts"
+import { RpcError } from "../acp/rpc.ts"
+import { LOOP } from "../harness.ts"
+import { fillPrompt } from "../prompt/fill.ts"
+import { ESCAPES, saidDir } from "./context.ts"
+
+const C = LOOP.terminal.complete
+const TX = C.texts
+
+export type Shell = "bash" | "zsh" | "fish"
+export const isShell = (s: unknown): s is Shell => typeof s === "string" && (C.shells as string[]).includes(s)
+
+const SECRET = new RegExp(C.history_secret, "i")
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g
+
+/** The commands of a history file's text, oldest first, as the shell writes them. */
+export function historyCommands(text: string, shell: Shell): string[] {
+  const out: string[] = []
+  const lines = text.split("\n")
+  if (shell === "fish") {
+    for (const l of lines) if (l.startsWith("- cmd: ")) out.push(l.slice(7).replace(/\\n/g, " ").replace(/\\\\/g, "\\"))
+    return out
+  }
+  let cont = ""
+  for (let l of lines) {
+    if (shell === "zsh") {
+      // A command continued over lines ends each line but the last with a backslash.
+      if (cont) {
+        l = `${cont} ${l}`
+        cont = ""
+      } else l = l.replace(/^: \d+:\d+;/, "")
+      if (l.endsWith("\\")) {
+        cont = l.slice(0, -1)
+        continue
+      }
+    } else if (/^#\d+$/.test(l)) continue
+    out.push(l)
+  }
+  return out
+}
+
+/** The last commands of a history that are sent: one plain line each, none that looks as if it
+ *  holds a secret, none that repeats the one before it (`kind: history`). */
+export function recentCommands(text: string, shell: Shell, max = C.history_lines): string[] {
+  const out: string[] = []
+  for (const raw of historyCommands(text, shell)) {
+    const line = raw.replace(ESCAPES, "").replace(CONTROL, " ").replace(/\s+/g, " ").trim().slice(0, C.history_line_max_chars)
+    if (!line || SECRET.test(line) || out[out.length - 1] === line) continue
+    out.push(line)
+  }
+  return out.slice(-max)
+}
+
+/** The end of a history file — its last `history_read_bytes`, from the first whole line. Empty
+ *  when it cannot be read: a history is a help, never a reason to fail. */
+export function readHistoryTail(file: string): string {
+  let fd: number
+  try {
+    fd = openSync(file, "r")
+  } catch {
+    return ""
+  }
+  try {
+    const s = fstatSync(fd)
+    if (!s.isFile()) return ""
+    const want = Math.min(s.size, C.history_read_bytes)
+    const buf = Buffer.alloc(want)
+    const got = readSync(fd, buf, 0, want, s.size - want)
+    const text = buf.subarray(0, got).toString("utf8")
+    return s.size > want ? text.slice(text.indexOf("\n") + 1) : text
+  } catch {
+    return ""
+  } finally {
+    closeSync(fd)
+  }
+}
+
+/** The request's `prefix`: a prompt made for a command line (`kind: shell_prompt`). */
+export function shellPrompt(o: { shell: Shell; cwd: string; line: string; history?: string[]; home?: string }): string {
+  const cwd = saidDir(o.cwd, "", o.home ?? homedir()).replace(CONTROL, " ")
+  const head = [fillPrompt(TX.shell, { shell: o.shell }), fillPrompt(TX.cwd, { cwd })]
+  if (o.history?.length) head.push(TX.history, ...o.history)
+  return [...head, TX.line, o.line].join("\n")
+}
+
+/** The line read from standard input: one line break at its very end is not part of it. Undefined:
+ *  nothing to complete — empty, of several lines, or longer than is sent. */
+export function typedLine(stdin: string): string | undefined {
+  const line = stdin.replace(/\r?\n$/, "")
+  if (!line.trim() || /[\r\n]/.test(line) || Buffer.byteLength(line, "utf8") > C.line_max_bytes) return undefined
+  return line
+}
+
+/** What is printed of what the model answered (`kind: suggestion`): its first line, plain, without
+ *  a repeat of the typed line, cut; "" when nothing is left to suggest. */
+export function suggestion(text: string, line: string): string {
+  // Escape sequences go whole, so no tail of one is left as text.
+  let s = text.replace(ESCAPES, "").split(/\r\n|\r|\n|\u2028|\u2029/)[0]!.replace(CONTROL, "")
+  if (line.trim() && s.startsWith(line)) s = s.slice(line.length)
+  s = s.slice(0, C.suggestion_max_chars)
+  return s.trim() ? s.replace(/\s+$/, "") : ""
+}
+
+export interface CompleteIO {
+  stdin: string
+  out(text: string): void
+  err(line: string): void
+  /** The login, when the test gives its own. */
+  login?: Login | undefined
+}
+
+/** `lembas complete …`: the exit status. */
+export async function completeCommand(args: string[], io: CompleteIO): Promise<number> {
+  let values: { shell?: string; cwd?: string; history?: string; "timeout-ms"?: string }
+  try {
+    values = parseArgs({ args, options: { shell: { type: "string" }, cwd: { type: "string" }, history: { type: "string" }, "timeout-ms": { type: "string" } } }).values
+  } catch (e) {
+    io.err(`lembas complete: ${(e as Error).message.split("\n")[0]}`)
+    io.err(TX.usage)
+    return 2
+  }
+  const bad = (why: string) => (io.err(`lembas complete: ${why}`), io.err(TX.usage), 2)
+  if (!isShell(values.shell)) return bad(`--shell must be one of ${C.shells.join(", ")}`)
+  if (!values.cwd || !isAbsolute(values.cwd)) return bad("--cwd must be an absolute directory")
+  let timeout = C.timeout_ms_default
+  if (values["timeout-ms"] !== undefined) {
+    const n = Number(values["timeout-ms"])
+    if (!Number.isFinite(n) || n <= 0) return bad("--timeout-ms must be a number of milliseconds")
+    timeout = Math.min(C.timeout_ms_max, Math.max(C.timeout_ms_min, Math.round(n)))
+  }
+  const line = typedLine(io.stdin)
+  if (line === undefined) return 0
+  const login = "login" in io ? io.login : currentLogin()
+  if (!login) return io.err(`lembas complete: ${NOT_LOGGED_IN}`), 1
+  const history = values.history ? recentCommands(readHistoryTail(resolve(values.history)), values.shell) : []
+  const abort = new AbortController()
+  const timer = setTimeout(() => abort.abort(), timeout)
+  try {
+    const r = await completeOnServer(login, { prefix: shellPrompt({ shell: values.shell, cwd: resolve(values.cwd), line, history }), suffix: "", language: values.shell, max_tokens: C.max_tokens }, abort.signal)
+    io.out(suggestion(r.text, line))
+    return 0
+  } catch (e) {
+    // No suggestion in time: not an error — the request is closed and nothing is printed.
+    if (abort.signal.aborted) return io.err(fillPrompt(TX.timeout, { ms: String(timeout) })), 0
+    const reason = e instanceof RpcError ? (e.data as { reason?: string } | undefined)?.reason : undefined
+    // Nobody has chosen an autocomplete model: quiet, with where to choose one.
+    if (reason === "no_model") return io.err(TX.no_model), 0
+    // Too many at once: the next pause in typing tries again.
+    if (reason === "busy") return 0
+    io.err(`lembas complete: ${(e as Error).message.split("\n")[0]}`)
+    return 1
+  } finally {
+    clearTimeout(timer)
+  }
+}

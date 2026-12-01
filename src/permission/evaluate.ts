@@ -40,6 +40,10 @@ export interface PermissionRequest {
   alwaysAsk?: string
   /** The "always allow" patterns to offer, when they are not the patterns themselves. */
   always?: string[]
+  /** A command typed into the person's own terminal (terminal_run; harness permission/rules.md
+   *  §4): judged as a `bash` call of the line first — what bash would refuse is refused — then,
+   *  outside auto mode, asked every time with this reason and no "always" answer. */
+  typed?: string
 }
 
 export interface Decision {
@@ -258,9 +262,27 @@ function commandPaths(commands: string[], cwd: string): { paths: string[]; unsur
 }
 
 export function evaluate(req: PermissionRequest, ctx: Context): Decision {
+  if (req.typed !== undefined && req.command !== undefined) return evaluateTyped(req, ctx)
   const d = evaluateRules(req, ctx)
   if (req.alwaysAsk && d.action !== "deny") return { action: "ask", reason: req.alwaysAsk, always: [] }
   return d
+}
+
+/** rules.md §4: a command typed into the person's terminal. */
+function evaluateTyped(req: PermissionRequest, ctx: Context): Decision {
+  const line = req.command!
+  // 1. As bash would judge it: the hardline, bash's rules, the files it names, plan mode.
+  const { typed: _typed, ...rest } = req
+  const asBash = evaluateRules({ ...rest, permission: "bash" }, ctx)
+  if (asBash.action === "deny") return { ...asBash, always: [] }
+  // 2. A deny written for this permission itself, by each command and its plain spellings.
+  const split = splitCommand(line)
+  for (const p of [...(split.commands.length ? split.commands : [line]), ...plainCommands(line)])
+    if (lookupRule(req.permission, p, ctx.rules)?.action === "deny") return { action: "deny", reason: "denied by permission rules", always: [] }
+  // 3. Auto mode: bash's answer.
+  if (ctx.mode === "auto") return { action: "allow", reason: asBash.reason, always: [] }
+  // 4. Asked every time, once: no rule allows it and nothing is remembered.
+  return { action: "ask", reason: req.typed!, always: [] }
 }
 
 function evaluateRules(req: PermissionRequest, ctx: Context): Decision {

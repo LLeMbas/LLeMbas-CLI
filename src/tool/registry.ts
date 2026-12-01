@@ -21,6 +21,7 @@ import { skillManageTool, skillsListTool, skillViewTool } from "./skills.ts"
 import { settingsTool } from "./settings.ts"
 import { showTool } from "./show.ts"
 import { recallTool } from "./recall.ts"
+import { terminalReadTool, terminalRunTool } from "./terminal.ts"
 import { knowledgeGetTool, knowledgeSearchTool, noteManageTool, notesSearchTool, noteViewTool } from "./library.ts"
 import type { Tool } from "./tool.ts"
 import { writeTool } from "./write.ts"
@@ -76,6 +77,9 @@ export const BUILTIN_TOOLS: Tool[] = [
   viewImageTool,
   showTool,
   recallTool,
+  // Spec 3.12.0: a LLeMbas terminal's own session only (`requires: terminal`), the main agent's.
+  terminalRunTool,
+  terminalReadTool,
   // Offered to subagents only (the spec's `offered: subagent`; app.ts SUBAGENT_ONLY).
   reportTool,
 ] as Tool[]

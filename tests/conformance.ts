@@ -2,6 +2,11 @@
 // harness spec's: LLeMbas runs the same files through its own implementation. The test compares
 // this with each case's `expect`; `bun run harness record` fills in an `expect` a new case lacks.
 import { alwaysPatterns, toRules, evaluate, judgeNewRule, ruleAction, DEFAULT_RULES, type PermissionRequest, type Rule } from "../src/permission/evaluate.ts"
+import { terminalEnv } from "../src/terminal/env.ts"
+import { contextPercent, plainValue, stateOf, userVar } from "../src/terminal/uservars.ts"
+import { chip, judgeFile, parseContext, terminalBlock, TerminalContextError } from "../src/terminal/context.ts"
+import { readArgv, readLines, readResult, sendArgv, typedCommand } from "../src/terminal/pane.ts"
+import { recentCommands, shellPrompt, suggestion, typedLine, type Shell } from "../src/terminal/complete.ts"
 import { BUILTIN_HARDLINE, hardlineCommand, plainCommands } from "../src/permission/hardline.ts"
 import { splitCommand, words } from "../src/permission/bash.ts"
 import { prefix } from "../src/permission/arity.ts"
@@ -72,6 +77,61 @@ function readableUnder(grants: Record<string, string> | undefined, path: string)
 }
 
 export const AREAS: Record<string, (c: Case) => unknown> = {
+  // Spec 3.12.0: a terminal as the client (src/terminal/, src/tool/terminal.ts) — the CLI's area.
+  terminal: (c) => {
+    if (c.kind === "env") return terminalEnv(c.env as Record<string, string>) ?? null
+    if (c.kind === "uservar") return { value: plainValue(c.value, c.max as number | undefined), sequence: userVar(c.name as string, c.value, c.max as number | undefined) }
+    if (c.kind === "state") return stateOf(c.phase as string | null)
+    if (c.kind === "percent") return contextPercent((c.used ?? undefined) as number | undefined, (c.total ?? undefined) as number | undefined)
+    if (c.kind === "file") {
+      const links = (c.links ?? {}) as Record<string, string>
+      const files = c.files as Record<string, { kind: "file" | "link" | "other"; uid: number; mode: number }>
+      // A directory with its links followed: the longest linked part replaced, until none is left.
+      const real = (dir: string): string => {
+        for (let i = 0; i < 10; i++) {
+          const hit = Object.keys(links).sort((a, b) => b.length - a.length).find((l) => dir === l || dir.startsWith(l + "/"))
+          if (!hit) break
+          dir = links[hit]! + dir.slice(hit.length)
+        }
+        return dir
+      }
+      try {
+        return { open: judgeFile(c.path as string, { cwd: c.cwd as string, roots: c.roots as string[], facts: { real, stat: (p) => files[p], uid: c.uid as number } }) }
+      } catch (e) {
+        if (e instanceof TerminalContextError) return { refused: e.reason }
+        throw e
+      }
+    }
+    if (c.kind === "context") {
+      try {
+        const ctx = parseContext("raw" in c ? (c.raw as string) : JSON.stringify(c.file), (c.limits ?? {}) as Record<string, number>)
+        return { block: terminalBlock(ctx, c.root as string, c.home as string), chip: chip(ctx) }
+      } catch (e) {
+        if (e instanceof TerminalContextError) return { refused: e.reason, message: e.message }
+        throw e
+      }
+    }
+    if (c.kind === "command") {
+      const r = typedCommand(c.command as string)
+      if ("command" in r) return r
+      const texts = LOOP.terminal.tools.texts as Record<string, string>
+      return { refused: Object.keys(texts).find((k) => r.refused === texts[k] || (k === "too_long" && r.refused.startsWith("Not typed: the command is longer"))) }
+    }
+    if (c.kind === "argv") return c.tool === "terminal_run" ? sendArgv(c.executable as string, c.pane as number, c.command as string) : readArgv(c.executable as string, c.pane as number, readLines((c.lines ?? undefined) as number | undefined))
+    if (c.kind === "read") return { output: readResult(c.pane as number, c.stdout as string, c.lines as number) }
+    if (c.kind === "permission") {
+      const line = c.line as string
+      const req: PermissionRequest = { permission: "terminal_run", class: "execute", patterns: [line], command: line, paths: ["/project"], typed: "typed into your terminal" }
+      const rules = [...toRules(DEFAULT_RULES, "default"), ...toRules((c.rules ?? {}) as PermissionConfig, "global")]
+      const d = evaluate(req, { mode: c.mode as Mode, rules, hardline: BUILTIN_HARDLINE, root: "/project", planDir: "/project/.agent/plans", projectDir: "/project/.agent" })
+      return { action: d.action, always: d.always }
+    }
+    if (c.kind === "shell_prompt") return { prefix: shellPrompt({ shell: c.shell as Shell, cwd: c.cwd as string, home: c.home as string, line: c.line as string, history: c.history as string[] | undefined }) }
+    if (c.kind === "history") return { commands: recentCommands(c.text as string, c.shell as Shell, c.max as number | undefined) }
+    if (c.kind === "line") return { line: typedLine(c.stdin as string) ?? null }
+    if (c.kind === "suggestion") return { text: suggestion(c.text as string, c.line as string) }
+    throw new Error(`terminal: unknown kind ${String(c.kind)}`)
+  },
   // Spec 3.11.0: an editor as the client (src/acp/editor.ts).
   editor: (c) => {
     if (c.kind === "trim") return trimWindow(c.prefix as string, c.suffix as string, c.max as number)

@@ -94,6 +94,10 @@ export interface ToolContext {
    *  writing into the run's session); `file` keeps the report — the last one written is the
    *  run's — and says how many this run has written. Absent: report_write is not offered. */
   report?: { active(): boolean; file(report: { title: string; body: string; summary: string; importance: "normal" | "high" }): number }
+  /** A LLeMbas terminal's own session (harness acp.md, *A terminal as the client*): the terminal's
+   *  command-line program and the pane the person showed last — undefined until they sent a
+   *  context naming one. Absent: not such a session, and terminal_run and terminal_read are not offered. */
+  terminal?: { executable?: string; pane(): { pane: number; cwd?: string } | undefined }
   /** The scope sent on every call to the server's memory (`_meta.lembas.scope`, harness/acp.md
    *  *Memory*): the id of a session the client opened; none for a session of this device's own. */
   libraryScope?: string
@@ -165,7 +169,7 @@ export interface Tool<S extends z.ZodType = z.ZodType> {
    *  display`). The tool list is the session's (harness context.md §10): one the session could
    *  never meet leaves the tool out; one that comes and goes (plan mode, a display) keeps it in, and
    *  a call while it is unmet answers the spec's `unavailable` text. */
-  requires?: "vision" | "plan" | "project" | "knowledge" | "display" | "team" | "scheduled"
+  requires?: "vision" | "plan" | "project" | "knowledge" | "display" | "team" | "scheduled" | "terminal"
   description: string
   schema: S
   /** The JSON Schema sent to the model, when it does not come from `schema` (MCP tools). */

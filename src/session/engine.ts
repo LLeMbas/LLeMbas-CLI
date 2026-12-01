@@ -353,6 +353,9 @@ export class Engine {
     if (this.o.team?.offered()) could.add("team")
     // A schedule's run that notifies (reports.md §2): report_write is in the list for the session.
     if (this.o.toolCtx.report !== undefined) could.add("scheduled")
+    // A LLeMbas terminal that named its program (acp.md, *A terminal as the client*): the two
+    // terminal tools are in the list; met once the person has shown a pane.
+    if (this.o.toolCtx.terminal?.executable !== undefined) could.add("terminal")
     const L = this.o.toolCtx.library
     const have = L?.lib.bases().filter((b) => b.documents > 0).map((b) => b.name) ?? []
     if (have.some((b) => !L!.bases || L!.bases.includes(b))) could.add("knowledge")
@@ -366,6 +369,7 @@ export class Engine {
     if (this.o.toolCtx.show === undefined) met.delete("display")
     // …and met only while the turn is the schedule's own.
     if (!this.o.toolCtx.report?.active()) met.delete("scheduled")
+    if (!this.o.toolCtx.terminal?.pane()) met.delete("terminal")
     return met
   }
 
