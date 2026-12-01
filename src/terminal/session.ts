@@ -8,6 +8,9 @@ import type { TerminalEnv } from "./env.ts"
 export class TerminalSession {
   private waiting: { block: string; context: TerminalContext } | undefined
   private shown: { pane: number; cwd?: string } | undefined
+  private prompt = false
+  /** Called when `atPrompt` changes (the state publisher). */
+  onPrompt?: () => void
 
   constructor(
     readonly env: TerminalEnv,
@@ -27,6 +30,17 @@ export class TerminalSession {
     this.waiting = { block: terminalBlock(context, this.root), context }
     if (context.pane !== undefined) this.shown = { pane: context.pane, ...(context.cwd ? { cwd: context.cwd } : {}) }
     return chip(context, { next: o.next, replaced })
+  }
+
+  /** Whether the TUI's prompt box takes what is typed now: the session's screen is up and no
+   *  menu, panel or subagent's view is in front of it. Only then is `lembas_state` published. */
+  get atPrompt(): boolean {
+    return this.prompt
+  }
+  setAtPrompt(on: boolean) {
+    if (this.prompt === on) return
+    this.prompt = on
+    this.onPrompt?.()
   }
 
   /** The block for the message that starts now, if one waits: given once. */

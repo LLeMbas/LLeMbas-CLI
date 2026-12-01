@@ -56,6 +56,9 @@ export interface StateSource {
   model(): string
   mode(): string
   effort(): string
+  /** Whether the prompt box takes input now; absent: it does. While it does not, `lembas_state`
+   *  is empty — a terminal that waits for `idle` to type must not type into a menu. */
+  atPrompt?(): boolean
   /** The account's month, as the status bar says it; "" when the server gives none. */
   spend?(): Promise<string>
 }
@@ -112,6 +115,11 @@ export class StatePublisher {
     )
   }
 
+  /** Something the source says changed. */
+  poke() {
+    this.schedule()
+  }
+
   private schedule() {
     if (this.stopped || this.timer) return
     this.timer = setTimeout(() => {
@@ -129,7 +137,7 @@ export class StatePublisher {
       lembas_model: s.model(),
       lembas_mode: s.mode(),
       lembas_effort: s.effort(),
-      lembas_state: stateOf(this.phase),
+      lembas_state: s.atPrompt && !s.atPrompt() ? "" : stateOf(this.phase),
       lembas_context: contextPercent(this.used, this.total),
       lembas_tokens: this.used === undefined ? "" : String(Math.max(0, Math.round(this.used))),
       lembas_spend: this.spend,

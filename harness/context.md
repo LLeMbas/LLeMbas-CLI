@@ -314,7 +314,8 @@ Screen:
 - `Commands, oldest first:` and its `<command>` elements only with at least one block. Each is
   the command after `$ ` — as typed, a command of several lines keeping them — then the end of
   its output, when it had any. `exit="N"` only where the terminal knew the status: a command
-  still running has none. `(N earlier commands left out)` where the file held more than the
+  still running, or one from a terminal that cannot tell, has none — a plain `<command>`, never
+  a word for "unknown". `(N earlier commands left out)` where the file held more than the
   CLI keeps; `[N earlier lines left out]` as an output's first line where its start was cut
   (`(1 earlier command left out)`, `[1 earlier line left out]`).
 - `Screen:` and `<screen>` only where the file said a screen.

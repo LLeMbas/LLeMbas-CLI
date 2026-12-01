@@ -31,11 +31,13 @@ export function publishState(app: App, renderer: unknown, out: { isTTY?: boolean
       model: () => app.engine.model.ref,
       mode: () => app.engine.mode,
       effort: () => levelLabel(app.engine.model, app.engine.effort),
+      atPrompt: () => app.terminal?.atPrompt === true,
       // The account's month, as the status bar reads it.
       spend: () => import("../lembas/personal.ts").then((m) => m.accountUsage(5000).then((u) => m.spendLabel(u?.usage))),
     },
     write,
   )
+  if (app.terminal) app.terminal.onPrompt = () => pub.poke()
   pub.start(app.bus)
   return { stop: () => pub.stop(write) }
 }

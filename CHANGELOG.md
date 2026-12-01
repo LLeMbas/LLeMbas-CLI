@@ -42,6 +42,8 @@ All notable changes to LLeMbas CLI. The format follows
     request the editors' autocomplete makes. Never executed; history lines that look like they
     hold a secret are not sent; no suggestion (also: no model chosen, too slow) is empty output
     and status 0.
+  - **`lembas sessions --json`**: the recent sessions as one JSON array of
+    `{id, title, model, root, updated}`, newest first, for a program that offers to resume one.
   - **`lembas --version --json`**: one object with the version, the harness spec, and
     `terminal_contract: 1` with the capabilities `terminal_state`, `terminal_context`,
     `terminal_tools`, `complete_shell`. `lembas --version` alone is unchanged.

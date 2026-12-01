@@ -147,6 +147,8 @@ export function Root(p: { app: Runtime; view: View; theme: Theme; onQuit: () => 
   // feeds it from the moment it is first entered, its history loaded from the child's messages.
   const [jobPanel, setJobPanel] = createSignal<string>()
   const [entered, setEntered] = createSignal<string>()
+  // In a LLeMbas terminal: whether the prompt box takes what is typed now (src/terminal/session.ts).
+  createEffect(() => app.terminal?.setAtPrompt(!dialog() && !jobPanel() && !entered()))
   const childViews = new Map<string, View>()
   const enterJob = (id: string) => {
     const job = app.registry.get(app.jobsSessionId(), id)

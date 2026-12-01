@@ -439,7 +439,8 @@ test("user vars are written only in a LLeMbas terminal, to a terminal, with no m
   const renderer = { isDestroyed: false, writeOut: (s: string) => void viaRenderer.push(s) }
   const tty = out(true)
   const pub = publishState(app({ LLEMBAS_TTY: "1.0.0" }), renderer, tty)!
-  expect(decode(viaRenderer[0]!)).toMatchObject({ lembas_model: "fake/m", lembas_mode: "manual", lembas_state: "idle" })
+  // No state yet: the prompt box is not up, and a terminal waiting for `idle` must not type.
+  expect(decode(viaRenderer[0]!)).toMatchObject({ lembas_model: "fake/m", lembas_mode: "manual", lembas_state: "" })
   renderer.isDestroyed = true
   pub.stop()
   expect(tty.written).toEqual([clearVars()])
@@ -582,6 +583,14 @@ test("lembas --version is unchanged; --version --json is one object; run --termi
   expect(bad.status).toBe(2)
   expect(bad.err).toContain("the file is version 9 of the format, and this LLeMbas CLI reads version 1")
   expect(existsSync(f)).toBe(false)
+  // The sessions a terminal offers to resume: one array on one line, each with an id.
+  const listed = cli(["sessions", "--json"], {})
+  expect(listed.status).toBe(0)
+  expect(listed.out.trimEnd()).not.toContain("\n")
+  const rows = JSON.parse(listed.out) as Record<string, unknown>[]
+  expect(Array.isArray(rows)).toBe(true)
+  for (const r of rows) expect(Object.keys(r)).toEqual(["id", "title", "model", "root", "updated"])
+  expect(rows.map((r) => r.updated)).toEqual([...rows.map((r) => r.updated as string)].sort().reverse())
   // complete with arguments it cannot read: status 2 on the real command line too.
   const usage = cli(["complete", "--shell", "tcsh", "--cwd", "/srv/app"], {}, "git ")
   expect(usage.status).toBe(2)

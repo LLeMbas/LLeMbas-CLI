@@ -28,7 +28,8 @@ Usage:
                                   the rest of a shell command line (the line so far on stdin),
                                   from your autocomplete model; printed, never run
   lembas models                   list the server's models
-  lembas sessions                 list recent sessions
+  lembas sessions [--json]        list recent sessions (--json: one array of {id, title, model,
+                                  root, updated}, newest first)
   lembas sessions delete <id>…    delete sessions, here and in the web UI
   lembas sessions prune [--dry-run]
                                   delete every session nobody said anything in, but the last
@@ -538,6 +539,12 @@ async function main() {
 
   if (cmd === "sessions") {
     const store = new Store()
+    // --json: one array, newest first, at most 30 — what a program lists to resume one (harness
+    // acp.md, *A terminal as the client*). Read-only.
+    if (argv.includes("--json")) {
+      const rows = store.sessions(30, undefined, true).map((s) => ({ id: s.id, title: s.title || promptTitle(store.firstPrompt(s.id)) || "", model: s.model, root: s.root, updated: new Date(s.updated).toISOString() }))
+      return void console.log(JSON.stringify(rows))
+    }
     // Only sessions somebody said something in: every start makes one, as /sessions knows.
     for (const s of store.sessions(30, undefined, true)) {
       // Sessions from before titles: their first prompt's line.

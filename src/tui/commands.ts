@@ -1390,8 +1390,6 @@ export const COMMANDS: Command[] = [
     description: "start again on this session — the installed binary (after an update) and every config file read afresh",
     run: (c) => c.reload(),
   },
-  // In a LLeMbas terminal only: /terminal-context (src/terminal/command.ts).
-  ...terminalCommands(),
   { name: "quit", aliases: ["exit", "q"], description: "leave", run: (c) => c.quit() },
 ]
 
@@ -1506,7 +1504,9 @@ function firstUserLine(c: CommandCtx, id: string): string {
 }
 
 export function findCommand(name: string): Command | undefined {
-  return COMMANDS.find((c) => c.name === name || c.aliases?.includes(name))
+  // In a LLeMbas terminal only, and in no menu: /terminal-context, which the terminal types
+  // (src/terminal/command.ts).
+  return COMMANDS.find((c) => c.name === name || c.aliases?.includes(name)) ?? (terminalCommands().find((c) => c.name === name) as Command | undefined)
 }
 
 /** The sessions /sessions offers: this project's, newest first, not the one open here — and only

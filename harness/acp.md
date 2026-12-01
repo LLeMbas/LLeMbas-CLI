@@ -1067,11 +1067,28 @@ exits 0:
   "capabilities": ["terminal_state", "terminal_context", "terminal_tools", "complete_shell"] }
 ```
 
-`terminal_contract` is this section's version; `capabilities` names its parts
+**A terminal decides by this, not by the version number**: the CLI is new enough when
+`terminal_contract` is at least the contract it was written for and `capabilities` lists what
+it is about to use. `terminal_contract` is this section's version; `capabilities` names its parts
 (`terminal.features`): the user vars, the context file (`--terminal-context`,
 `/terminal-context`), the two tools, and `lembas complete --shell`. A CLI from before this
 section prints its bare version for the same arguments — one line that is not JSON — which is
 how a terminal tells it is too old. `lembas --version` alone is unchanged.
+
+**Sessions to resume**: `lembas sessions --json` prints one JSON array on one line — the
+sessions somebody said something in, **newest first, at most 30**, read-only:
+
+```json
+[ { "id": "ses_…", "title": "Fix the oven test", "model": "open/flash", "root": "/home/user/project", "updated": "2026-01-01T12:00:00.000Z" } ]
+```
+
+`title` is the session's title, else the first line of its first prompt, else empty; `root` the
+project it belongs to. A terminal resumes one with `lembas -s <id>` started in `root`. (Part of
+`terminal_context`'s CLI: a CLI that lists that capability has it.)
+
+The terminal's other variables — the socket of its own program, its switches for the shell
+integration — are the terminal's business: the CLI reads none of them and passes its whole
+environment to the terminal's program when it runs it.
 
 ### Session state for the terminal's bars: user vars
 
@@ -1089,7 +1106,7 @@ ESC ] 1337 ; SetUserVar=<name>=<base64 of the value, UTF-8> ESC \
 | `lembas_model` | the model, as the CLI's status bar names it (its ref) |
 | `lembas_mode` | `manual`, `edit`, `auto` or `plan` |
 | `lembas_effort` | the effort level as the status bar says it; empty where the model takes none |
-| `lembas_state` | `idle`, `waiting`, `thinking`, `tools`, `writing` or `asking` |
+| `lembas_state` | `idle`, `waiting`, `thinking`, `tools`, `writing` or `asking`; empty while the prompt box does not take what is typed |
 | `lembas_context` | how much of the model's window the conversation fills: a whole number of percent, 0–100; empty while unknown |
 | `lembas_tokens` | the tokens the conversation holds; empty while unknown |
 | `lembas_spend` | the account's cost this month, as the status bar says it; empty when the server gives none |
@@ -1101,6 +1118,13 @@ ESC ] 1337 ; SetUserVar=<name>=<base64 of the value, UTF-8> ESC \
   finished (`queued`, `waiting_for_model`, `loading_model`, `reading_prompt`,
   `waiting_for_subagents`, `compacting`, `retrying`) is `waiting`; `stopped` and `failed` are
   `idle`.
+- **`lembas_state` is published only while the TUI's prompt box takes what is typed** — the
+  session's screen is up, with bracketed paste on, and no menu, panel or subagent's view is in
+  front of the box. Until then, and whenever that stops being so — start-up, the first-run and
+  trust questions, the no-model screen, an open menu — it is **empty**. So the first `idle` a
+  pane publishes means: a line typed now reaches the prompt box. A terminal that starts
+  `lembas` and then types a question waits for it. (An approval, question or plan card is
+  `asking`, as above: the box does not take a message then either.)
 - **Every value is short, one line and plain** (`kind: uservar`): control characters (C0, DEL,
   C1) and the line and paragraph separators become a space, runs of white space one space, the
   ends are trimmed, and what is longer than `terminal.state.max_bytes` UTF-8 bytes is cut at a
@@ -1124,8 +1148,12 @@ The terminal writes what it showed into a file and hands the CLI the file's name
 
 - **`lembas --terminal-context <file>`** on the commands that open or continue a session: the
   TUI (`lembas`, with `-c` or `-s <id>` too) and `lembas run`.
-- **`/terminal-context <file>`** in a running TUI (the terminal types the line into the CLI's
-  pane).
+- **`/terminal-context <file>`** in a running TUI: the terminal types the line into the CLI's
+  pane. It may send the question with it **in one write** — the command line and a carriage
+  return, then the question as a bracketed paste (`ESC [ 200 ~` … `ESC [ 201 ~`) and a carriage
+  return: the TUI runs the command, then takes the paste as the message and sends it, and the
+  context goes with that message. The command is in no menu and exists only in a LLeMbas
+  terminal.
 
 The file is JSON, written by the terminal with mode `0600` inside its own runtime directory:
 
