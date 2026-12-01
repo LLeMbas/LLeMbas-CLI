@@ -3,6 +3,8 @@
 // answer with the same id. Written here rather than taken from the ACP SDK so the same few rules
 // are what LLeMbas implements in Python, and nothing about them is hidden in a dependency.
 
+import { CONNECTION } from "../lembas/connection.ts"
+
 export interface Transport {
   send(text: string): void
   onMessage(fn: (text: string) => void): void
@@ -139,13 +141,20 @@ export class Peer {
   }
 }
 
+/** The longest line read from a client (harness connection.json `stdio.line_bytes`). Counted in
+ *  characters of the decoded text, which are never more than its bytes: a line within the limit
+ *  is never refused. */
+const MAX_LINE = CONNECTION.stdio.line_bytes
+
 /** Newline-delimited JSON on a pair of streams: ACP over stdio. */
-export function stdioTransport(input: NodeJS.ReadableStream = process.stdin, output: NodeJS.WritableStream = process.stdout): Transport {
+export function stdioTransport(input: NodeJS.ReadableStream = process.stdin, output: NodeJS.WritableStream = process.stdout, maxLine = MAX_LINE): Transport {
   let onMsg: (t: string) => void = () => {}
   let onEnd: () => void = () => {}
   let buf = ""
+  let over = false
   input.setEncoding?.("utf8")
   input.on("data", (chunk: string | Buffer) => {
+    if (over) return
     buf += chunk.toString()
     let nl: number
     while ((nl = buf.indexOf("\n")) >= 0) {
@@ -153,8 +162,16 @@ export function stdioTransport(input: NodeJS.ReadableStream = process.stdin, out
       buf = buf.slice(nl + 1)
       if (line) onMsg(line)
     }
+    // A line with no end in sight is not a message: a client that never sends the newline would
+    // otherwise be read into memory until there is none. The connection is given up, and said.
+    if (buf.length > maxLine) {
+      over = true
+      buf = ""
+      console.error(`lembas: the client sent a line longer than ${Math.round(maxLine / (1024 * 1024))} MB without ending it; closing`)
+      onEnd()
+    }
   })
-  input.on("end", () => onEnd())
+  input.on("end", () => !over && onEnd())
   return {
     send: (text) => void output.write(text + "\n"),
     onMessage: (fn) => (onMsg = fn),

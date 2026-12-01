@@ -134,7 +134,9 @@ async function loginCommand(cmd: "login" | "logout", args: string[]) {
   const known = instances()
   const json = cmd === "login" && values.json
   const emit = (o: object) => console.log(JSON.stringify(o))
-  const sameBase = (a: string, b: string) => a.replace(/^https?:\/\//, "").replace(/\/+$/, "") === b.replace(/^https?:\/\//, "").replace(/\/+$/, "")
+  // "Is this the server I am already logged in to": the one address rule, both sides normalised
+  // (harness connection.md §1) — never a comparison of what happened to be typed and stored.
+  const { sameServer: sameBase } = await import("./lembas/connection.ts")
   if (cmd === "login" && (values["token-stdin"] || values.server !== undefined)) {
     const usage = "usage: … | lembas login --token-stdin --server <url> [--json] [--ca file]"
     if (!values["token-stdin"]) fail(`--server goes with --token-stdin (${usage}); a sign-in by code is lembas login <address>`, 2)
@@ -199,7 +201,8 @@ async function loginCommand(cmd: "login" | "logout", args: string[]) {
     else console.log(loginSummary(r, true).join("\n"))
   } catch (e) {
     if (e instanceof LembasError) {
-      if (json) emit({ event: "error", message: e.message })
+      // `code`: what a program driving the login reads (harness connection.md §10) — never the sentence.
+      if (json) emit({ event: "error", code: e.code, message: e.message })
       fail(e.message)
     }
     throw e
@@ -311,6 +314,9 @@ async function main() {
     // stdout is the protocol: anything else printed would corrupt it, so it goes to stderr.
     console.log = (...a: unknown[]) => console.error(...a)
     const peer = new Peer(stdioTransport())
+    // What the server says of itself now (its minimum for each client), kept with the login for
+    // `initialize` to pass on; not waited for.
+    void import("./lembas/login.ts").then((m) => m.refreshDiscovery())
     new AcpAgent(peer)
     await new Promise<void>((resolve) => peer.onClose(resolve))
     process.exit(0)

@@ -475,20 +475,23 @@ test("link protocol 3: a 1.x server is refused before any dial; a 4400 stops the
   const old = await runLink({ backoffMs: [10, 20] })
   expect(dials).toBe(0)
   expect(old.state).toBe("stopped")
-  expect(old.detail).toContain("runs LLeMbas 1.7.3, which speaks link protocol 1 and 2")
-  expect(old.detail).toContain("needs a LLeMbas 2.0 server (protocol 3). Update the server, or use LLeMbas CLI 1.x with it.")
+  expect(old.code).toBe("server_too_old")
+  expect(old.detail).toContain("runs LLeMbas 1.7.3, which is too old for this LLeMbas CLI. Update the server. Or use LLeMbas CLI 1.x with it.")
+  expect(old.detail).toContain("it speaks link protocol 1 and 2")
   // Discovery lists 3, but the link refuses the hello anyway: one dial, stopped, said plainly.
   discovery = { version: "2.0.0", protocol: 3, protocols: [3] }
   const refused = await runLink({ backoffMs: [10, 20] })
   expect(hellos).toEqual([3])
   expect(dials).toBe(1)
+  expect(refused.code).toBe("server_too_old")
   expect(refused.detail).toContain("the instance does not speak link protocol 3")
   expect(refused.detail).toContain("update the server, or use LLeMbas CLI 1.x with it")
   // A newer server than this CLI: the CLI is what needs updating.
   discovery = { version: "3.0.0", protocol: 4, protocols: [4] }
   const newer = await runLink({ backoffMs: [10, 20] })
   expect(dials).toBe(1)
-  expect(newer.detail).toContain("Update LLeMbas CLI (lembas update).")
+  expect(newer.code).toBe("client_too_old")
+  expect(newer.detail).toContain("Update LLeMbas CLI. Run lembas update.")
 })
 
 test("a link that cannot dial says why: a CA file gone since the login, and what discovery met", async () => {

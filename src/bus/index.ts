@@ -89,7 +89,9 @@ export type Event =
   | { type: "flash"; text: string }
   /** A setting changed (/settings, the settings tool, a command): front ends redraw what shows it. */
   | { type: "setting"; key: string; value: unknown }
-  | { type: "error"; message: string }
+  /** The turn failed. `code`: why, as one of the harness's connection codes (`unreachable`,
+   *  `signed_out`, `server_error`, … or `failed`). */
+  | { type: "error"; message: string; code?: string }
   | { type: "done"; reason: "stop" | "steps" | "budget" | "cancelled" | "error" }
 
 /** What went with a prompt, as a client shows it: a chip, not the content. */

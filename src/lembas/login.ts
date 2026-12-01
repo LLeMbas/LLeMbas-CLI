@@ -14,6 +14,7 @@ import { join, resolve } from "node:path"
 import { parseDocument } from "yaml"
 import { expandHome, globalPaths, isLocal, paths } from "../config/paths.ts"
 import { awaitToken, checkToken, discover, LembasError, SignInRejected, signOut, spoken, startDevice, type DeviceStart, type Discovery, type Granted, type InstanceInfo, type ServedModel, type Tls } from "./client.ts"
+import { normalise as oneRule, sameLogin, sameServer } from "./connection.ts"
 import { dropCache, fetchWebui, isChatModel, readCache, specFor } from "./webui.ts"
 
 export interface Instance {
@@ -31,6 +32,9 @@ export interface Instance {
   /** The link protocols the instance listed when last asked: at login, and again at every
    *  dial of the link, so an instance updated later is picked up. */
   protocols?: number[]
+  /** The lowest version of each product the instance still serves, as its discovery last said
+   *  (harness connection.md §5): what `serve --stdio` tells an editor about its own product. */
+  min_clients?: Record<string, string>
   logged_in_at: string
 }
 
@@ -53,17 +57,41 @@ export const keyFile = (connection: string) => {
 
 /** What a later look at the instance said it speaks, kept with the login (not for a login local
  *  mode only reads). */
-export function rememberProtocols(connection: string, protocols: number[]) {
+export function rememberProtocols(connection: string, protocols: number[], minClients?: unknown) {
   const all = ownInstances()
   const one = all[connection]
-  if (!one || JSON.stringify(one.protocols) === JSON.stringify(protocols)) return
-  saveIndex({ ...all, [connection]: { ...one, protocols } })
+  if (!one) return
+  const min_clients = minimums(minClients)
+  if (JSON.stringify(one.protocols) === JSON.stringify(protocols) && JSON.stringify(one.min_clients ?? {}) === JSON.stringify(min_clients ?? {})) return
+  const { min_clients: _, ...rest } = one
+  saveIndex({ ...all, [connection]: { ...rest, protocols, ...(min_clients ? { min_clients } : {}) } })
+}
+
+/** Discovery's `min_clients` as what is kept: product → version, strings only, a handful. */
+function minimums(said: unknown): Record<string, string> | undefined {
+  if (!said || typeof said !== "object" || Array.isArray(said)) return undefined
+  const out: Record<string, string> = {}
+  for (const [k, v] of Object.entries(said as Record<string, unknown>).slice(0, 32)) if (typeof v === "string" && /^[a-z]{1,20}$/.test(k) && v.length <= 40) out[k] = v
+  return Object.keys(out).length ? out : undefined
+}
+
+/** A stored address, read through the one address rule (harness connection.md §1): a login made
+ *  before that rule keeps working untouched, and is compared like any other. One that is not an
+ *  address at all is left as it is, for whoever reads it to say so. */
+function readBase(stored: unknown): string {
+  try {
+    return oneRule(String(stored ?? ""))
+  } catch {
+    return String(stored ?? "")
+  }
 }
 
 function readIndex(dir: string): Record<string, Instance> {
   try {
     const parsed = JSON.parse(readFileSync(indexFile(dir), "utf8")) as Index
-    return parsed.instances ?? {}
+    const all = parsed.instances ?? {}
+    for (const one of Object.values(all)) if (one && typeof one === "object") one.base_url = readBase(one.base_url)
+    return all
   } catch {
     return {}
   }
@@ -104,30 +132,30 @@ function writeYamlDoc(file: string, doc: Doc, mode?: number) {
 /** What to call the instance's connection: the name it gives itself (`example`), or — from an
  *  instance that gives none — its host's first label. Never one the user wrote by hand:
  *  that gets `-lembas` after it. */
-export function connectionNameFor(baseUrl: string, preferred?: string): string {
+export function connectionNameFor(baseUrl: string, preferred?: string, discoveryBase?: string): string {
   let name = (preferred ?? "").toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "")
   if (!name) {
     const host = new URL(baseUrl).hostname
     const first = (/^\d+(\.\d+){3}$/.test(host) ? host.replace(/\./g, "-") : host.split(".")[0]!).toLowerCase()
     name = first.replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "") || "lembas"
   }
-  const ours = Object.values(instances()).some((i) => i.connection === name && i.base_url === baseUrl)
+  const ours = Object.values(instances()).some((i) => i.connection === name && sameLogin(i.base_url, baseUrl, discoveryBase))
   if (ours) return name
   return readYamlDoc(connectionsFile()).hasIn(["connections", name]) ? `${name}-lembas` : name
 }
 
-export function writeConnection(connection: string, d: Discovery, tls: Tls | undefined) {
+export function writeConnection(connection: string, d: Discovery, tls: Tls | undefined, base: string) {
   const doc = readYamlDoc(connectionsFile())
   const entry: Record<string, unknown> = {
     type: "webui",
-    url: d.base_url,
+    url: base,
     api_key: `{file:${ownKeyFile(connection)}}`,
     ...(tls?.ca ? { tls: { ca: tls.ca } } : {}),
   }
   doc.setIn(["connections", connection], doc.createNode(entry))
   const node = doc.getIn(["connections", connection], true) as { commentBefore?: string } | undefined
   if (node)
-    node.commentBefore = ` ${d.name ?? "LLeMbas"} at ${d.base_url}, written by \`lembas login\`. Its models and their settings come from the instance at every start; \`lembas logout ${connection}\` removes it.`
+    node.commentBefore = ` ${d.name ?? "LLeMbas"} at ${base}, written by \`lembas login\`. Its models and their settings come from the instance at every start; \`lembas logout ${connection}\` removes it.`
   writeYamlDoc(connectionsFile(), doc, 0o600)
 }
 
@@ -393,11 +421,11 @@ function webuiCount(): number {
 export async function login(address: string, o: LoginOptions): Promise<LoginResult> {
   // Kept as a full path: `lembas service` and Desktop read it from another directory.
   const ca = o.ca ? resolve(expandHome(o.ca)) : undefined
-  const { discovery, tls } = await discover(address, ca ? { ca } : undefined)
-  const start = await startDevice(discovery, tls)
+  const { discovery, tls, base } = await discover(address, ca ? { ca } : undefined)
+  const start = await startDevice(discovery, tls, base)
   o.onCode(start, discovery)
-  const granted = await awaitToken(discovery, start, tls, { signal: o.signal, sleep: o.sleep })
-  return store(discovery, tls, granted, o)
+  const granted = await awaitToken(discovery, start, tls, base, { signal: o.signal, sleep: o.sleep })
+  return store(discovery, tls, granted, o, base)
 }
 
 /** `lembas login --token-stdin`: what a program that already holds an agent's token — LLeMbas
@@ -408,9 +436,9 @@ export async function loginWithToken(address: string, token: string, o: Omit<Log
   const raw = token.trim()
   if (!TOKEN.test(raw)) throw new LembasError("expected one LLeMbas token (lmb_…) on stdin, and nothing else")
   const ca = o.ca ? resolve(expandHome(o.ca)) : undefined
-  const { discovery, tls } = await discover(address, ca ? { ca } : undefined)
-  const granted = await checkToken(discovery, raw, tls)
-  return store(discovery, tls, granted, o)
+  const { discovery, tls, base } = await discover(address, ca ? { ca } : undefined)
+  const granted = await checkToken(discovery, raw, tls, base)
+  return store(discovery, tls, granted, o, base)
 }
 
 /** A token as the instance makes them: `lmb_` and URL-safe base64. */
@@ -419,30 +447,43 @@ const TOKEN = /^lmb_[A-Za-z0-9_-]+$/
 /** What both kinds of login do once they hold a token: write it, replace an earlier login to the
  *  same instance (signing its token out, naming this one), sign out of any other instance, and set
  *  up the connection, voice, search and embedding. */
-async function store(discovery: Discovery, tls: Tls | undefined, granted: Granted, o: Pick<LoginOptions, "setDefault" | "keepServices">): Promise<LoginResult> {
-  const connection = connectionNameFor(discovery.base_url, discovery.connection)
+/** `base`: the address the person typed, normalised — what is stored, used and compared from
+ *  here on (harness connection.md §1). The instance's own `base_url` is only ever a hint that a
+ *  login kept from before this rule is this same instance (`sameLogin`): such a login is replaced,
+ *  never given a twin. */
+async function store(discovery: Discovery, tls: Tls | undefined, granted: Granted, o: Pick<LoginOptions, "setDefault" | "keepServices">, base: string): Promise<LoginResult> {
+  const same = (stored: string) => sameLogin(stored, base, discovery.base_url)
+  const connection = connectionNameFor(base, discovery.connection, discovery.base_url)
   // Logging in again under the same name: the token being replaced, read before its file is.
   const before = ownInstances()[connection]
-  const replaced = before?.base_url === discovery.base_url && existsSync(ownKeyFile(connection)) ? readFileSync(ownKeyFile(connection), "utf8").trim() : ""
+  const replaced = before && same(before.base_url) && existsSync(ownKeyFile(connection)) ? { token: readFileSync(ownKeyFile(connection), "utf8").trim(), at: before.base_url } : undefined
   mkdirSync(keyDir(), { recursive: true, mode: 0o700 })
   writeFileSync(ownKeyFile(connection), granted.access_token + "\n", { mode: 0o600 })
   chmodSync(ownKeyFile(connection), 0o600)
-  const fetched = await fetchWebui(connection, discovery.base_url, granted.access_token, tls)
+  const fetched = await fetchWebui(connection, base, granted.access_token, tls)
   const instanceDefault = fetched.instance?.default_model ?? fetched.models.find((m) => m.default)?.id ?? undefined
 
   const changes: string[] = []
   // The old token is signed out too: this machine holds one, the new one. Over the TLS that has
   // just worked (the old login's CA may be what was wrong), naming the new token, so the instance
   // moves the old device's agent chats to it instead of keeping an offline twin.
-  const handOver = async (old: string) => {
-    if (old && old !== granted.access_token && !(await signOut(discovery.base_url, old, tls, granted.access_token)))
-      changes.push("the previous login could not be signed out: revoke it under User → Security → Devices on the instance")
+  //
+  // A token goes only to the server it belongs to. Where the earlier login is at the address
+  // typed now, that is this server, and it hears both tokens. Where it is the same login only on
+  // the server's word (its discovery names the address the earlier login stored), nothing proves
+  // the two are one server: the old token is then signed out at its own address, without the new
+  // token's name — so neither token can reach a server that merely claimed the other's address.
+  const handOver = async (old: { token: string; at: string } | undefined) => {
+    if (!old?.token || old.token === granted.access_token) return
+    const here = sameServer(old.at, base)
+    const done = here ? await signOut(base, old.token, tls, granted.access_token) : await signOut(old.at, old.token, tls)
+    if (!done) changes.push("the previous login could not be signed out: revoke it under User → Security → Devices on the instance")
   }
   await handOver(replaced)
   // One server at a time (2.0: the CLI is LLeMbas-server-specific): a login to another one signs
   // this machine out of the one it was logged in to.
   for (const [name, old] of Object.entries(ownInstances()))
-    if (name !== connection && old.base_url !== discovery.base_url) {
+    if (name !== connection && !same(old.base_url)) {
       const out = await logout(name).catch(() => undefined)
       if (!out) continue
       changes.push(`signed out of ${old.instance_name ?? old.base_url} (${name}): LLeMbas CLI uses one server at a time`)
@@ -452,15 +493,16 @@ async function store(discovery: Discovery, tls: Tls | undefined, granted: Grante
   // signed out or replaced — it is not this project's.
   const known = ownInstances()
   for (const [name, old] of Object.entries(known))
-    if (name !== connection && old.base_url === discovery.base_url) {
-      if (existsSync(ownKeyFile(name))) await handOver(readFileSync(ownKeyFile(name), "utf8").trim())
+    if (name !== connection && same(old.base_url)) {
+      if (existsSync(ownKeyFile(name))) await handOver({ token: readFileSync(ownKeyFile(name), "utf8").trim(), at: old.base_url })
       changes.push(...replaceOld(name, connection, instanceDefault))
       delete known[name]
     }
 
-  writeConnection(connection, discovery, tls)
+  writeConnection(connection, discovery, tls, base)
+  const min_clients = minimums(discovery.min_clients)
   const instance: Instance = {
-    base_url: discovery.base_url,
+    base_url: base,
     connection,
     email: granted.account?.email,
     name: granted.account?.name,
@@ -468,6 +510,7 @@ async function store(discovery: Discovery, tls: Tls | undefined, granted: Grante
     ...(tls?.ca ? { ca: tls.ca } : {}),
     ...(granted.scope ? { scope: granted.scope } : {}),
     protocols: spoken(discovery),
+    ...(min_clients ? { min_clients } : {}),
     logged_in_at: new Date().toISOString(),
   }
   saveIndex({ ...known, [connection]: instance })
@@ -498,7 +541,8 @@ export async function sync(connection: string, o: { setDefault?: boolean } = {})
   const instance = instances()[connection]
   if (!instance) throw new LembasError(`${connection} was not made by lembas login`)
   const { discovery, tls } = await discover(instance.base_url, instance.ca ? { ca: instance.ca } : undefined)
-  const fetched = await fetchWebui(connection, discovery.base_url, tokenOf(connection), tls)
+  rememberProtocols(connection, spoken(discovery), discovery.min_clients)
+  const fetched = await fetchWebui(connection, instance.base_url, tokenOf(connection), tls)
   const instanceDefault = fetched.instance?.default_model ?? fetched.models.find((m) => m.default)?.id ?? undefined
   // Logging in again reads the models again: an embedding model the instance has added since is
   // taken up the same way, still only where none is set.
@@ -512,6 +556,20 @@ export async function sync(connection: string, o: { setDefault?: boolean } = {})
     writeYamlDoc(configFile(), cfg)
   }
   return { connection, instance, models: fetched.models.filter(isChatModel), instanceDefault, defaultSet, changes, version: discovery.version, refs }
+}
+
+/** Ask the instance's discovery again and keep what it says of itself (its protocols, its
+ *  `min_clients`) with the login: what `serve --stdio` does as it starts, without waiting for it,
+ *  so the next editor to connect is told the minimum for its product as the server has it now.
+ *  Never throws. */
+export async function refreshDiscovery(): Promise<void> {
+  try {
+    const all = Object.values(ownInstances())
+    if (all.length !== 1) return
+    const one = all[0]!
+    const { discovery } = await discover(one.base_url, one.ca ? { ca: one.ca } : undefined)
+    rememberProtocols(one.connection, spoken(discovery), discovery.min_clients)
+  } catch {}
 }
 
 export interface LogoutResult {

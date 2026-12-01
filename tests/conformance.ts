@@ -52,6 +52,7 @@ import { diffContent, editorBlock, rewriteMessage, rewriteModel, RewriteOutput, 
 import { baseCheck, judgePath, runsCode, sameAgain, type FsOp } from "../src/acp/files.ts"
 import { textFrom, writeTo } from "../src/tool/buffers.ts"
 import { showPlan } from "../src/tool/show.ts"
+import { address, belowMinimum, CodedError, compareReleases, explain, judgeVersions, onOrigin, sameLogin, sameServer, stdioProtocol, type Condition, type Vars } from "../src/lembas/connection.ts"
 
 type Case = Record<string, unknown>
 
@@ -132,6 +133,29 @@ export const AREAS: Record<string, (c: Case) => unknown> = {
     if (c.kind === "suggestion") return { text: suggestion(c.text as string, c.line as string) }
     throw new Error(`terminal: unknown kind ${String(c.kind)}`)
   },
+  // LLeMbas connection 1 (harness/connection.md; src/lembas/connection.ts).
+  address: (c) => {
+    if (c.kind === "same") return sameServer(c.a as string, c.b as string)
+    if (c.kind === "login") return sameLogin(c.stored as string, c.typed as string, c.discovery_base_url)
+    if (c.kind === "origin") return onOrigin(c.base as string, c.url)
+    try {
+      return address(c.typed as string)
+    } catch (e) {
+      if (e instanceof CodedError) return { error: e.code }
+      throw e
+    }
+  },
+  version: (c) => {
+    if (c.kind === "stdio") return stdioProtocol(c.agent as number, c.client)
+    if (c.kind === "min") return belowMinimum(c.mine, c.minimum)
+    if (c.kind === "compare") {
+      const r = compareReleases(c.a, c.b)
+      return r === undefined ? null : Math.sign(r)
+    }
+    return judgeVersions(c.mine, c.theirs)
+  },
+  errors: (c) => explain(c.condition as Condition, (c.vars ?? {}) as Vars),
+
   // Spec 3.11.0: an editor as the client (src/acp/editor.ts).
   editor: (c) => {
     if (c.kind === "trim") return trimWindow(c.prefix as string, c.suffix as string, c.max as number)

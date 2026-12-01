@@ -10,7 +10,7 @@
 // It runs as the user, never as root, and listens on nothing. To keep it running while nobody is
 // logged in, the user needs lingering (`loginctl enable-linger`), which `install` says rather than
 // does: on most systems that is a decision for whoever administers the machine.
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
 import { paths } from "./config/paths.ts"
@@ -114,7 +114,7 @@ export function status(): string[] {
       process.kill(s.pid, 0)
       alive = true
     } catch {}
-    lines.push(alive ? `${s.state} — ${s.instance} since ${s.since}${s.detail ? ` (${s.detail})` : ""}` : `not running (last: ${s.state}${s.detail ? `, ${s.detail}` : ""})`)
+    lines.push(alive ? `${s.state}${s.instance ? ` — ${s.instance}` : ""} since ${s.since}${s.detail ? ` (${s.detail})` : ""}` : `not running (last: ${s.state}${s.detail ? `, ${s.detail}` : ""})`)
   } catch {
     lines.push("not running")
   }
@@ -128,22 +128,67 @@ export function logs(follow: boolean): number {
   return r.exitCode ?? 1
 }
 
-/** One copy at a time: a second `service run` refuses while the first holds the lock. */
-function takeLock(): () => void {
-  mkdirSync(paths.state, { recursive: true })
+/** Whether `pid` is a `lembas service run` that is running. A pid alone is not proof: after a
+ *  crash or a reboot the number in a stale lock may be anybody's. Where the system says what a
+ *  process is (Linux's /proc), one that is not running `service` does not hold the lock. */
+export function holdsLock(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) return false
   try {
-    const held = Number(readFileSync(lockFile(), "utf8"))
-    if (held) {
-      process.kill(held, 0)
-      throw new LinkError(`already running (pid ${held})`)
-    }
+    process.kill(pid, 0)
   } catch (e) {
-    if (e instanceof LinkError) throw e
+    // EPERM: it is there, and somebody else's — not ours to judge, so it is taken to hold it.
+    if ((e as { code?: string }).code !== "EPERM") return false
   }
-  const fd = openSync(lockFile(), "w")
-  writeFileSync(fd, String(process.pid))
-  closeSync(fd)
-  return () => rmSync(lockFile(), { force: true })
+  try {
+    const args = readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0")
+    return args.includes("service")
+  } catch {
+    return true
+  }
+}
+
+/** One copy at a time: a second `service run` refuses while the first holds the lock. The file is
+ *  made exclusively (never checked and then written: two starting together would both pass the
+ *  check), and a lock whose holder is gone is taken over. */
+export function takeLock(file = lockFile()): () => void {
+  mkdirSync(paths.state, { recursive: true })
+  const release = () => {
+    // Only this process's own: a lock taken over meanwhile is the other's.
+    try {
+      if (Number(readFileSync(file, "utf8")) === process.pid) rmSync(file, { force: true })
+    } catch {}
+  }
+  for (let tries = 0; tries < 3; tries++) {
+    try {
+      const fd = openSync(file, "wx", 0o600)
+      writeFileSync(fd, String(process.pid))
+      closeSync(fd)
+      return release
+    } catch (e) {
+      if ((e as { code?: string }).code !== "EEXIST") throw e
+    }
+    let held = 0
+    try {
+      held = Number(readFileSync(file, "utf8"))
+    } catch {}
+    if (holdsLock(held)) throw new LinkError(`already running (pid ${held})`)
+    // Stale: its holder is gone. Removed, and the exclusive create is tried again — if another
+    // start got there first, that one holds it and this one is refused on the next round.
+    rmSync(file, { force: true })
+  }
+  throw new LinkError("could not take the service's lock (another copy is starting)")
+}
+
+/** The status file, replaced in one step: a program reading it (LLeMbas Desktop) never sees half
+ *  of one. `code` is what it reads; `detail` is for a person. */
+function writeStatus(s: LinkStatus) {
+  const tmp = `${statusFile()}.${process.pid}.tmp`
+  try {
+    writeFileSync(tmp, JSON.stringify({ ...s, pid: process.pid }, null, 2))
+    renameSync(tmp, statusFile())
+  } catch {
+    rmSync(tmp, { force: true })
+  }
 }
 
 /** An installed unit from an older release is brought up to this one's text, so a change to
@@ -163,7 +208,16 @@ function refreshUnit() {
 export const RESTART_FOR_UPDATE = 75
 
 export async function run(instance?: string): Promise<number> {
-  const release = takeLock()
+  let release: () => void
+  try {
+    release = takeLock()
+  } catch (e) {
+    if (!(e instanceof LinkError)) throw e
+    // Another copy holds it (one started by hand, say). Non-zero, so the unit tries again and
+    // takes over when that one has gone — said in a line, not as a crash.
+    console.error(`lembas service: ${e.message}`)
+    return 1
+  }
   const stop = new AbortController()
   for (const sig of ["SIGTERM", "SIGINT"] as const) process.once(sig, () => stop.abort())
   refreshUnit()
@@ -201,22 +255,30 @@ export async function run(instance?: string): Promise<number> {
   try {
     // Remote work off or no roots: linked all the same, telling the instance `roots: []` and
     // refusing every session; `lembas remote add <dir>` or `enable` makes it serve, no restart.
-    const end = await runLink({
+    // It stays (`stay`): not logged in, a token the instance refuses, or a newer link of this
+    // device having taken its place, is a state — `stopped`, with its code — not an exit. The
+    // unit is Restart=on-failure, so an exit 0 would leave the machine without a service until
+    // somebody restarted it by hand, and an exit 1 would restart it every ten seconds for ever;
+    // staying, it watches the sign-in kept here and links again when `lembas login` has run.
+    let last = ""
+    await runLink({
       instance,
       hub,
+      stay: true,
       signal: stop.signal,
       onStatus: (s) => {
-        writeFileSync(statusFile(), JSON.stringify({ ...s, pid: process.pid }, null, 2))
-        console.log(`${s.state}${s.detail ? `: ${s.detail}` : ""}`)
+        writeStatus(s)
+        const line = `${s.state}${s.detail ? `: ${s.detail}` : ""}`
+        if (line !== last) console.log(line)
+        last = line
       },
     })
-    // Refused (token revoked): exit cleanly so systemd does not knock on a closed door for ever.
-    void end
     return updated ? RESTART_FOR_UPDATE : 0
   } catch (e) {
     console.error(`lembas service: ${(e as Error).message}`)
-    // A configuration that cannot work (not logged in) is not fixed by restarting: exit 0 so
-    // Restart=on-failure leaves it, and the journal says why.
+    // A configuration that cannot work (local mode) is not fixed by restarting: exit 0 so
+    // Restart=on-failure leaves it, and the status file and the journal say why.
+    if (e instanceof LinkError) writeStatus({ state: "stopped", code: e.code, instance: "", since: new Date().toISOString(), detail: e.message, attempts: 0 })
     return e instanceof LinkError ? 0 : 1
   } finally {
     clearInterval(watch)

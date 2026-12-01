@@ -1,0 +1,497 @@
+{
+  "about": "LLeMbas connection 1 (connection.md §1). What a person typed as a server's address, as the base address a product stores, shows and compares. `typed` → `{ base, scheme_given }`, or `{ error: \"invalid_address\" }`. Trimmed; `https://` added when no scheme was typed (a scheme is read in any case of letters); http and https only; the scheme and the host in lower case; a port kept unless it is the scheme's default; path, query, fragment, user name and a trailing slash dropped. `kind: same` — whether two addresses are one server: `a` and `b` → true or false. Equal once both are normalised; and an address typed without a scheme is the same server as one on either scheme. Host names here are ASCII: an internationalised name is not covered by these cases. `kind: login` — whether a login kept on a device is for the server now being signed in to, so that it is replaced and never given a twin: `stored` (the address kept with the login), `typed` (the address typed now), `discovery_base_url` (what discovery of the typed address names as the server's own `base_url`; advisory) → true or false. True when stored and typed are one server; or when the stored address is the one the server's discovery names — a login kept from before the typed address was what is stored. `kind: origin` — whether an endpoint discovery names may be used: `base` (the stored base address), `url` → true only when the url is a full http or https address on the same scheme, host and port.",
+  "cases": [
+    {
+      "typed": "example.org",
+      "expect": {
+        "base": "https://example.org",
+        "scheme_given": false
+      }
+    },
+    {
+      "typed": " example.org ",
+      "expect": {
+        "base": "https://example.org",
+        "scheme_given": false
+      }
+    },
+    {
+      "typed": "example.org/",
+      "expect": {
+        "base": "https://example.org",
+        "scheme_given": false
+      }
+    },
+    {
+      "typed": "https://example.org",
+      "expect": {
+        "base": "https://example.org",
+        "scheme_given": true
+      }
+    },
+    {
+      "typed": "HTTPS://Example.ORG",
+      "expect": {
+        "base": "https://example.org",
+        "scheme_given": true
+      }
+    },
+    {
+      "typed": "Http://example.org",
+      "expect": {
+        "base": "http://example.org",
+        "scheme_given": true
+      }
+    },
+    {
+      "typed": "http://example.org",
+      "expect": {
+        "base": "http://example.org",
+        "scheme_given": true
+      }
+    },
+    {
+      "typed": "example.org:8443",
+      "expect": {
+        "base": "https://example.org:8443",
+        "scheme_given": false
+      }
+    },
+    {
+      "typed": "https://example.org:443",
+      "expect": {
+        "base": "https://example.org",
+        "scheme_given": true
+      }
+    },
+    {
+      "typed": "http://example.org:80",
+      "expect": {
+        "base": "http://example.org",
+        "scheme_given": true
+      }
+    },
+    {
+      "typed": "http://example.org:443",
+      "expect": {
+        "base": "http://example.org:443",
+        "scheme_given": true
+      }
+    },
+    {
+      "typed": "https://example.org:80",
+      "expect": {
+        "base": "https://example.org:80",
+        "scheme_given": true
+      }
+    },
+    {
+      "typed": "https://example.org/chat",
+      "expect": {
+        "base": "https://example.org",
+        "scheme_given": true
+      }
+    },
+    {
+      "typed": "https://example.org/chat/?tab=1#top",
+      "expect": {
+        "base": "https://example.org",
+        "scheme_given": true
+      }
+    },
+    {
+      "typed": "example.org/chat?x=1",
+      "expect": {
+        "base": "https://example.org",
+        "scheme_given": false
+      }
+    },
+    {
+      "typed": "https://person@example.org",
+      "expect": {
+        "base": "https://example.org",
+        "scheme_given": true
+      }
+    },
+    {
+      "typed": "https://person:secret@example.org:8443/x",
+      "expect": {
+        "base": "https://example.org:8443",
+        "scheme_given": true
+      }
+    },
+    {
+      "typed": "localhost:3000",
+      "expect": {
+        "base": "https://localhost:3000",
+        "scheme_given": false
+      }
+    },
+    {
+      "typed": "http://localhost:3000/",
+      "expect": {
+        "base": "http://localhost:3000",
+        "scheme_given": true
+      }
+    },
+    {
+      "typed": "198.51.100.7",
+      "expect": {
+        "base": "https://198.51.100.7",
+        "scheme_given": false
+      }
+    },
+    {
+      "typed": "http://198.51.100.7:8080/api/v2",
+      "expect": {
+        "base": "http://198.51.100.7:8080",
+        "scheme_given": true
+      }
+    },
+    {
+      "typed": "[2001:db8::1]:8443",
+      "expect": {
+        "base": "https://[2001:db8::1]:8443",
+        "scheme_given": false
+      }
+    },
+    {
+      "typed": "https://[2001:db8::1]/",
+      "expect": {
+        "base": "https://[2001:db8::1]",
+        "scheme_given": true
+      }
+    },
+    {
+      "typed": "ai.example.org//",
+      "expect": {
+        "base": "https://ai.example.org",
+        "scheme_given": false
+      }
+    },
+    {
+      "typed": "workstation",
+      "expect": {
+        "base": "https://workstation",
+        "scheme_given": false
+      }
+    },
+    {
+      "typed": "",
+      "expect": {
+        "error": "invalid_address"
+      }
+    },
+    {
+      "typed": "   ",
+      "expect": {
+        "error": "invalid_address"
+      }
+    },
+    {
+      "typed": "ftp://example.org",
+      "expect": {
+        "error": "invalid_address"
+      }
+    },
+    {
+      "typed": "ws://example.org",
+      "expect": {
+        "error": "invalid_address"
+      }
+    },
+    {
+      "typed": "file:///etc/hosts",
+      "expect": {
+        "error": "invalid_address"
+      }
+    },
+    {
+      "typed": "https://",
+      "expect": {
+        "error": "invalid_address"
+      }
+    },
+    {
+      "typed": "http:///x",
+      "expect": {
+        "error": "invalid_address"
+      }
+    },
+    {
+      "typed": "example org",
+      "expect": {
+        "error": "invalid_address"
+      }
+    },
+    {
+      "typed": "https://exa mple.org",
+      "expect": {
+        "error": "invalid_address"
+      }
+    },
+    {
+      "typed": "://example.org",
+      "expect": {
+        "error": "invalid_address"
+      }
+    },
+    {
+      "kind": "same",
+      "a": "example.org",
+      "b": "https://example.org/",
+      "expect": true
+    },
+    {
+      "kind": "same",
+      "a": "example.org",
+      "b": "http://example.org",
+      "expect": true
+    },
+    {
+      "kind": "same",
+      "a": "http://example.org",
+      "b": "https://example.org",
+      "expect": false
+    },
+    {
+      "kind": "same",
+      "a": "https://example.org",
+      "b": "https://EXAMPLE.org:443/chat",
+      "expect": true
+    },
+    {
+      "kind": "same",
+      "a": "example.org",
+      "b": "example.org:8443",
+      "expect": false
+    },
+    {
+      "kind": "same",
+      "a": "http://example.org:8080",
+      "b": "example.org:8080",
+      "expect": true
+    },
+    {
+      "kind": "same",
+      "a": "https://example.org",
+      "b": "https://ai.example.org",
+      "expect": false
+    },
+    {
+      "kind": "same",
+      "a": "example.org",
+      "b": "",
+      "expect": false
+    },
+    {
+      "kind": "same",
+      "a": "ftp://example.org",
+      "b": "ftp://example.org",
+      "expect": false
+    },
+    {
+      "kind": "same",
+      "a": "example.org",
+      "b": "example.org",
+      "expect": true
+    },
+    {
+      "kind": "same",
+      "a": "http://example.org",
+      "b": "example.org:80",
+      "expect": false
+    },
+    {
+      "kind": "same",
+      "a": "https://example.org",
+      "b": "example.org:80",
+      "expect": false
+    },
+    {
+      "kind": "login",
+      "stored": "https://ai.example.org",
+      "typed": "ai.example.org",
+      "expect": true
+    },
+    {
+      "kind": "login",
+      "stored": "https://ai.example.org",
+      "typed": "ai.example.org",
+      "discovery_base_url": "https://ai.example.org",
+      "expect": true
+    },
+    {
+      "kind": "login",
+      "stored": "https://ai.example.org",
+      "typed": "https://AI.example.org/chat",
+      "expect": true
+    },
+    {
+      "kind": "login",
+      "stored": "http://backend.example.org:8080",
+      "typed": "ai.example.org",
+      "discovery_base_url": "http://backend.example.org:8080",
+      "expect": true
+    },
+    {
+      "kind": "login",
+      "stored": "http://backend.example.org:8080/",
+      "typed": "https://ai.example.org",
+      "discovery_base_url": "http://backend.example.org:8080",
+      "expect": true
+    },
+    {
+      "kind": "login",
+      "stored": "http://ai.example.org",
+      "typed": "https://ai.example.org",
+      "discovery_base_url": "http://ai.example.org",
+      "expect": true
+    },
+    {
+      "kind": "login",
+      "stored": "http://ai.example.org",
+      "typed": "https://ai.example.org",
+      "expect": false
+    },
+    {
+      "kind": "login",
+      "stored": "http://ai.example.org",
+      "typed": "https://ai.example.org",
+      "discovery_base_url": "https://ai.example.org",
+      "expect": false
+    },
+    {
+      "kind": "login",
+      "stored": "http://backend.example.org:8080",
+      "typed": "ai.example.org",
+      "expect": false
+    },
+    {
+      "kind": "login",
+      "stored": "http://backend.example.org:8080",
+      "typed": "ai.example.org",
+      "discovery_base_url": "http://other.example.org:8080",
+      "expect": false
+    },
+    {
+      "kind": "login",
+      "stored": "https://other.example.org",
+      "typed": "ai.example.org",
+      "discovery_base_url": "https://ai.example.org",
+      "expect": false
+    },
+    {
+      "kind": "login",
+      "stored": "https://other.example.org",
+      "typed": "ai.example.org",
+      "discovery_base_url": "",
+      "expect": false
+    },
+    {
+      "kind": "login",
+      "stored": "https://other.example.org",
+      "typed": "ai.example.org",
+      "discovery_base_url": "not an address",
+      "expect": false
+    },
+    {
+      "kind": "login",
+      "stored": "",
+      "typed": "ai.example.org",
+      "discovery_base_url": "",
+      "expect": false
+    },
+    {
+      "kind": "login",
+      "stored": "https://ai.example.org",
+      "typed": "http://ai.example.org",
+      "discovery_base_url": "https://ai.example.org",
+      "expect": true
+    },
+    {
+      "kind": "origin",
+      "base": "https://ai.example.org",
+      "url": "https://ai.example.org/api/device/code",
+      "expect": true
+    },
+    {
+      "kind": "origin",
+      "base": "https://ai.example.org",
+      "url": "https://AI.example.org:443/api/device/code",
+      "expect": true
+    },
+    {
+      "kind": "origin",
+      "base": "https://ai.example.org",
+      "url": "http://ai.example.org/api/device/code",
+      "expect": false
+    },
+    {
+      "kind": "origin",
+      "base": "https://ai.example.org",
+      "url": "https://ai.example.org:8443/api/device/code",
+      "expect": false
+    },
+    {
+      "kind": "origin",
+      "base": "https://ai.example.org",
+      "url": "https://login.example.org/api/device/code",
+      "expect": false
+    },
+    {
+      "kind": "origin",
+      "base": "https://ai.example.org",
+      "url": "https://ai.example.org.example.net/x",
+      "expect": false
+    },
+    {
+      "kind": "origin",
+      "base": "https://ai.example.org",
+      "url": "/api/device/code",
+      "expect": false
+    },
+    {
+      "kind": "origin",
+      "base": "https://ai.example.org",
+      "url": "ai.example.org/api/device/code",
+      "expect": false
+    },
+    {
+      "kind": "origin",
+      "base": "https://ai.example.org",
+      "url": "",
+      "expect": false
+    },
+    {
+      "kind": "origin",
+      "base": "https://ai.example.org",
+      "url": null,
+      "expect": false
+    },
+    {
+      "kind": "origin",
+      "base": "http://localhost:3000",
+      "url": "http://localhost:3000/v1",
+      "expect": true
+    },
+    {
+      "kind": "origin",
+      "base": "http://localhost:3000",
+      "url": "http://127.0.0.1:3000/v1",
+      "expect": false
+    },
+    {
+      "kind": "origin",
+      "base": "https://ai.example.org",
+      "url": "https://person@ai.example.org/api/device/code",
+      "expect": true
+    },
+    {
+      "kind": "origin",
+      "base": "https://ai.example.org",
+      "url": "javascript:alert(1)",
+      "expect": false
+    }
+  ]
+}

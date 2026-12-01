@@ -42,6 +42,7 @@ import { VERSION } from "./version.ts"
 import { Settings } from "./settings.ts"
 import { Library, type Embedder } from "./library/store.ts"
 import { instances as lembasInstances, keyFile as lembasKeyFile } from "./lembas/login.ts"
+import { USER_AGENT } from "./lembas/connection.ts"
 import { PERSONAL_KEYS, personalConfig, pushPersonalization } from "./lembas/personal.ts"
 import type { Plan } from "./plan/plan.ts"
 import { LIBRARY_SERVER, mcpInstructions } from "./mcp/index.ts"
@@ -221,7 +222,7 @@ function lembasLibraryServer(warnings: string[]): (McpServer & { source: "global
   return {
     url: `${one.base_url}/mcp`,
     // The token itself, read now: the config's {file:} substitution has already run by here.
-    headers: { authorization: `Bearer ${readFileSync(lembasKeyFile(one.connection), "utf8").trim()}` },
+    headers: { authorization: `Bearer ${readFileSync(lembasKeyFile(one.connection), "utf8").trim()}`, "user-agent": USER_AGENT },
     transport: "http",
     oauth: false,
     // The memory tool alone; the resource is read for the prompt, not offered to the model.
