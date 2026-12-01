@@ -6,7 +6,9 @@ All notable changes to LLeMbas CLI. The format follows
 
 ## Unreleased
 
-### Added
+## [2.0.0-beta.18] — 2026-12-01
+
+### Terminal — a terminal as the client
 
 - **A terminal as the client (harness spec 3.12.0).** What a terminal emulator with LLeMbas
   built in needs from the CLI, written into the spec first (`harness/acp.md`, *A terminal as the
@@ -111,6 +113,10 @@ All notable changes to LLeMbas CLI. The format follows
   file is replaced in one step.
 - `serve --stdio` gives up a connection whose client sends a line of more than 64 MB without
   ending it, instead of reading it into memory.
+### Display — the side pane and the two transcripts
+
+#### Added
+
 - **Pictures in the display, by themselves.** A new **Images** tab shows what the agent views
   with `view_image`, what `show` shows when it is a picture, and the images you attach or paste
   (`@shot.png`) — the newest first, `Alt+←/→` through the others. The pane goes to a picture a
@@ -132,7 +138,7 @@ All notable changes to LLeMbas CLI. The format follows
   opens it, the wheel over the pane scrolls the pane, and every list tab counts its entries
   (`3/12`). Files that `show` showed are listed under Files.
 
-### Changed
+#### Changed
 
 - **The display pane is the full height of the terminal.** It stands at the right from the first
   row to the last, beside the prompt and the status bar, instead of ending above them.
@@ -143,7 +149,7 @@ All notable changes to LLeMbas CLI. The format follows
 - The status bar has a short form for a narrow column (mode, model, jobs, context); what it
   leaves out is in the display's header.
 
-### Fixed
+#### Fixed
 
 - The display's tab bar, title line and key line no longer run past a narrow pane or lose their
   middle: each takes the longest form that fits its row.
