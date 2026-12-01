@@ -27,7 +27,8 @@ const resultFacts = (name: string, title: string | undefined, result: { title?: 
 export type Item =
   /** `mid`: sent while the agent worked, and given to it at a step boundary. `machine`: the harness
    *  said it (a job's note), not the person. */
-  | { kind: "user"; id: string; text: string; mid?: boolean; machine?: boolean }
+  /** `images`: the pictures attached to it, as paths on this disk (the display's images tab). */
+  | { kind: "user"; id: string; text: string; mid?: boolean; machine?: boolean; images?: string[] }
   /** `pages`: the page fences in the text (harness pages.md), by where each starts — its title,
    *  and where it was saved when it could be. */
   | { kind: "assistant"; id: string; text: string; streaming: boolean; pages?: Record<number, SavedPage> }
@@ -458,8 +459,8 @@ export function createView(bus: Bus) {
     taskTokens(): { n: number; estimated: boolean } {
       return { n: taskTokens + Math.ceil(liveChars / CHARS_PER_TOKEN), estimated: liveChars > 0 }
     },
-    user(text: string) {
-      set(produce((s) => void s.items.push({ kind: "user", id: nextId(), text })))
+    user(text: string, images?: string[]) {
+      set(produce((s) => void s.items.push({ kind: "user", id: nextId(), text, ...(images?.length ? { images } : {}) })))
       set({ phase: "waiting", busySince: Date.now() })
     },
     /** A report read here (harness reports.md): its title and where it came from as a line, then

@@ -13,6 +13,8 @@ export interface Ctx {
   /** Terminal size, from ONE resize subscription in Root: per-item subscriptions leaked listeners
    *  (and Node's warning about them printed over the screen). */
   dims: () => { width: number; height: number }
+  /** The compact transcript is drawn (tool rounds grouped); unset: the full one. */
+  compact?: () => boolean
 }
 
 export const TuiContext = createContext<Ctx>()

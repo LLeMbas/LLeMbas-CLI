@@ -81,8 +81,26 @@
       ]
     },
     "displays": {
-      "description": "Side display pane showing live agent activity, files read, diffs, and bash output on wide terminals. Default true; Alt+D or /display toggles it.",
+      "description": "The display pane: live agent activity, files read, diffs, command output and pictures, at the right over the terminal's full height from 80 columns; on a narrower terminal Alt+D opens it in the transcript's place. Default true; Alt+D or /display toggles it.",
       "type": "boolean"
+    },
+    "images": {
+      "description": "Pictures in the display's images tab (what view_image viewed, what was shown, what you attached): auto (default) — drawn the best way the terminal is found to support: the kitty graphics protocol (kitty, Ghostty), sixel, else coloured blocks; on — the kitty graphics protocol whatever was detected (a multiplexer with passthrough); off — never drawn: the name, size and path only.",
+      "type": "string",
+      "enum": [
+        "auto",
+        "on",
+        "off"
+      ]
+    },
+    "transcript": {
+      "description": "How the conversation is drawn: full — every tool call on its own line, a change with its diff; compact — a round of tool calls as one line (count, kinds, time; failures and refusals always said), a change as a stat line, the detail in the display pane; auto (default) — compact while the display pane stands beside it, full otherwise. Alt+T or /transcript switches.",
+      "type": "string",
+      "enum": [
+        "auto",
+        "full",
+        "compact"
+      ]
     },
     "personality": {
       "description": "How the agent talks: concise, pragmatic, optimistic, funny, formal, socratic, custom (personality_custom's text), or empty for none (the default). The same presets as the LLeMbas web UI; appended last to the system prompt, under \"## Personality\".",
