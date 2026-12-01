@@ -11,12 +11,12 @@ import { DEFAULT_THEME } from "../../src/tui/theme.ts"
 import { fakeProvider, type Scripted } from "../fake-provider.ts"
 
 /** The whole TUI in OpenTUI's test renderer, against a scripted endpoint. */
-export async function tui(script: Scripted[], size = { width: 100, height: 30 }, extraConfig = "", o: { store?: boolean } = {}) {
+export async function tui(script: Scripted[], size = { width: 100, height: 30 }, extraConfig = "", o: { store?: boolean; vision?: boolean } = {}) {
   const fake = fakeProvider(script)
   mkdirSync(paths.config, { recursive: true })
   writeFileSync(
     join(paths.config, "connections.yaml"),
-    `connections:\n  fake:\n    type: webui\n    url: ${fake.url}\n    models:\n      fake/coder: { context: 32768, efforts: [low, high], effort: low }\n      fake/other: { context: 8192 }\n`,
+    `connections:\n  fake:\n    type: webui\n    url: ${fake.url}\n    models:\n      fake/coder: { context: 32768, efforts: [low, high], effort: low${o.vision ? ", vision: true" : ""} }\n      fake/other: { context: 8192 }\n`,
     { mode: 0o600 },
   )
   const disp = /^\s*displays:/m.test(extraConfig) ? "" : "displays: false\n"

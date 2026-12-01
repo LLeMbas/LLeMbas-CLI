@@ -111,6 +111,46 @@ All notable changes to LLeMbas CLI. The format follows
   file is replaced in one step.
 - `serve --stdio` gives up a connection whose client sends a line of more than 64 MB without
   ending it, instead of reading it into memory.
+- **Pictures in the display, by themselves.** A new **Images** tab shows what the agent views
+  with `view_image`, what `show` shows when it is a picture, and the images you attach or paste
+  (`@shot.png`) — the newest first, `Alt+←/→` through the others. The pane goes to a picture a
+  tool has just viewed without being asked (unless you pinned a tab) and back to Live when the
+  agent moves on. Pictures are drawn with the **kitty graphics protocol** where the terminal is
+  found to support it (kitty, Ghostty — the terminal is asked, nothing is configured), with sixel
+  where that is what it has, and as coloured blocks anywhere else, inside tmux included. Setting
+  `images: auto | on | off` (default `auto`; `on` asks for kitty graphics whatever was detected,
+  `off` shows the name, size and path only).
+- **Two transcripts: full and compact.** Compact groups a round of tool calls into one line —
+  `▸ 7 tools · read ×3 · bash ×2 · edit ×2 · 14.0s` — with every failure and every refusal still
+  on a line of its own, a running call in sight while it runs, and a change as a stat line
+  (`src/a.ts +12 −3`) instead of its diff: the detail is in the display. Setting
+  `transcript: auto | full | compact`; `auto` (the default) is compact while the display stands
+  beside the conversation and full when it does not. `Alt+T` or `/transcript [auto|full|compact]`
+  switches; `Ctrl+O` opens the rounds. Switching keeps your place and runs nothing again.
+- **The display has a header and a mouse.** Its first rows say the session's model, mode and
+  effort, how full the context is, the rate, the month's spend and the project. A click on a tab
+  opens it, the wheel over the pane scrolls the pane, and every list tab counts its entries
+  (`3/12`). Files that `show` showed are listed under Files.
+
+### Changed
+
+- **The display pane is the full height of the terminal.** It stands at the right from the first
+  row to the last, beside the prompt and the status bar, instead of ending above them.
+- **The display no longer needs a wide terminal.** It stands beside the conversation from 80
+  columns (it needed 100, and below that showed nothing and said nothing). On a narrower terminal
+  the status bar says `alt+d display`, and `Alt+D` — or `/display` — puts the display in the
+  transcript's place and brings the transcript back; the prompt and the status bar stay.
+- The status bar has a short form for a narrow column (mode, model, jobs, context); what it
+  leaves out is in the display's header.
+
+### Fixed
+
+- The display's tab bar, title line and key line no longer run past a narrow pane or lose their
+  middle: each takes the longest form that fits its row.
+- The welcome box's key hints and the prompt box's placeholder no longer break in the middle of a
+  phrase in a narrow column; a placeholder that wrapped left the prompt box two rows high.
+- A word in the status bar that is longer than the bar is cut to it instead of running over the
+  mode and the model.
 
 ## [2.0.0-beta.17] — 2026-11-27
 

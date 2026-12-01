@@ -75,7 +75,10 @@ export interface CommandCtx extends Ctx {
   /** Enter a subagent job: its transcript in place of the session's, the prompt box sends to it. */
   enterJob(id: string): void
   /** Control the side display pane (on/off/toggle or select a tab). */
-  setDisplays?(action: "toggle" | "on" | "off" | "live" | "files" | "changes" | "bash"): string
+  setDisplays?(action: "toggle" | "on" | "off" | "live" | "files" | "changes" | "bash" | "images"): string
+  /** Which transcript is drawn: full, compact, auto (compact beside the display) — or the other
+   *  of the two that is showing. Returns what to say. */
+  setTranscript?(to: "auto" | "full" | "compact" | "toggle"): string
 }
 
 export interface Command {
@@ -91,7 +94,8 @@ const HELP_KEYS = [
   "esc stop the model · ctrl+g continue (after a stop, or to keep going) · ctrl+c clear, twice to quit · ctrl+d (empty box) quit",
   "/jobs background jobs: enter opens one (a subagent: esc back, type to message it), k stops it · ctrl+b moves the running command to the background",
   "shift+tab cycle mode (manual → edit → plan) · ctrl+r show reasoning · ctrl+o expand tool output",
-  "alt+d toggle side display · alt+↑/↓ switch display tab (live/files/changes/bash) · alt+←/→ entry · alt+pgup/pgdn scroll display",
+  "alt+d the display (beside the conversation; on a narrow terminal in its place) · alt+↑/↓ its tab (live/files/changes/bash/images) · alt+←/→ entry · alt+pgup/pgdn scroll it · click a tab, wheel over it",
+  "alt+t transcript full ↔ compact (compact: a round of tool calls is one line, the detail in the display)",
   "pgup/pgdn scroll half a screen · ctrl+↑/↓ three lines · the mouse wheel · ↑ in an empty box takes back a message waiting to go in",
 ]
 
@@ -201,16 +205,28 @@ export const COMMANDS: Command[] = [
   {
     name: "display",
     aliases: ["displays"],
-    args: "[on|off|live|files|changes|bash]",
-    description: "toggle or switch the side display pane (live activity, files, changes, bash)",
+    args: "[on|off|live|files|changes|bash|images]",
+    description: "the display pane: show or hide it, or open one of its tabs (live activity, files, changes, bash, images)",
     run(c, arg) {
-      if (!c.setDisplays) return c.view.info("side displays are not available here", "warn")
+      if (!c.setDisplays) return c.view.info("the display is not available here", "warn")
       const a = arg.trim().toLowerCase()
       if (!a) return c.view.info(c.setDisplays("toggle"))
-      if (a === "on" || a === "off" || a === "live" || a === "files" || a === "changes" || a === "bash") {
+      if (a === "on" || a === "off" || a === "live" || a === "files" || a === "changes" || a === "bash" || a === "images") {
         return c.view.info(c.setDisplays(a))
       }
-      c.view.info("usage: /display [on|off|live|files|changes|bash]", "warn")
+      c.view.info("usage: /display [on|off|live|files|changes|bash|images] — pictures are drawn as the `images` setting says (auto, on, off: /settings)", "warn")
+    },
+  },
+  {
+    name: "transcript",
+    args: "[auto|full|compact]",
+    description: "the conversation in full, or compact (a round of tool calls as one line) — auto: compact beside the display",
+    run(c, arg) {
+      if (!c.setTranscript) return c.view.info("the transcript cannot be switched here", "warn")
+      const a = arg.trim().toLowerCase()
+      if (!a) return c.view.info(c.setTranscript("toggle"))
+      if (a === "auto" || a === "full" || a === "compact") return c.view.info(c.setTranscript(a))
+      c.view.info("usage: /transcript [auto|full|compact]", "warn")
     },
   },
   {

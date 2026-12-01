@@ -8,6 +8,7 @@ import { escapeMention } from "../../project/attach.ts"
 import fuzzysort from "fuzzysort"
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import type { FileIndex } from "../../project/files.ts"
+import { firstFit } from "../layout.ts"
 import { useTui } from "../context.ts"
 import { History } from "../history.ts"
 import { imageLabel, pasteLabel, Placeholders, type BoxSnapshot } from "../paste.ts"
@@ -82,7 +83,7 @@ export function Prompt(p: {
    *  itself binds ctrl+b (move left) and would keep the key. */
   onBackground?: () => void
 }) {
-  const { theme, app } = useTui()
+  const { theme, app, dims } = useTui()
   const c = () => theme().colors
   const history = new History()
   // How a paste placeholder looks: the theme's label colour, on the menu's background.
@@ -349,7 +350,8 @@ export function Prompt(p: {
           textColor={c().prompt}
           focusedTextColor={c().prompt}
           cursorColor={c().accent}
-          placeholder={p.busy() ? "working… (enter adds a message to it; esc stops)" : "Ask · / commands · @ files · !shell"}
+          // The longest form that fits the box: a placeholder that wraps makes the box two rows.
+          placeholder={firstFit(dims().width - 4, p.busy() ? ["working… (enter adds a message to it; esc stops)", "working… (esc stops)", "working…"] : ["Ask · / commands · @ files · !shell", "Ask · / · @ · !", "Ask"])}
           placeholderColor={c().dim}
           keyBindings={[
             { name: "return", action: "submit" },

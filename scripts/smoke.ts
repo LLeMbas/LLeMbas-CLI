@@ -6,7 +6,9 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { delta, fakeProvider, toolCall, usage } from "../tests/fake-provider.ts"
-import { drive, fakeHome } from "./drive.ts"
+import { placeDisplay } from "../src/tui/layout.ts"
+import { png } from "../tests/png.ts"
+import { drive, fakeHome, type Driver } from "./drive.ts"
 
 const bin = resolve(process.argv[2] ?? "dist/lembas")
 const home = mkdtempSync(join(tmpdir(), "lembas-smoke-"))
@@ -20,6 +22,10 @@ const run = (args: string[], cwd = home) => {
   const r = Bun.spawnSync([bin, ...args], { cwd, env, stdout: "pipe", stderr: "pipe" })
   return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() }
 }
+
+/** Whether the display pane's border is in column `x` on every row of the terminal. */
+const borderOnEveryRow = (d: Driver, x: number, rows: number) => Array.from({ length: rows }, (_, y) => d.cell(x, y)).every((c) => c === "│")
+const BLOCKS = /[▀▄█▌▐▖▗▘▙▚▛▜▝▞▟]/
 
 // 1. --version
 const v = run(["--version"])
@@ -103,7 +109,7 @@ for (const [cols, rows] of [
   // A fresh directory opens with the first-run question; trust it (the default), then work.
   const firstRun = await d.waitFor("Trust this directory?")
   await d.key("\r")
-  const drawn = await d.waitFor("shift+tab mode · /help")
+  const drawn = await d.waitFor("shift+tab mode")
   await d.type("make a file")
   await d.key("\r")
   const asked = await d.waitFor("Allow once")
@@ -112,11 +118,21 @@ for (const [cols, rows] of [
   await Bun.sleep(200)
   const screen = d.screen()
   const wrapped = d.wrapped()
+  // The display pane: a column at the right over every row — beside the prompt and the status bar.
+  const place = placeDisplay({ width: cols, enabled: true, zoomed: false })
+  const fullHeight = place.mode === "side" && borderOnEveryRow(d, place.left, rows)
+  const keyLine = Array.from({ length: cols - place.left }, (_, i) => d.cell(place.left + i, rows - 1) || " ").join("")
+  const promptRow = Array.from({ length: place.left }, (_, i) => d.cell(i, rows - 2) || " ").join("")
   await d.key("\x03")
   await d.key("\x03")
   const code = await d.close()
   f.stop()
   const file = await Bun.file(join(cwd, "out.txt")).text().catch(() => "")
+  check(
+    `TUI ${cols}x${rows}: the display pane stands beside the conversation, the prompt and the status bar, over the full height`,
+    fullHeight && keyLine.includes("hide") && promptRow.includes("❯") && screen.some((l) => l.includes("Recent activity")),
+    `placement=${JSON.stringify(place)} fullHeight=${fullHeight} keyLine=${JSON.stringify(keyLine)} promptRow=${JSON.stringify(promptRow)}\n${screen.join("\n")}`,
+  )
   check(
     `TUI ${cols}x${rows}: first run → prompt → approval → answer → quit`,
     firstRun && drawn && asked && answered && file === "smoke\n" && code === 0,
@@ -124,6 +140,99 @@ for (const [cols, rows] of [
   )
   check(`TUI ${cols}x${rows}: nothing wider than the terminal`, wrapped.length === 0, `wrapped rows: ${wrapped.join(", ")}`)
   check(`TUI ${cols}x${rows}: status bar on the last row`, (screen[rows - 1] ?? "").includes("manual · fake/coder"), screen[rows - 1] ?? "")
+}
+
+// 3a. too narrow for two columns (70×24): the display is not silently absent — the status bar
+// names the key, alt+d puts it in the transcript's place (the prompt and the status bar stay) and
+// alt+d again brings the transcript back.
+{
+  const { fake: f, home: h, cwd } = fakeHome([
+    { chunks: [delta({ content: "Reading it." }), toolCall(0, "c1", "read", '{"path":"hello.txt"}'), usage(900, 40)] },
+    { chunks: [delta({ content: "It says hello." }), usage(1200, 20)] },
+  ])
+  const d = await drive({ cols: 70, rows: 24, bin, home: h, cwd })
+  await d.waitFor("Trust this directory?")
+  await d.key("\r")
+  await d.waitFor("shift+tab mode")
+  await d.type("read it")
+  await d.key("\r")
+  const answered = await d.waitFor("It says hello.")
+  const named = await d.waitFor("alt+d display")
+  const tucked = !d.screen().some((l) => l.includes("Recent activity"))
+  await d.key("\x1bd")
+  const opened = (await d.waitFor("Recent activity")) && (await d.waitFor("alt+d transcript"))
+  await Bun.sleep(200)
+  const zoom = d.screen()
+  const inPlace = !zoom.some((l) => l.includes("It says hello.")) && (zoom[22] ?? "").includes("❯") && (zoom[23] ?? "").includes("manual · fake/coder") && d.cell(0, 0) !== "│"
+  const wrapped = d.wrapped()
+  await d.key("\x1bd")
+  const back = (await d.waitFor("It says hello.")) && !d.screen().some((l) => l.includes("Recent activity"))
+  await d.key("\x03")
+  await d.key("\x03")
+  const code = await d.close()
+  f.stop()
+  check(
+    "TUI 70x24: no room beside the conversation — the status bar names the display, alt+d opens it in the transcript's place and back",
+    answered && named && tucked && opened && inPlace && back && code === 0,
+    `answered=${answered} named=${named} tucked=${tucked} opened=${opened} inPlace=${inPlace} back=${back} exit=${code}\n${zoom.join("\n")}`,
+  )
+  check("TUI 70x24: the display in the transcript's place is no wider than the terminal", wrapped.length === 0, `wrapped rows: ${wrapped.join(", ")}`)
+}
+
+// 3c. compact and full, and a picture, at 120×40: beside the display a round of calls is one line;
+// alt+t shows every call on its own line and back; a picture attached with @ is drawn in the
+// images tab — OpenTUI's native image decoder inside the compiled binary (blocks: this terminal
+// has no graphics protocol).
+{
+  const { fake: f, home: h, cwd } = fakeHome([
+    { chunks: [delta({ content: "Looking." }), toolCall(0, "c1", "read", '{"path":"hello.txt"}'), toolCall(1, "c2", "grep", '{"pattern":"hello","path":"."}'), usage(900, 40)] },
+    { chunks: [delta({ content: "Both say hello." }), usage(1200, 20)] },
+    // Twice: the session's title is asked of the model too.
+    { chunks: [delta({ content: "A picture, noted." }), usage(1300, 20)] },
+    { chunks: [delta({ content: "A picture, noted." }), usage(1300, 20)] },
+  ])
+  writeFileSync(join(cwd, "shot.png"), png(64, 32))
+  const d = await drive({ cols: 120, rows: 40, bin, home: h, cwd })
+  await d.waitFor("Trust this directory?")
+  await d.key("\r")
+  await d.waitFor("shift+tab mode")
+  await d.type("look")
+  await d.key("\r")
+  const answered = await d.waitFor("Both say hello.")
+  const left = () => d.screen().map((l) => l.slice(0, 68))
+  const compact = (await d.waitFor("▸ 2 tools · read · grep")) && !left().some((l) => /read +hello\.txt/.test(l))
+  await d.key("\x1bt")
+  await d.waitFor("transcript: full")
+  await Bun.sleep(300)
+  const full = left().some((l) => /read +hello\.txt/.test(l)) && left().some((l) => /grep +hello/.test(l)) && !left().some((l) => l.includes("2 tools"))
+  const fullScreen = d.screen()
+  await d.key("\x1bt")
+  const again = await d.waitFor("▸ 2 tools · read · grep")
+  await d.type("@shot.png what is this ")
+  await d.key("\r")
+  const noted = await d.waitFor("A picture, noted.")
+  await d.type("/display images")
+  await d.key("\r")
+  const listed = await d.waitFor("shot.png · attached")
+  await Bun.sleep(500)
+  const picture = d.screen()
+  const drawn = picture.some((l) => BLOCKS.test(l.slice(68))) && picture.some((l) => l.includes("64×32"))
+  const wrapped = d.wrapped()
+  await d.key("\x03")
+  await d.key("\x03")
+  const code = await d.close()
+  const modes = d.modes()
+  f.stop()
+  check(
+    "TUI 120x40: beside the display a tool round is one line; alt+t shows every call and back",
+    answered && compact && full && again,
+    `answered=${answered} compact=${compact} full=${full} again=${again}\n${fullScreen.join("\n")}`,
+  )
+  check(
+    "TUI 120x40: an attached picture is drawn in the images tab (the native decoder inside the binary)",
+    noted && listed && drawn && wrapped.length === 0 && code === 0 && modes.mouse === "none" && !modes.altScreen,
+    `noted=${noted} listed=${listed} drawn=${drawn} wrapped=${wrapped.join(",")} exit=${code} modes=${JSON.stringify(modes)}\n${picture.join("\n")}`,
+  )
 }
 
 // 3b. jobs, at 80×24: a command the model starts in the background is counted in the status bar;
@@ -137,7 +246,7 @@ for (const [cols, rows] of [
   const d = await drive({ cols: 80, rows: 24, bin, home: h, cwd })
   await d.waitFor("Trust this directory?")
   await d.key("\r")
-  await d.waitFor("shift+tab mode · /help")
+  await d.waitFor("shift+tab mode")
   await d.type("start a server")
   await d.key("\r")
   const asked = await d.waitFor("Allow once")
@@ -218,7 +327,7 @@ for (const [cols, rows] of [
   await d.key("\r")
   // The new program draws its welcome box again, with the conversation loaded under it.
   await Bun.sleep(300)
-  const back = await d.waitFor("shift+tab mode · /help")
+  const back = await d.waitFor("shift+tab mode")
   // The new program's next request carries the conversation from before the reload.
   await d.type("again")
   await d.key("\r")
@@ -252,7 +361,7 @@ for (const [cols, rows] of [
   const d = await drive({ cols: 100, rows: 30, bin, home: h, cwd, args: ["-l"], env: { HOME: h, TMPDIR: tmp, XDG_CONFIG_HOME: join(h, ".config"), XDG_DATA_HOME: join(h, ".local/share"), XDG_STATE_HOME: join(h, ".local/state") } })
   const firstRun = await d.waitFor("Trust this directory?")
   await d.key("\r")
-  const drawn = await d.waitFor("shift+tab mode · /help", 15000)
+  const drawn = await d.waitFor("shift+tab mode", 15000)
   await d.type("make a file")
   await d.key("\r")
   const asked = await d.waitFor("Allow once")

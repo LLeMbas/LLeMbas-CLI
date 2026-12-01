@@ -10,6 +10,9 @@ import { delta, fakeProvider, toolCall, usage } from "../tests/fake-provider.ts"
 
 export interface Driver {
   screen(): string[]
+  /** What is in one cell, by column and row — where a row's text cannot say (a wide character
+   *  before it shifts every index after it). */
+  cell(x: number, y: number): string
   /** Rows that are continuations of the row above: something was wider than the terminal. */
   wrapped(): number[]
   type(s: string): Promise<void>
@@ -42,6 +45,7 @@ export async function drive(opts: { cols: number; rows: number; bin?: string; ho
   }
   return {
     screen,
+    cell: (x, y) => term.buffer.active.getLine(y)?.getCell(x)?.getChars() ?? "",
     wrapped: () => Array.from({ length: opts.rows }, (_, y) => y).filter((y) => term.buffer.active.getLine(y)?.isWrapped),
     async type(s) {
       for (const ch of s) {
@@ -93,7 +97,7 @@ if (import.meta.main) {
   ])
   const d = await drive({ cols, rows, home, cwd, bin: binAt > 0 ? process.argv[binAt + 1] : undefined })
   const show = (label: string) => console.log(`\n=== ${label}\n` + d.screen().map((l) => l.trimEnd()).join("\n"))
-  await d.waitFor("shift+tab mode · /help")
+  await d.waitFor("shift+tab mode")
   show("start")
   await d.type("greet me")
   await d.key("\r")

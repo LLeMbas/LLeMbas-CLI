@@ -27,7 +27,8 @@ const resultFacts = (name: string, title: string | undefined, result: { title?: 
 export type Item =
   /** `mid`: sent while the agent worked, and given to it at a step boundary. `machine`: the harness
    *  said it (a job's note), not the person. */
-  | { kind: "user"; id: string; text: string; mid?: boolean; machine?: boolean }
+  /** `images`: the pictures attached to it, as paths on this disk (the display's images tab). */
+  | { kind: "user"; id: string; text: string; mid?: boolean; machine?: boolean; images?: string[] }
   /** `pages`: the page fences in the text (harness pages.md), by where each starts — its title,
    *  and where it was saved when it could be. */
   | { kind: "assistant"; id: string; text: string; streaming: boolean; pages?: Record<number, SavedPage> }
@@ -145,6 +146,8 @@ export interface ViewState {
 // What the model was given beside the words typed — attachments, and a session note
 // (session/prefix.ts) — is not shown as typed.
 const ATTACHMENT = { test: (t: string) => /^<(file|directory|shell|image) /.test(t) || t.startsWith("<editor>\n") || t.startsWith("<terminal>\n") || isNote(t) }
+/** An attached picture as the model was told of it: `<image path="…"/>`, the whole part. */
+const IMAGE_ATTACHMENT = /^<image path="([^"]+)"\/>$/gm
 /** Running first, then by start — the registry's order. */
 const byRunning = (a: JobInfo, b: JobInfo) => Number(b.state === "running") - Number(a.state === "running") || a.started - b.started
 let seq = 0
@@ -458,8 +461,8 @@ export function createView(bus: Bus) {
     taskTokens(): { n: number; estimated: boolean } {
       return { n: taskTokens + Math.ceil(liveChars / CHARS_PER_TOKEN), estimated: liveChars > 0 }
     },
-    user(text: string) {
-      set(produce((s) => void s.items.push({ kind: "user", id: nextId(), text })))
+    user(text: string, images?: string[]) {
+      set(produce((s) => void s.items.push({ kind: "user", id: nextId(), text, ...(images?.length ? { images } : {}) })))
       set({ phase: "waiting", busySince: Date.now() })
     },
     /** A report read here (harness reports.md): its title and where it came from as a line, then
@@ -535,9 +538,13 @@ export function createView(bus: Bus) {
         else if (m.role === "user" && m.parts[0]?.type === "text" && stripMark(m.parts[0].text).mark)
           // A job's note given mid-turn: without its mark, as a steer is shown.
           items.push({ kind: "user", id: nextId(), text: stripMark(m.parts[0].text).body.trim(), mid: true, machine: true })
-        else if (m.role === "user")
+        else if (m.role === "user") {
           // What was typed; attachments (@files, ! output) went to the model but are not shown again.
-          items.push({ kind: "user", id: nextId(), text: m.parts.filter((p, i) => p.type === "text" && (i === 0 || !ATTACHMENT.test(p.text))).map((p) => (p.type === "text" ? p.text : "")).join("\n") })
+          // A picture that was attached is remembered by its path, as the attachment named it
+          // (project/attach.ts), for the display's images tab.
+          const images = m.parts.flatMap((p) => (p.type === "text" ? [...p.text.matchAll(IMAGE_ATTACHMENT)].map((x) => x[1]!) : []))
+          items.push({ kind: "user", id: nextId(), text: m.parts.filter((p, i) => p.type === "text" && (i === 0 || !ATTACHMENT.test(p.text))).map((p) => (p.type === "text" ? p.text : "")).join("\n"), ...(images.length ? { images } : {}) })
+        }
         else if (m.role === "assistant") {
           for (const p of m.parts) {
             if (p.type === "text" && p.text.trim()) {

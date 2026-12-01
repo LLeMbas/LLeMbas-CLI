@@ -1,7 +1,8 @@
 import type { ScrollBoxRenderable, TextareaRenderable } from "@opentui/core"
 import { useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/solid"
-import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, on, onCleanup, Show } from "solid-js"
 import { stricterMode, type App as Runtime } from "../app.ts"
+import { basename, resolve } from "node:path"
 import { isLocal } from "../config/paths.ts"
 import type { Mode } from "../config/schema.ts"
 import { levelLabel, type Level } from "../provider/effort.ts"
@@ -9,8 +10,10 @@ import { teamLabel } from "../session/commands.ts"
 import { COMMANDS, findCommand, type CommandCtx } from "./commands.ts"
 import { Dialog, type DialogSpec } from "./components/dialog.tsx"
 import { DisplayPane } from "./components/display_pane.tsx"
-import { Messages } from "./components/messages.tsx"
-import { cycleTab, DISPLAY_MIN_WIDTH, effectiveTab, extractBash, extractChanges, extractFiles, initialNav, resetFollow, stepEntry, type DisplayNavState } from "./displays.ts"
+import { Messages, rowId } from "./components/messages.tsx"
+import { cycleTab, effectiveTab, extractBash, extractChanges, extractFiles, extractImages, freshImage, initialNav, isImagePath, resetFollow, stepEntry, type DisplayNavState, type DisplayTab } from "./displays.ts"
+import { placeDisplay, STATUS_FULL_WIDTH, transcriptMode, type TranscriptSetting } from "./layout.ts"
+import { groupRounds, rowIdOf } from "./transcript.ts"
 import { PermissionPrompt } from "./components/permission.tsx"
 import { copiedMessage, copyText, isRemote } from "./clipboard.ts"
 import { QuestionCard } from "./components/question.tsx"
@@ -115,6 +118,7 @@ export function Root(p: { app: Runtime; view: View; theme: Theme; onQuit: () => 
       setThemeSignal(loadTheme(theme().name, icons).theme)
     }
     if (e.key === "displays") setDisplaysEnabled(e.value !== false)
+    if (e.key === "transcript") setTranscript((e.value as TranscriptSetting | undefined) ?? "auto")
     refresh()
   })
   app.settings.checks.set("theme", (v) => {
@@ -132,9 +136,55 @@ export function Root(p: { app: Runtime; view: View; theme: Theme; onQuit: () => 
   let quitArmed = 0
 
   const dims = useTerminalDimensions()
-  const showDisplays = () => displaysEnabled() && !entered() && dims().width >= DISPLAY_MIN_WIDTH
-  const displayWidth = () => Math.max(42, Math.min(84, Math.floor(dims().width * 0.44)))
-  const ctx: Ctx = { app, view, theme, md, thought, dims }
+  // Where the display stands is decided from the terminal's width alone (layout.ts): beside the
+  // conversation over the full height, in its place on a narrow terminal, or not at all.
+  const [zoomed, setZoomed] = createSignal(false)
+  const placement = createMemo(() => placeDisplay({ width: dims().width, enabled: displaysEnabled(), zoomed: zoomed() }))
+  const showDisplays = () => placement().mode === "side" || placement().mode === "zoom"
+  const [transcript, setTranscript] = createSignal<TranscriptSetting>(app.loaded.config.transcript ?? "auto")
+  const compactWanted = createMemo(() => transcriptMode(transcript(), placement().mode) === "compact")
+  // What is drawn follows what is wanted one step behind, so the place in the scrollbox can be
+  // read off the old rows before they go and found again among the new ones.
+  const [compact, setCompact] = createSignal(compactWanted())
+  const ctx: Ctx = { app, view, theme, md, thought, dims, compact }
+  /** The left column's own size: what stands in it (cards, the prompt) measures itself by this,
+   *  never by the terminal, which the pane shares. */
+  const leftDims = createMemo(() => ({ width: placement().left, height: dims().height }))
+  const leftCtx: Ctx = { ...ctx, dims: leftDims }
+  /** The transcript's rows change (full ↔ compact): the row at the top stays the row at the top;
+   *  at the bottom it stays at the bottom. Nothing is run again — both are views of the same items. */
+  const switchTranscript = (toCompact: boolean) => {
+    const box = scroll
+    let target: string | undefined
+    let bottom = true
+    if (box) {
+      bottom = box.scrollTop + box.viewport.height >= box.scrollHeight - 1
+      if (!bottom) {
+        const top = box.content.getChildren().find((r) => r.id.startsWith("row-") && r.height > 0 && r.y + r.height > box.viewport.y)
+        const id = top?.id.slice(4)
+        // A call inside a round is found again as its round, and a round as its first call.
+        if (id) target = toCompact ? (rowIdOf(groupRounds(view.state.items, { showReasoning: view.state.showReasoning })).get(id) ?? id) : id
+      }
+    }
+    setCompact(toCompact)
+    if (!box) return
+    let set: number | undefined
+    const place = () => {
+      if (box.isDestroyed || scroll !== box) return
+      // The person scrolled meanwhile: their place now.
+      if (set !== undefined && box.scrollTop !== set) return
+      if (bottom) box.scrollTo(box.scrollHeight)
+      else {
+        const row = target ? box.content.findDescendantById(rowId(target)) : undefined
+        if (row) box.scrollTo(Math.max(0, row.y - box.content.y))
+      }
+      set = box.scrollTop
+    }
+    // After the new rows are laid out — and again once markdown, parsed off the main thread, has
+    // its heights.
+    for (const ms of [30, 150, 400]) setTimeout(place, ms)
+  }
+  createEffect(on(compactWanted, (want) => want !== compact() && switchTranscript(want), { defer: true }))
 
   // Background jobs: the view's list is the registry's at the start and on every session change
   // (resume, /new), then follows the `job` events.
@@ -306,29 +356,24 @@ export function Root(p: { app: Runtime; view: View; theme: Theme; onQuit: () => 
     openJob: (id) => setJobPanel(id),
     enterJob,
     setDisplays(action) {
-      if (action === "toggle") {
-        const next = !displaysEnabled()
-        setDisplaysEnabled(next)
-        return next
-          ? dims().width < DISPLAY_MIN_WIDTH
-            ? `side display enabled (widen terminal to ${DISPLAY_MIN_WIDTH}+ cols to show it; now ${dims().width})`
-            : "side display shown (Alt+↑↓ tabs · Alt+←→ entry · Alt+PgUp/Dn scroll · Alt+D hide)"
-          : "side display hidden (Alt+D or /display on to show)"
-      }
+      if (action === "toggle") return toggleDisplay()
       if (action === "off") {
         setDisplaysEnabled(false)
-        return "side display hidden"
+        setZoomed(false)
+        return "display off (alt+d or /display on brings it back)"
       }
       setDisplaysEnabled(true)
-      if (action !== "on") {
-        setDisplayNav((n) => ({ ...n, tab: action, pinned: action !== "live" }))
-        return dims().width < DISPLAY_MIN_WIDTH
-          ? `side display tab: ${action} (widen terminal to ${DISPLAY_MIN_WIDTH}+ cols to show it)`
-          : `side display: ${action}`
-      }
-      return dims().width < DISPLAY_MIN_WIDTH
-        ? `side display enabled (widen terminal to ${DISPLAY_MIN_WIDTH}+ cols to show it)`
-        : "side display shown"
+      // Too narrow for two columns: it opens in the transcript's place.
+      setZoomed(true)
+      if (action !== "on") selectTab(action)
+      const what = action === "on" ? "display" : `display: ${action}`
+      return placement().mode === "side" ? `${what} (alt+↑↓ tabs · alt+←→ entry · alt+pgup/pgdn scroll · alt+d hide)` : `${what} — in the transcript's place on this narrow terminal (alt+d: back to the transcript)`
+    },
+    setTranscript(to) {
+      if (to !== "toggle") setTranscript(to)
+      else setTranscript(compact() ? "full" : "compact")
+      const now = transcriptMode(transcript(), placement().mode)
+      return transcript() === "auto" ? `transcript: auto — ${now} now (compact while the display stands beside it)` : `transcript: ${now} (alt+t switches · /transcript auto follows the display)`
     },
     copy: (text: string) => copy(text),
     renderer,
@@ -346,6 +391,25 @@ export function Root(p: { app: Runtime; view: View; theme: Theme; onQuit: () => 
       input?.setText(text)
       input?.gotoBufferEnd()
     },
+  }
+
+  const selectTab = (tab: DisplayTab) => setDisplayNav((n) => ({ ...n, tab, pinned: tab !== "live" }))
+  /** Alt+D and a bare /display. Beside the conversation: shown ↔ hidden. Too narrow for that:
+   *  the display in the transcript's place ↔ the transcript (the status bar says it is there). */
+  function toggleDisplay(): string {
+    if (!displaysEnabled()) {
+      setDisplaysEnabled(true)
+      setZoomed(true)
+      return placement().mode === "side" ? "display shown" : "display (alt+d: back to the transcript)"
+    }
+    if (placement().mode === "side") {
+      setDisplaysEnabled(false)
+      setZoomed(false)
+      return "display hidden (alt+d shows it)"
+    }
+    const next = !zoomed()
+    setZoomed(next)
+    return next ? "display (alt+d: back to the transcript)" : "transcript (alt+d: the display)"
   }
 
   const files = new FileIndex(app.project.root)
@@ -374,7 +438,8 @@ export function Root(p: { app: Runtime; view: View; theme: Theme; onQuit: () => 
     // `drawn`: what this transcript shows — the box as it looked, a paste placeholder in place of
     // its text. Only here: the session's title, the `prompt` event and everything a server
     // mirrors get `shown`, which holds the words themselves.
-    view.user(drawn)
+    // A picture that was attached is in the display's images tab, by where it is on this disk.
+    view.user(drawn, atts.filter((a) => isImagePath(a.path)).map((a) => resolve(app.engine.o.toolCtx.cwd, a.path)))
     setDisplayNav((n) => resetFollow(n))
     if (atts.length) view.info(`attached ${atts.map((a) => (a.image ? `${a.path} (image)` : a.text.includes("not attached") ? `${a.path} (not attached: ${/not attached: ([^)]*)/.exec(a.text)?.[1]})` : a.path)).join(", ")}`)
     if (given?.attachments.length) view.info(`attached ${given.attachments.map((a) => a.name).join(", ")}`)
@@ -590,33 +655,40 @@ export function Root(p: { app: Runtime; view: View; theme: Theme; onQuit: () => 
       const alt = Boolean(key.meta || (key as { option?: boolean }).option)
       if (alt && !key.ctrl && !dialog() && !jobPanel()) {
         if (key.name === "d") {
-          const next = !displaysEnabled()
-          setDisplaysEnabled(next)
-          flash(next ? (dims().width < DISPLAY_MIN_WIDTH ? `display on (needs ${DISPLAY_MIN_WIDTH}+ cols)` : "side display shown") : "side display hidden")
+          flash(toggleDisplay())
+          return key.preventDefault()
+        }
+        if (key.name === "t") {
+          cmd.setTranscript!("toggle")
+          flash(`transcript: ${transcriptMode(transcript(), placement().mode)}`)
           return key.preventDefault()
         }
         if (showDisplays()) {
           if (key.name === "up" || key.name === "down") {
-            setDisplayNav((n) => cycleTab(n, key.name === "up" ? -1 : 1))
+            // From the tab that is showing — which may be one the pane went to by itself.
+            const shown = effectiveTab(displayNav(), Boolean(view.state.pending?.preview?.diff), freshImage(view.state.items))
+            setDisplayNav((n) => cycleTab({ ...n, tab: shown }, key.name === "up" ? -1 : 1))
             return key.preventDefault()
           }
           if (key.name === "left" || key.name === "right") {
-            const tab = effectiveTab(displayNav(), Boolean(view.state.pending?.preview?.diff))
+            const tab = effectiveTab(displayNav(), Boolean(view.state.pending?.preview?.diff), freshImage(view.state.items))
             if (tab !== "live") {
               const count =
                 tab === "files"
                   ? extractFiles(view.state.items).length
                   : tab === "changes"
                     ? extractChanges(view.state.items, view.state.pending).length
-                    : extractBash(view.state.items).length
+                    : tab === "images"
+                      ? extractImages(view.state.items, (x) => x).length
+                      : extractBash(view.state.items).length
               setDisplayNav((n) => stepEntry(n, tab, key.name === "left" ? -1 : 1, count))
             }
             return key.preventDefault()
           }
           if (key.name === "pageup" || key.name === "pagedown" || key.name === "[" || key.name === "]") {
             const up = key.name === "pageup" || key.name === "["
-            const step = Math.max(1, Math.floor((displayScroll?.height || 10) / 2))
-            displayScroll?.scrollBy(up ? -step : step)
+            // The images tab has nothing to scroll, and the box of the tab before it is gone.
+            if (displayScroll && !displayScroll.isDestroyed) displayScroll.scrollBy(up ? -Math.max(1, Math.floor((displayScroll.height || 10) / 2)) : Math.max(1, Math.floor((displayScroll.height || 10) / 2)))
             return key.preventDefault()
           }
         }
@@ -720,56 +792,92 @@ export function Root(p: { app: Runtime; view: View; theme: Theme; onQuit: () => 
   renderer.on("selection", onSelection)
   onCleanup(() => renderer.off("selection", onSelection))
 
+  // The display's header: the session's own words, which the short status bar beside it leaves out.
+  const sessionWords = () => ({ model: model(), mode: mode(), effort: effort(), spend: spend(), where: `${isLocal() ? "local " : ""}${basename(app.project.root)}${branch() ? `@${branch()}` : ""}` })
+  const pane = (o: { width: number; height: number; zoomed?: boolean }) => (
+    <DisplayPane width={o.width} height={o.height} zoomed={o.zoomed} nav={displayNav} onSelectTab={selectTab} scrollRef={(r) => (displayScroll = r)} session={sessionWords} />
+  )
+  // The display in the transcript's place takes the rows the bottom stack leaves: measured, since
+  // the stack's height is its contents'.
+  const [zoomRows, setZoomRows] = createSignal(0)
+
   return (
     <TuiContext.Provider value={ctx}>
-      <box flexDirection="column" width="100%" height="100%">
-        <Show
-          when={entered()}
-          keyed
-          fallback={
-            <box flexDirection="row" flexGrow={1}>
-              <scrollbox
-                ref={(r: ScrollBoxRenderable) => (scroll = r)}
+      {/* A row: the left column — the conversation and everything under it — and the display
+          pane at the right, over the terminal's full height: beside the prompt and the status bar too. */}
+      <box flexDirection="row" width="100%" height="100%">
+        <TuiContext.Provider value={leftCtx}>
+          <box flexDirection="column" width={placement().left} height="100%" flexShrink={0}>
+            <Show
+              when={placement().mode === "zoom"}
+              fallback={
+                <Show
+                  when={entered()}
+                  keyed
+                  fallback={
+                    <scrollbox
+                      ref={(r: ScrollBoxRenderable) => (scroll = r)}
+                      flexGrow={1}
+                      stickyScroll
+                      stickyStart="bottom"
+                      viewportOptions={{ paddingRight: 1 }}
+                      verticalScrollbarOptions={{ trackOptions: { backgroundColor: theme().colors.panel, foregroundColor: theme().colors.dim } }}
+                    >
+                      <Welcome />
+                      <Messages />
+                    </scrollbox>
+                  }
+                >
+                  {(id: string) => <SubagentView id={id} view={childViews.get(id)!} scrollRef={(r) => (scroll = r)} />}
+                </Show>
+              }
+            >
+              <box
                 flexGrow={1}
-                stickyScroll
-                stickyStart="bottom"
-                viewportOptions={{ paddingRight: 1 }}
-                verticalScrollbarOptions={{ trackOptions: { backgroundColor: theme().colors.panel, foregroundColor: theme().colors.dim } }}
+                flexDirection="column"
+                onSizeChange={function (this: { height: number }) {
+                  const h = this.height
+                  // After this layout pass, not inside it.
+                  if (h > 0 && h !== zoomRows()) setTimeout(() => setZoomRows(h), 0)
+                }}
               >
-                <Welcome />
-                <Messages />
-              </scrollbox>
-              <Show when={showDisplays()}>
-                <DisplayPane
-                  width={displayWidth()}
-                  nav={displayNav}
-                  onSelectTab={(tab) => setDisplayNav((n) => ({ ...n, tab, pinned: tab !== "live" }))}
-                  scrollRef={(r) => (displayScroll = r)}
-                />
+                <Show when={zoomRows() > 0}>{pane({ width: placement().left, height: zoomRows(), zoomed: true })}</Show>
+              </box>
+            </Show>
+            <box flexShrink={0} flexDirection="column">
+              <PlanPanel />
+              <Show when={view.state.pending}>
+                <PermissionPrompt pending={view.state.pending!} />
               </Show>
+              <Show when={view.state.question && !view.state.pending}>
+                <QuestionCard pending={view.state.question!} />
+              </Show>
+              <Show when={view.state.plan && !view.state.pending && !view.state.question}>
+                <PlanCard pending={view.state.plan!} />
+              </Show>
+              <Show when={busy() && !view.state.pending && !view.state.question && !view.state.plan}>
+                <Spinner />
+              </Show>
+              <Queued />
+              <Prompt focused={() => !dialog() && !jobPanel() && !view.state.pending && !view.state.question && !view.state.plan} busy={busy} commands={palette} files={files} onSubmit={submit} ref={(r) => (input = r)} handle={(h) => (box = h)} remote={() => isRemote(renderer as never)} terminal={terminal} note={(text, warn) => (warn ? view.info(text, "warn") : text.length > 60 ? view.info(text) : flash(text))} queue={queueAccess} onWheel={(dir, lines) => scroll?.scrollBy(dir * lines)} onBackground={backgroundNow} />
+              <StatusBar
+                mode={mode}
+                model={model}
+                effort={effort}
+                branch={branch()}
+                voice={voiceStatus}
+                flash={flashText}
+                remote={() => (rev(), share.label())}
+                spend={spend}
+                team={teamWord}
+                mcp={() => (rev(), mcpWord(app.mcp.servers.values()))}
+                short={() => placement().left < STATUS_FULL_WIDTH}
+                hint={() => (placement().mode === "tucked" ? "alt+d display" : "")}
+              />
             </box>
-          }
-        >
-          {(id: string) => <SubagentView id={id} view={childViews.get(id)!} scrollRef={(r) => (scroll = r)} />}
-        </Show>
-        <box flexShrink={0} flexDirection="column">
-          <PlanPanel />
-          <Show when={view.state.pending}>
-            <PermissionPrompt pending={view.state.pending!} />
-          </Show>
-          <Show when={view.state.question && !view.state.pending}>
-            <QuestionCard pending={view.state.question!} />
-          </Show>
-          <Show when={view.state.plan && !view.state.pending && !view.state.question}>
-            <PlanCard pending={view.state.plan!} />
-          </Show>
-          <Show when={busy() && !view.state.pending && !view.state.question && !view.state.plan}>
-            <Spinner />
-          </Show>
-          <Queued />
-          <Prompt focused={() => !dialog() && !jobPanel() && !view.state.pending && !view.state.question && !view.state.plan} busy={busy} commands={palette} files={files} onSubmit={submit} ref={(r) => (input = r)} handle={(h) => (box = h)} remote={() => isRemote(renderer as never)} terminal={terminal} note={(text, warn) => (warn ? view.info(text, "warn") : text.length > 60 ? view.info(text) : flash(text))} queue={queueAccess} onWheel={(dir, lines) => scroll?.scrollBy(dir * lines)} onBackground={backgroundNow} />
-          <StatusBar mode={mode} model={model} effort={effort} branch={branch()} voice={voiceStatus} flash={flashText} remote={() => (rev(), share.label())} spend={spend} team={teamWord} mcp={() => (rev(), mcpWord(app.mcp.servers.values()))} />
-        </box>
+          </box>
+        </TuiContext.Provider>
+        <Show when={placement().mode === "side"}>{pane({ width: placement().pane, height: dims().height })}</Show>
         <Show when={dialog()}>
           <Dialog spec={dialog()!} close={() => setDialog(undefined)} />
         </Show>

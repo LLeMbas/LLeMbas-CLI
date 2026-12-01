@@ -1,5 +1,7 @@
 // Side display pane state & extractors (inspired by LiNA's displays, extended with a real-time
-// "Live" activity view so you can always see what the agent is doing right now).
+// "Live" activity view so you can always see what the agent is doing right now). Where the pane
+// stands, and how wide, is layout.ts.
+import { extname } from "node:path"
 import { duration } from "../duration.ts"
 import { open as planOpen, summary as planSummary } from "../plan/plan.ts"
 import { callDuration, callTitle } from "../session/display.ts"
@@ -8,11 +10,10 @@ import { diffStat } from "../tool/write.ts"
 import { num } from "./locale.ts"
 import type { Item, Pending, ViewState } from "./state.ts"
 
-export const DISPLAY_TABS = ["live", "files", "changes", "bash"] as const
+export const DISPLAY_TABS = ["live", "files", "changes", "bash", "images"] as const
 export type DisplayTab = (typeof DISPLAY_TABS)[number]
 
-/** Minimum terminal width to show the side-by-side display pane cleanly. */
-export const DISPLAY_MIN_WIDTH = 100
+export type ListTab = Exclude<DisplayTab, "live">
 
 /** Cap displayed text per entry so huge reads/outputs stay snappy in the terminal. */
 const MAX_BODY_CHARS = 40_000
@@ -44,6 +45,16 @@ export interface BashEntry {
   status: "running" | "done" | "error" | "denied"
 }
 
+/** A picture of the session: one a tool viewed or showed, or one the person attached. `path` is
+ *  where it is on this disk — the only thing ever read to draw it. */
+export interface ImageEntry {
+  id: string
+  /** The path as it was written (the call's argument, the mention). */
+  title: string
+  path: string
+  source: "viewed" | "shown" | "attached"
+}
+
 export interface ActivityRow {
   id: string
   name: string
@@ -68,6 +79,10 @@ export interface LiveSnapshot {
 
 const CHANGE_TOOLS = new Set(["edit", "write", "multiedit", "apply_patch"])
 const FILE_TOOLS = new Set(["read", "show"])
+const IMAGE_TOOLS: Record<string, ImageEntry["source"]> = { view_image: "viewed", show: "shown" }
+/** What the terminal can be given as a picture (project/image.ts IMAGE_TYPES), by the name alone. */
+const IMAGE_EXT = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp"])
+export const isImagePath = (path: string) => IMAGE_EXT.has(extname(path).toLowerCase())
 
 function argStr(args: unknown, key: string): string {
   if (!args || typeof args !== "object") return ""
@@ -97,10 +112,12 @@ export function extractFiles(items: readonly Item[]): FileEntry[] {
   for (const it of items) {
     if (it.kind !== "tool" || !FILE_TOOLS.has(it.name)) continue
     const path = argStr(it.args, "path") || argStr(it.args, "file_path") || it.title || it.name
-    const bits = [...(it.facts ?? []), ...(it.note ? [it.note] : [])]
+    // A picture that was shown is in the images tab.
+    if (it.name === "show" && isImagePath(path)) continue
+    const bits = [...(it.name === "show" ? ["shown"] : []), ...(it.facts ?? []), ...(it.note ? [it.note] : [])]
     const dur = callDuration(it.status === "error" ? "failed" : it.status, it.ms)
     if (dur) bits.push(dur)
-    if (it.status === "running") bits.unshift("reading…")
+    if (it.status === "running") bits.unshift(it.name === "show" ? "showing…" : "reading…")
     const body = it.output ? clipHead(it.output) : it.status === "running" ? "(reading file…)" : it.note || "(no content)"
     out.push({
       id: it.id,
@@ -111,6 +128,55 @@ export function extractFiles(items: readonly Item[]): FileEntry[] {
     })
   }
   return out
+}
+
+/** The session's pictures, oldest first: what `view_image` viewed and `show` showed (finished
+ *  calls only — one that failed or was refused read nothing), and what the person attached to a
+ *  prompt. `abs`: the call's path as the tool read it. */
+export function extractImages(items: readonly Item[], abs: (path: string) => string): ImageEntry[] {
+  const out: ImageEntry[] = []
+  for (const it of items) {
+    if (it.kind === "user") {
+      for (const [i, path] of (it.images ?? []).entries()) out.push({ id: `${it.id}.${i}`, title: path, path: abs(path), source: "attached" })
+      continue
+    }
+    if (it.kind !== "tool" || it.status !== "done") continue
+    const source = IMAGE_TOOLS[it.name]
+    const path = argStr(it.args, "path")
+    if (!source || !path || !isImagePath(path)) continue
+    out.push({ id: it.id, title: path, path: abs(path), source })
+  }
+  return out
+}
+
+/** Whether the newest call of the session is a picture a tool just viewed or showed: the pane
+ *  then shows it by itself, until the agent does something else. */
+export function freshImage(items: readonly Item[]): boolean {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i]!
+    if (it.kind === "user") return false
+    if (it.kind !== "tool") continue
+    return it.status === "done" && it.name in IMAGE_TOOLS && isImagePath(argStr(it.args, "path"))
+  }
+  return false
+}
+
+/** How pictures are drawn, from the `images` setting: `auto` — the best the terminal is known to
+ *  do (kitty's graphics protocol, sixel, else coloured blocks; the renderer asks the terminal);
+ *  `on` — kitty's protocol whatever was detected; `off` — not drawn: name, size and path only. */
+export function imageProtocol(setting: "auto" | "on" | "off" | undefined): "auto" | "kitty" | undefined {
+  if (setting === "off") return undefined
+  return setting === "on" ? "kitty" : "auto"
+}
+
+/** A picture's box in cells inside `width` × `height` cells, its aspect kept. `cellAspect`: a
+ *  cell's height over its width in pixels (2 when the terminal did not say). */
+export function fitImage(px: { width: number; height: number }, width: number, height: number, cellAspect = 2): { width: number; height: number } {
+  if (px.width <= 0 || px.height <= 0 || width <= 0 || height <= 0) return { width: 0, height: 0 }
+  // The picture's width in cells for one row of height.
+  const aspect = (px.width / px.height) * (cellAspect > 0 ? cellAspect : 2)
+  const rows = Math.min(height, width / aspect)
+  return { width: Math.max(1, Math.min(width, Math.round(rows * aspect))), height: Math.max(1, Math.min(height, Math.round(rows))) }
 }
 
 /** Extract applied/denied/proposed file changes for the `changes` display tab. */
@@ -300,21 +366,24 @@ export interface DisplayNavState {
   /** True when the user manually navigated tabs or older entries; pauses auto-switching until reset. */
   pinned: boolean
   /** 0-based selected index per list tab; -1 means "follow newest". */
-  index: Record<Exclude<DisplayTab, "live">, number>
+  index: Record<ListTab, number>
 }
 
 export function initialNav(): DisplayNavState {
-  return { tab: "live", pinned: false, index: { files: -1, changes: -1, bash: -1 } }
+  return { tab: "live", pinned: false, index: { files: -1, changes: -1, bash: -1, images: -1 } }
 }
 
-/** Resolve which tab is active right now: auto-jumps to `changes` when a proposed diff awaits approval (unless pinned). */
-export function effectiveTab(nav: DisplayNavState, hasProposedDiff: boolean): DisplayTab {
+/** Resolve which tab is active right now. Unless the person pinned one, the pane goes by itself to
+ *  `changes` while a proposed diff awaits approval, and to `images` while a picture a tool just
+ *  viewed is the newest thing that happened. */
+export function effectiveTab(nav: DisplayNavState, hasProposedDiff: boolean, hasFreshImage = false): DisplayTab {
   if (!nav.pinned && hasProposedDiff) return "changes"
+  if (!nav.pinned && hasFreshImage) return "images"
   return nav.tab
 }
 
 /** Resolve the 0-based entry index for a list tab (clamped, defaulting to newest when -1). */
-export function resolveIndex(nav: DisplayNavState, tab: Exclude<DisplayTab, "live">, count: number): number {
+export function resolveIndex(nav: DisplayNavState, tab: ListTab, count: number): number {
   if (count <= 0) return -1
   const raw = nav.index[tab]
   if (raw < 0 || raw >= count) return count - 1
@@ -329,7 +398,7 @@ export function cycleTab(nav: DisplayNavState, dir: -1 | 1): DisplayNavState {
 }
 
 /** Move between entries in the active list tab (`dir`: -1 for Alt+Left, +1 for Alt+Right). */
-export function stepEntry(nav: DisplayNavState, tab: Exclude<DisplayTab, "live">, dir: -1 | 1, count: number): DisplayNavState {
+export function stepEntry(nav: DisplayNavState, tab: ListTab, dir: -1 | 1, count: number): DisplayNavState {
   if (count <= 0) return nav
   const cur = resolveIndex(nav, tab, count)
   const next = Math.max(0, Math.min(count - 1, cur + dir))
@@ -344,5 +413,5 @@ export function stepEntry(nav: DisplayNavState, tab: Exclude<DisplayTab, "live">
 
 /** Return to live auto-follow (called when a new user prompt starts). */
 export function resetFollow(nav: DisplayNavState): DisplayNavState {
-  return { tab: "live", pinned: false, index: { ...nav.index, files: -1, changes: -1, bash: -1 } }
+  return { tab: "live", pinned: false, index: { ...nav.index, files: -1, changes: -1, bash: -1, images: -1 } }
 }

@@ -1,7 +1,9 @@
 import { TextAttributes } from "@opentui/core"
-import { Show } from "solid-js"
+import { For, Show } from "solid-js"
 import { VERSION } from "../../version.ts"
 import { useTui } from "../context.ts"
+
+const HINTS = ["enter send", "shift+enter newline", "shift+tab mode", "/help"]
 
 export function Welcome() {
   const { theme, app } = useTui()
@@ -25,9 +27,17 @@ export function Welcome() {
           This project is not trusted: its .agent config, commands and servers are ignored. /trust to change that.
         </text>
       </Show>
-      <text fg={c().dim} wrapMode="word">
-        enter send · shift+enter newline · shift+tab mode · /help
-      </text>
+      {/* Each hint is one piece that never breaks: in a narrow column the row wraps between hints,
+          not inside one. */}
+      <box flexDirection="row" flexWrap="wrap" columnGap={1}>
+        <For each={HINTS}>
+          {(hint, i) => (
+            <text fg={c().dim} wrapMode="none" flexShrink={0}>
+              {i() < HINTS.length - 1 ? `${hint} ·` : hint}
+            </text>
+          )}
+        </For>
+      </box>
     </box>
   )
 }

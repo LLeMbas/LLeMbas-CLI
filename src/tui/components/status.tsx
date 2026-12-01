@@ -2,6 +2,7 @@ import { basename } from "node:path"
 import { Show } from "solid-js"
 import { isLocal } from "../../config/paths.ts"
 import { useTui } from "../context.ts"
+import { clipEnd } from "../layout.ts"
 
 const MODE_LABEL = { manual: "manual", edit: "edit", auto: "AUTO", plan: "plan" } as const
 
@@ -18,27 +19,44 @@ export function jobsWord(jobs: { state: string; unread: number; unseen?: boolean
   return `${running} job${running === 1 ? "" : "s"}${news ? "!" : ""}`
 }
 
+/** The context's words and how full it is: `ctx 12.0k/33k 37%` — or, `short`, `ctx 37%` (`ctx
+ *  12.0k` where the window is not known). `level` picks the colour. */
+export function contextWords(state: { usage?: { input: number; output: number; estimated?: boolean }; used?: number; context?: number }, full = true): { text: string; level: "none" | "plain" | "good" | "warn" | "bad" | "critical" } {
+  const u = state.usage
+  if (!u) return { text: "ctx —", level: "none" }
+  const used = state.used ?? u.input + u.output
+  const total = state.context
+  if (!total) return { text: `ctx ${fmtTokens(used)}${u.estimated ? "~" : ""}`, level: "plain" }
+  const pct = Math.round((used / total) * 100)
+  const level = pct >= 90 ? "critical" : pct >= 75 ? "bad" : pct >= 50 ? "warn" : "good"
+  return { text: full ? `ctx ${fmtTokens(used)}${u.estimated ? "~" : ""}/${fmtTokens(total)} ${pct}%` : `ctx ${pct}%${u.estimated ? "~" : ""}`, level }
+}
+
 /** One line: mode · model · effort on the left; the jobs, context use and where on the right — or,
  *  for a moment, a flash (a copy) in their place. The jobs word sits on the right, which is never
  *  truncated: at 80 columns a long project name cuts the left short, and a running job is the one
  *  thing that must stay visible. */
-export function StatusBar(p: { mode: () => string; model: () => string; effort: () => string; branch?: string; voice?: () => string; flash?: () => string | undefined; remote?: () => string; spend?: () => string; team?: () => string; mcp?: () => { text: string; warn: boolean } }) {
-  const { theme, view, app } = useTui()
+/** `short`: the bar is narrow (a column beside the display pane, a small terminal) — the right side
+ *  keeps what must stay in sight (the jobs, how full the context is, `local`) and leaves the rest
+ *  to the pane's header and the welcome box. `hint`: a word of the display's (a narrow terminal:
+ *  that there is one, and the key that opens it). */
+export function StatusBar(p: { mode: () => string; model: () => string; effort: () => string; branch?: string; voice?: () => string; flash?: () => string | undefined; remote?: () => string; spend?: () => string; team?: () => string; mcp?: () => { text: string; warn: boolean }; short?: () => boolean; hint?: () => string }) {
+  const { theme, view, app, dims } = useTui()
   const c = () => theme().colors
+  /** The bar's columns inside its padding. A flash never runs past them, and takes the whole bar
+   *  when the two sides would not both fit. */
+  const room = () => Math.max(1, dims().width - 2)
+  const flashOnly = () => !!p.flash?.() && Bun.stringWidth(p.flash()!) + 22 > room()
   const modeColor = () => ({ manual: c().statusText, edit: c().statusGood, auto: c().statusCritical, plan: c().info })[p.mode() as keyof typeof MODE_LABEL] ?? c().statusText
+  const short = () => p.short?.() === true
   const ctx = () => {
-    const u = view.state.usage
-    if (!u) return { text: "ctx —", color: c().statusDim }
-    const used = view.state.used ?? u.input + u.output
-    const total = view.state.context
-    if (!total) return { text: `ctx ${fmtTokens(used)}${u.estimated ? "~" : ""}`, color: c().statusText }
-    const pct = Math.round((used / total) * 100)
-    const color = pct >= 90 ? c().statusCritical : pct >= 75 ? c().statusBad : pct >= 50 ? c().statusWarn : c().statusGood
-    return { text: `ctx ${fmtTokens(used)}${u.estimated ? "~" : ""}/${fmtTokens(total)} ${pct}%`, color }
+    const w = contextWords(view.state, !short())
+    const color = { none: c().statusDim, plain: c().statusText, good: c().statusGood, warn: c().statusWarn, bad: c().statusBad, critical: c().statusCritical }[w.level]
+    return { text: w.text, color }
   }
   return (
     <box height={1} flexDirection="row" justifyContent="space-between" backgroundColor={c().panel} paddingLeft={1} paddingRight={1}>
-      <text wrapMode="none" truncate>
+      <text wrapMode="none" truncate visible={!flashOnly()}>
         <span style={{ fg: modeColor() }}>{MODE_LABEL[p.mode() as keyof typeof MODE_LABEL] ?? p.mode()}</span>
         <span style={{ fg: c().statusDim }}> · </span>
         <span style={{ fg: c().statusStrong }}>{p.model()}</span>
@@ -50,20 +68,20 @@ export function StatusBar(p: { mode: () => string; model: () => string; effort: 
         when={p.flash?.()}
         fallback={
           <text wrapMode="none">
-            <span style={{ fg: c().info }}>{p.team?.() ? `${p.team()} · ` : ""}</span>
-            <span style={{ fg: p.mcp?.().warn ? c().statusWarn : c().statusDim }}>{p.mcp?.().text ? `${p.mcp!().text} · ` : ""}</span>
+            <span style={{ fg: c().info }}>{p.hint?.() ? `${p.hint()} · ` : ""}</span>
+            <span style={{ fg: c().info }}>{!short() && p.team?.() ? `${p.team()} · ` : ""}</span>
+            <span style={{ fg: p.mcp?.().warn ? c().statusWarn : c().statusDim }}>{!short() && p.mcp?.().text ? `${p.mcp!().text} · ` : ""}</span>
             <span style={{ fg: jobsWord(view.state.jobs).endsWith("!") ? c().statusWarn : c().statusText }}>{jobsWord(view.state.jobs) ? `${jobsWord(view.state.jobs)} · ` : ""}</span>
-            <span style={{ fg: c().statusDim }}>{view.state.rate ? `${Math.round(view.state.rate)} tok/s · ` : ""}</span>
-            <span style={{ fg: c().statusText }}>{p.spend?.() ? `${p.spend()} · ` : ""}</span>
+            <span style={{ fg: c().statusDim }}>{!short() && view.state.rate ? `${Math.round(view.state.rate)} tok/s · ` : ""}</span>
+            <span style={{ fg: c().statusText }}>{!short() && p.spend?.() ? `${p.spend()} · ` : ""}</span>
             <span style={{ fg: ctx().color }}>{ctx().text}</span>
-            <span style={{ fg: c().statusDim }}> · </span>
-            <span style={{ fg: c().info }}>{isLocal() ? "local " : ""}</span>
-            <span style={{ fg: c().statusDim }}>{basename(app.project.root)}{p.branch ? `@${p.branch}` : ""}</span>
+            <span style={{ fg: c().info }}>{isLocal() ? " · local" : ""}</span>
+            <span style={{ fg: c().statusDim }}>{short() ? "" : `${isLocal() ? " " : " · "}${basename(app.project.root)}${p.branch ? `@${p.branch}` : ""}`}</span>
           </text>
         }
       >
         <text wrapMode="none" fg={c().statusGood}>
-          {p.flash!()}
+          {clipEnd(p.flash?.() ?? "", room())}
         </text>
       </Show>
     </box>
