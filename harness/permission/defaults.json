@@ -14,6 +14,7 @@
     "search": "allow",
     "recall": "allow",
     "show": "allow",
+    "terminal_read": "allow",
     "python": "allow",
     "ask_user": "allow",
     "plan_submit": "allow",

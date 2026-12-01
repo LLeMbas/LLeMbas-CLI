@@ -15,28 +15,28 @@ page *Harness-parity* in LLeMbas CLI's wiki.
 |---|---|
 | `VERSION` | The spec's own version, apart from LLeMbas CLI's |
 | `purpose.json` | The `purpose` argument added to a tool whose calls say what they are for |
-| `tools/<name>.json` | One tool each: name, `scope`, `sessions`, `risk`, `exclusive`, `block` (how a call is shown: `shell`, `edit`, `read`, `search`, `web`, `task`, `plan` — not drawn, the plan card refreshes — `hidden`, `tool`), `purpose`, former names (`aliases`, per project), renamed arguments, `variables`, what a project offers of the parameters (`narrow`, per project), `offered` (`subagent`: given to subagents only, never to the main agent — `report`, `team_finish`, `team_request`; `main`, spec 3.4.0: given to the main agent only, never to a subagent — `team_add`, `team_assign`, `team_replace`, `team_stop`, `team_decide`), `requires` and `unavailable` (when it can be offered, and what a call answers when that has gone), `texts` (3.7.0: a tool's other fixed answers by key — `python`'s `no_answer` and `timeout`), `confirm` (`always`: the person is asked in every mode), the description and the JSON Schema of its parameters — exactly what a model is sent |
+| `tools/<name>.json` | One tool each: name, `scope`, `sessions`, `risk`, `exclusive`, `block` (how a call is shown: `shell`, `edit`, `read`, `search`, `web`, `task`, `plan` — not drawn, the plan card refreshes — `hidden`, `tool`), `purpose`, former names (`aliases`, per project), renamed arguments, `variables`, what a project offers of the parameters (`narrow`, per project), `offered` (`subagent`: given to subagents only, never to the main agent — `report`, `team_finish`, `team_request`; `main`, spec 3.4.0: given to the main agent only, never to a subagent — `team_add`, `team_assign`, `team_replace`, `team_stop`, `team_decide`; 3.12.0: `terminal_run`, `terminal_read`), `requires` and `unavailable` (when it can be offered, and what a call answers when that has gone), `texts` (3.7.0: a tool's other fixed answers by key — `python`'s `no_answer` and `timeout`), `confirm` (`always`: the person is asked in every mode), the description and the JSON Schema of its parameters — exactly what a model is sent |
 | `prompts/` | The prompt texts; `prompts/index.json` says which are shared, which LLeMbas fragment each one is, and what each `{{variable}}` in a text means. `prompts/personality/` holds the personality presets both offer |
 | `permission/hardline.json` | The floor: commands refused in every mode, protected paths, and how a command is spelled plainly before it is checked again |
 | `permission/arity.json` | How much of a command an "always allow" covers |
 | `permission/defaults.json` | The rules every session starts from |
 | `permission/modes.json` | The four modes — manual, edit, auto, plan — as what each does with each risk class |
 | `models/schema.json` | Model metadata: context, output limit, efforts and the thinking switch, vision, tools, notes, capacity (`parallel`); `levels` — the effort levels a chat offers and what each sends |
-| `loop.json` | How one prompt runs: the step backstop, budgets, wrap-up, nudges, parallel calls, capacity; `jobs` — background work, its marks and limits; `subagents` — the model refusals, what names a model, the setting's label; `team` — a team's size, names, marks, refusals and texts; `progress` — the phases' texts; `context` — result ids, stubs, the output cap, the compaction table, the environment lines, the session notes; `scheduled` (3.5.0) — scheduled work on a linked computer: the setting, the modes, the approval wait, the sentinel, the watch command's limits and the refusals; `phone` (3.6.0) — phone actions: the capability, each action's fields, what is required and checked, the wait and the texts; `display` (3.7.0) — a call's title keys, states and facts, the blocks, the cards' actions; `scheduled.notify` (3.8.0) — notify-when and its texts; `pages` (3.8.0) — the fence word, the frame's variables, the note and the projection; `interactive` (3.9.0) — interactive-only models: the field, the two sentences, what each background call does with nowhere to go; `editor` (3.11.0) — autocomplete, rewrite, the editor block, diff items and buffers: their limits; `files` (3.11.0) — device files and `show`: chunk, listing, upload and size limits |
+| `loop.json` | How one prompt runs: the step backstop, budgets, wrap-up, nudges, parallel calls, capacity; `jobs` — background work, its marks and limits; `subagents` — the model refusals, what names a model, the setting's label; `team` — a team's size, names, marks, refusals and texts; `progress` — the phases' texts; `context` — result ids, stubs, the output cap, the compaction table, the environment lines, the session notes; `scheduled` (3.5.0) — scheduled work on a linked computer: the setting, the modes, the approval wait, the sentinel, the watch command's limits and the refusals; `phone` (3.6.0) — phone actions: the capability, each action's fields, what is required and checked, the wait and the texts; `display` (3.7.0) — a call's title keys, states and facts, the blocks, the cards' actions; `scheduled.notify` (3.8.0) — notify-when and its texts; `pages` (3.8.0) — the fence word, the frame's variables, the note and the projection; `interactive` (3.9.0) — interactive-only models: the field, the two sentences, what each background call does with nowhere to go; `editor` (3.11.0) — autocomplete, rewrite, the editor block, diff items and buffers: their limits; `files` (3.11.0) — device files and `show`: chunk, listing, upload and size limits; `terminal` (3.12.0) — a terminal as the client: the environment, the user vars, the context file and its block, the two tools, and a shell line completed |
 | `filesystem.md` | The file system a session works in: paths, node kinds, the four access levels, errors, listings, search and indexing by tokens, stacked instruction files, skills, memory |
-| `context.md` | Context hygiene: what happens to a tool result when it is inserted, and never afterwards; the prefix that stays still; reasoning sent back during its turn; no absolute paths in the prompt |
+| `context.md` | Context hygiene: what happens to a tool result when it is inserted, and never afterwards; the prefix that stays still; reasoning sent back during its turn; no absolute paths in the prompt; the `<terminal>` block (3.12.0) |
 | `team.md` | Teams: a lead and the members it adds, the size setting, the room, who receives what, reports, a manager's refusals, capacity, stopping |
 | `subagents.md` | Subagents: the word, which model one runs on (the session's, or one the person named), the capacity refusals, and when the Subagents setting is offered; from 3.4.0 (§5–§13) the main agent and its tree — only it adds, permissions inherited and never widened, request options, a subagent's life and its findings, what clients show |
 | `phone.md` | Phone actions (3.6.0): `phone_action`, carried out by the LLeMbas app on the person's phone and confirmed there — who offers it, how a call is checked, the answer, navigation |
 | `progress.md` | Progress (3.4.0): the thirteen phases every client shows the same way, the data each carries, their texts, and where they are sent |
 | `reports.md` | Reports (3.8.0): a schedule's run files a report with `report_write`, or leaves a history line; notify-when (`always`, `when`, `never`) and the instruction for each; what a run leaves; the retired `[SILENT]`; a run on a linked computer |
 | `pages.md` | HTML pages in answers (3.8.0, experimental): the `html-view` fence, what the model is told, the note and the text projection for a reader that cannot show a page, when pages are offered, the session note, the frame |
-| `permission/rules.md` | Which permission rule decides (3.8.0): the layers, the candidate, the floors a later-made rule gives way to (3.9.0: a narrower rule that a later one narrows again is set aside), and what making a rule does |
+| `permission/rules.md` | Which permission rule decides (3.8.0): the layers, the candidate, the floors a later-made rule gives way to (3.9.0: a narrower rule that a later one narrows again is set aside), and what making a rule does; a command typed into the person's terminal (3.12.0, §4) |
 | `interactive.md` | Interactive-only models (3.9.0): the field, what counts as a person's own turn, scheduled work that never runs on one, and where a session's background calls (title, compaction) go instead |
 | `display.md` | Display (3.7.0): one display in every client — a tool call's title, its four states, the duration and the facts beside it, the kinds of block; how `stopped` and `failed` stay on a finished reply; what the approval, question and plan cards offer; numbers in the client's locale |
 | `quirks.json` | What real servers do, and how both harnesses cope |
 | `conformance/<area>.json` | Cases with their expected results, run by both test suites |
-| `acp.md` | The link between them: ACP plus every `_lembas/*` method, field and capability; scheduled work on a linked computer (3.5.0) and the two types of schedule, Chat and Agentic (3.9.0); the model last used in a directory (3.9.0); a turn the harness starts by itself, over the link (3.10.0); an editor as the client, device files, and files that are not text shown in the chat (3.11.0) |
+| `acp.md` | The link between them: ACP plus every `_lembas/*` method, field and capability; scheduled work on a linked computer (3.5.0) and the two types of schedule, Chat and Agentic (3.9.0); the model last used in a directory (3.9.0); a turn the harness starts by itself, over the link (3.10.0); an editor as the client, device files, and files that are not text shown in the chat (3.11.0); a terminal as the client (3.12.0) |
 
 ## Vocabulary
 
@@ -60,7 +60,7 @@ page *Harness-parity* in LLeMbas CLI's wiki.
   serve as a subagent (3.3.0: `subagents.md` §4; before, the chat's model serving two requests at
   once); `phone` (3.6.0): a message in the chat came from an app on the person's phone that
   carries out phone actions (`phone.md` §1). `scheduled` (3.8.0): the session was opened by a schedule for its
-  run, and the turn is that run (`reports.md` §2). A requirement that goes away between the offer and the call makes the call answer the
+  run, and the turn is that run (`reports.md` §2). `terminal` (3.12.0): the session is a terminal's own, in a LLeMbas terminal that named its command-line program, and the person has sent it a context from a pane (`acp.md`, *A terminal as the client*) — the CLI's alone: **offered: terminal client only**, never by a server. A requirement that goes away between the offer and the call makes the call answer the
   tool's `unavailable` text, word for word, as its result. **From 3.1.0 a requirement that can come
   and go during a session does not take the tool out of the list** (`context.md` §10, rule 4): the
   tool is offered from the start and answers `unavailable` while the requirement is not met.
@@ -78,6 +78,46 @@ page *Harness-parity* in LLeMbas CLI's wiki.
   (`context.md` §10). All three are offered in every mode; `plan_submit` (`requires: plan`) is the
   approval in plan mode and answers its `unavailable` text outside it. Their permission key is
   `plan` (`permission/defaults.json`), which a rule written for the former `todo` key still reaches.
+
+## 3.12.0
+
+Written first, for the terminal round: a terminal emulator with LLeMbas built in as the client of
+the CLI. It speaks no ACP — its own layer cannot hold a connection — so the contract is the
+environment, user vars, a context file and the terminal's own command-line program. Two tools,
+one requirement, one permission rule, one block in a message; the hardline, the modes and every
+other tool are as they were, and **without `LLEMBAS_TTY` the CLI behaves as before, byte for
+byte**. All of it is the CLI's alone: a server offers none of it.
+
+- **A terminal as the client** (`acp.md`, section of that name; `loop.json` `terminal`;
+  `conformance/terminal.json`).
+  - **Recognising it**: `LLEMBAS_TTY`, `LLEMBAS_TTY_PANE`, `LLEMBAS_TTY_EXECUTABLE` in every
+    pane's environment. `lembas --version --json` says `terminal_contract: 1` and the
+    capabilities `terminal_state`, `terminal_context`, `terminal_tools`, `complete_shell`.
+  - **Session state as user vars** (`OSC 1337 ; SetUserVar`): `lembas_session`, `lembas_title`,
+    `lembas_model`, `lembas_mode`, `lembas_effort`, `lembas_state` (`idle`, `waiting`,
+    `thinking`, `tools`, `writing`, `asking`), `lembas_context`, `lembas_tokens`,
+    `lembas_spend` — each one plain line of at most 200 bytes, written by the TUI on start and
+    on change, emptied on the way out.
+  - **Terminal context**: `lembas --terminal-context <file>` and `/terminal-context <file>` —
+    a JSON file (version 1: pane, cwd, shell, command blocks, screen) the terminal wrote in a
+    runtime, temporary, state or data directory of the person's; read once, removed, checked,
+    and attached to the person's next message as one `<terminal>` block (`context.md` §12). The
+    transcript shows a chip, not the content.
+  - **`terminal_run` and `terminal_read`** (`tools/`; new requirement **`terminal`**;
+    `offered: main`): type a command into the pane the person showed, and read that pane — by
+    running the terminal's program with an argument list, never through a shell. Offered: terminal
+    client only.
+  - **`lembas complete --shell`**: the rest of a shell command line, from the account's
+    autocomplete model through `POST /v1/lembas/complete`; only the suggestion on standard
+    output, never executed.
+- **A command typed into the person's terminal** (`permission/rules.md` §4;
+  `permission/modes.json` `typed`): `terminal_run` is its own permission, judged as `bash` would
+  judge the line — what `bash` would refuse is refused — and beyond that asked every time in
+  manual, edit and plan mode, once and never always; in auto mode it follows `bash`.
+  `permission/defaults.json` allows `terminal_read`. `loop.json` `team.work.execute` gains
+  `terminal_run` (a manager does not type into the person's terminal either).
+- **LLeMbas**: nothing to implement. The server vendors the spec as written and offers neither
+  tool (`scope: cli`); `conformance/terminal.json` is the CLI's area.
 
 ## 3.11.0
 

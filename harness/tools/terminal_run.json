@@ -1,0 +1,36 @@
+{
+  "name": "terminal_run",
+  "scope": "cli",
+  "sessions": "agent",
+  "risk": "execute",
+  "exclusive": true,
+  "block": "shell",
+  "purpose": "why",
+  "offered": "main",
+  "requires": [
+    "terminal"
+  ],
+  "unavailable": "Nothing can be typed into a terminal now: the person has not sent this session anything from a pane of their terminal. Run the command yourself with bash, or tell them the command to run.",
+  "aliases": {
+    "cli": [],
+    "llembas": []
+  },
+  "description": "Type a command into the person's own terminal pane and press Enter there — the pane they last sent you context from. It runs in their shell, with their environment, where they are standing, and they watch it run. Use it only when the command belongs in their session: it changes that shell's state (cd, export, activating an environment), continues what they were doing there, or they asked you to run it for them. For everything else use bash, which runs apart from their terminal and returns the output.\n\n- You get no output back: the answer only says the command was typed. Read what it printed with terminal_read, after giving it time to run.\n- Whatever is in the foreground of that pane receives the keys. If the pane may not be at a shell prompt — a program is running, an editor is open — look with terminal_read first, and do not type into it.\n- One command line of plain text: no line break, tab or other control character. Join commands with && or ;.\n- The person is asked before every command, with your reason. Never type anything they would not expect to see appear in their own terminal.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "command": {
+        "type": "string",
+        "description": "The command line to type, exactly as it should appear"
+      },
+      "why": {
+        "type": "string",
+        "description": "One short sentence for the person: why this should run in their own terminal. Shown when they are asked to allow it."
+      }
+    },
+    "required": [
+      "command",
+      "why"
+    ]
+  }
+}

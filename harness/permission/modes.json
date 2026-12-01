@@ -5,6 +5,7 @@
   "aliases": { "unrestricted": "auto" },
   "floor": "The hardline (hardline.json) and the protected paths are refused in every mode, auto included.",
   "confirm": "Spec 3.0.0: a tool with `confirm: always` (merge, tag, release) is put to the person before it runs, in every mode, auto included, as an approval card naming the call and what it reaches; it runs on a yes only. No rule allows it and no approval is remembered (an approval card offers once, never always). With nobody to answer, it is refused, as unattended says.",
+  "typed": "Spec 3.12.0 (rules.md §4): `terminal_run` — a command typed into the person's own terminal pane — is judged as a `bash` call of that line first, and what `bash` would refuse is refused; in auto mode the answer is `bash`'s; in manual, edit and plan mode it is asked every time, once, never always, whatever the rules allow.",
   "modes": {
     "manual": {
       "summary": "Everything not already allowed is asked.",

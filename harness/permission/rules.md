@@ -83,3 +83,26 @@ When a person makes a rule — an "always" answer, or one set in a menu:
   rules still apply** — every rule of the `default`, `user` or `project` layer that is narrower
   than the new rule and stricter than it. (A rule set aside for every call it could decide is
   still listed: the list is of rules, not of calls.)
+
+## 4. A command typed into the person's terminal (spec 3.12.0)
+
+`terminal_run` (`acp.md`, *A terminal as the client*; the CLI's alone) types a command into the
+person's own terminal pane. It is not `bash` — it has its own permission, `terminal_run` — but
+no line may get into the person's shell that `bash` would have been refused. So, in order
+(`conformance/terminal.json`, `kind: permission`):
+
+1. **The line is judged as a `bash` call of that line** in the session's mode — the hardline,
+   the rules for `bash` by §2 (a written deny, also by the line's plain spellings), the files the
+   line names against the `read` rules and the protected paths, what lies outside the project,
+   and plan mode's refusal — with the pane's working directory where `bash` has its own. **A
+   deny there is this call's deny**, with the same reason.
+2. **A rule for `terminal_run` that denies the line denies it** — matched as a `bash` rule is,
+   per command of the line and by the plain spellings. Nothing else is read from rules written
+   for `terminal_run`: an `allow` there allows nothing.
+3. **In auto mode the answer is `bash`'s** from step 1: allow.
+4. **In manual, edit and plan mode it is asked — every time.** Not by a rule: an `allow` for the
+   line under `bash` (`git status *` in the defaults) does not lift it, no "always" is offered
+   (the card offers once), and no answer is kept. Step 1 has already refused in plan mode what
+   plan mode refuses to `bash`; what it would have let `bash` run is asked here.
+
+`terminal_read` is an ordinary permission of class `read`, allowed by the defaults.
