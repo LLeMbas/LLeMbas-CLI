@@ -321,6 +321,24 @@ test("a command that is not one plain line is not typed; a program that fails or
   expect(toolResult(fake!.requests[1], "c1")).toContain("The terminal's command-line program is not at /nonexistent/lembas-tty")
 })
 
+test("a session begun in a LLeMbas terminal and carried on outside one has the tools in no list", async () => {
+  const dir = setup([{ chunks: [delta({ content: "a" }, "stop")] }, { chunks: [delta({ content: "b" }, "stop")] }])
+  const p = program()
+  const { Store } = await import("../src/session/store.ts")
+  const store = new Store()
+  const inside = createApp({ cwd: dir, asker: noAsk, store, modelTitles: false, terminal: terminalEnv({ LLEMBAS_TTY: "1.0.0", LLEMBAS_TTY_EXECUTABLE: p.exe }) })
+  await inside.turns.prompt("hello")
+  expect(names(fake!.requests[0])).toContain("terminal_run")
+  const id = inside.engine.sessionId!
+  const outside = createApp({ cwd: dir, asker: noAsk, store, modelTitles: false, resuming: id })
+  outside.resume(id)
+  await outside.turns.prompt("and again")
+  expect(names(fake!.requests[1])).not.toContain("terminal_run")
+  expect(names(fake!.requests[1])).not.toContain("terminal_read")
+  // Everything else of the list is the session's own, unchanged.
+  expect(names(fake!.requests[1])).toEqual(names(fake!.requests[0]).filter((n) => !n.startsWith("terminal_")))
+})
+
 test("a subagent is never given the terminal tools", async () => {
   const seenTools: string[][] = []
   const dir = setup((body) => {

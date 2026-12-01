@@ -426,7 +426,11 @@ export class Engine {
    *  included, and a tool withdrawn after a final refusal too (it answers that refusal). */
   private toolSpecs() {
     const left = new Set(this.prefix().left)
-    return this.o.tools.filter((t) => !left.has(t.name)).map(toSpec)
+    // The terminal tools are a LLeMbas terminal's alone (acp.md, *A terminal as the client*):
+    // a session whose prefix was kept before they existed, or in such a terminal, and that is
+    // carried on outside one has them in no list — there, the CLI is as it was.
+    const terminal = this.o.toolCtx.terminal?.executable !== undefined
+    return this.o.tools.filter((t) => !left.has(t.name) && (t.requires !== "terminal" || terminal)).map(toSpec)
   }
 
   /** The note for the next user message (§10 rule 3), "" when nothing changed; what it tells is

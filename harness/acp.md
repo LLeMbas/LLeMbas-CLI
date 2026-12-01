@@ -1210,6 +1210,10 @@ Two tools (`tools/terminal_run.json`, `tools/terminal_read.json`), the main agen
   then a call answers the tool's `unavailable` text. The pane both tools act on is the pane of
   **the context received last** — the one the person showed.
 
+A session begun in such a terminal and carried on outside one has the tools in no list — outside
+a LLeMbas terminal the CLI is as it was — and one begun outside and carried on inside one keeps
+the list it was begun with (`context.md` §10 rule 4) until its prompt is made again.
+
 Both run the terminal's program **as an argument list, never through a shell**, with the
 environment the CLI has, and wait at most `terminal.tools.timeout_seconds` (`kind: argv`):
 

@@ -174,7 +174,7 @@ export async function runTui(o: TuiOptions): Promise<{ reload?: string[] }> {
   process.on("uncaughtException", fatal)
   process.on("unhandledRejection", fatal)
   try {
-    await render(() => <Boot options={o} onQuit={quit} onReload={onReload} onApp={(a) => ((app = a), (published = publishState(a, renderer)))} />, renderer)
+    await render(() => <Boot options={o} onQuit={quit} onReload={onReload} onApp={(a) => ((app = a), (published ??= publishState(a, renderer)))} />, renderer)
   } catch (e) {
     fatal(e)
   }

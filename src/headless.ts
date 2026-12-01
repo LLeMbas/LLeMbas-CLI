@@ -216,8 +216,11 @@ function terminalAskerNow(opts: { yes: boolean; unattended?: "recommended" | "fi
         process.stderr.write(`  ${C.dim}${decision.reason}${C.reset}\n`)
         void args
         const always = decision.always.length ? ` (${decision.always.join(", ")})` : ""
-        const answer = (await rl.question(`  [y]es  [s]ession-always${always}  [p]roject-always  [n]o  [r]eason… `)).trim().toLowerCase()
+        // A command typed into the person's terminal is allowed once, never always (rules.md §4).
+        const once = request.typed !== undefined
+        const answer = (await rl.question(once ? "  [y]es  [n]o  [r]eason… " : `  [y]es  [s]ession-always${always}  [p]roject-always  [n]o  [r]eason… `)).trim().toLowerCase()
         if (answer === "y" || answer === "yes") return { kind: "once" }
+        if (once && (answer === "s" || answer === "p")) return { kind: "deny" }
         if (answer === "s") return { kind: "session" }
         if (answer === "p") return { kind: "project" }
         if (answer === "r") return { kind: "deny", feedback: (await rl.question("  why? ")).trim() }
