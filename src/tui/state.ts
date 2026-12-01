@@ -146,6 +146,8 @@ export interface ViewState {
 // What the model was given beside the words typed — attachments, and a session note
 // (session/prefix.ts) — is not shown as typed.
 const ATTACHMENT = { test: (t: string) => /^<(file|directory|shell|image) /.test(t) || t.startsWith("<editor>\n") || isNote(t) }
+/** An attached picture as the model was told of it: `<image path="…"/>`, the whole part. */
+const IMAGE_ATTACHMENT = /^<image path="([^"]+)"\/>$/gm
 /** Running first, then by start — the registry's order. */
 const byRunning = (a: JobInfo, b: JobInfo) => Number(b.state === "running") - Number(a.state === "running") || a.started - b.started
 let seq = 0
@@ -536,9 +538,13 @@ export function createView(bus: Bus) {
         else if (m.role === "user" && m.parts[0]?.type === "text" && stripMark(m.parts[0].text).mark)
           // A job's note given mid-turn: without its mark, as a steer is shown.
           items.push({ kind: "user", id: nextId(), text: stripMark(m.parts[0].text).body.trim(), mid: true, machine: true })
-        else if (m.role === "user")
+        else if (m.role === "user") {
           // What was typed; attachments (@files, ! output) went to the model but are not shown again.
-          items.push({ kind: "user", id: nextId(), text: m.parts.filter((p, i) => p.type === "text" && (i === 0 || !ATTACHMENT.test(p.text))).map((p) => (p.type === "text" ? p.text : "")).join("\n") })
+          // A picture that was attached is remembered by its path, as the attachment named it
+          // (project/attach.ts), for the display's images tab.
+          const images = m.parts.flatMap((p) => (p.type === "text" ? [...p.text.matchAll(IMAGE_ATTACHMENT)].map((x) => x[1]!) : []))
+          items.push({ kind: "user", id: nextId(), text: m.parts.filter((p, i) => p.type === "text" && (i === 0 || !ATTACHMENT.test(p.text))).map((p) => (p.type === "text" ? p.text : "")).join("\n"), ...(images.length ? { images } : {}) })
+        }
         else if (m.role === "assistant") {
           for (const p of m.parts) {
             if (p.type === "text" && p.text.trim()) {

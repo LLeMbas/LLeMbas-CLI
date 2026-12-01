@@ -1,5 +1,5 @@
 import { readFileSync, statSync } from "node:fs"
-import { basename } from "node:path"
+import { basename, relative } from "node:path"
 import { TextAttributes, type ScrollBoxRenderable } from "@opentui/core"
 import { useRenderer } from "@opentui/solid"
 import { createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
@@ -208,6 +208,11 @@ export function DisplayPane(p: {
     const px = pic && "bytes" in pic ? pic.px : undefined
     return px ? fitImage(px, inner(), Math.max(1, bodyRows() - 3), cellAspect()) : { width: inner(), height: Math.max(1, bodyRows() - 3) }
   }
+  /** A path as it reads from the project: inside it, from its root. */
+  const shownPath = (path: string) => {
+    const rel = relative(app.project.root, path)
+    return rel && !rel.startsWith("..") ? rel : path
+  }
   const pictureWords = () => {
     const pic = picture()
     if (!pic) return ""
@@ -276,7 +281,7 @@ export function DisplayPane(p: {
               }
             >
               <text height={1} wrapMode="none" truncate fg={c().text}>
-                {picture()!.entry.title}
+                {shownPath(picture()!.entry.path)}
               </text>
               <text height={1} wrapMode="none" fg={"error" in picture()! || drawError() ? c().warn : c().muted}>
                 {clipEnd(pictureWords(), inner()) || " "}

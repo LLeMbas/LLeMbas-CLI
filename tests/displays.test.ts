@@ -15,7 +15,8 @@ import {
   resolveIndex,
   stepEntry,
 } from "../src/tui/displays.ts"
-import type { Item, Pending, ViewState } from "../src/tui/state.ts"
+import { Bus } from "../src/bus/index.ts"
+import { createView, type Item, type Pending, type ViewState } from "../src/tui/state.ts"
 
 function baseState(overrides: Partial<ViewState> = {}): ViewState {
   return {
@@ -195,4 +196,16 @@ test("a picture's box keeps its aspect inside the cells it is given", () => {
         expect(box.height).toBeLessThanOrEqual(h)
       }
   expect(fitImage({ width: 0, height: 10 }, 10, 10)).toEqual({ width: 0, height: 0 })
+})
+
+test("a stored session's attached pictures are found again by the path the attachment named", () => {
+  const view = createView(new Bus())
+  view.load([
+    { role: "user", parts: [{ type: "text", text: "what is this @shots/a.png" }, { type: "text", text: '<image path="shots/a.png"/>' }, { type: "image", mime: "image/png", data: "" }, { type: "text", text: '<image path="b.png">(not attached: this model has no vision)</image>' }] },
+    { role: "assistant", parts: [{ type: "text", text: "A cat." }] },
+  ] as never)
+  expect(extractImages(view.state.items, (p) => `/work/${p}`)).toEqual([{ id: expect.any(String) as never, title: "shots/a.png", path: "/work/shots/a.png", source: "attached" }])
+  // What the person typed is shown as before: the attachment's text is not.
+  const user = view.state.items[0]!
+  expect(user.kind === "user" && user.text).toBe("what is this @shots/a.png")
 })

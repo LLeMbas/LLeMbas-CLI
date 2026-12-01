@@ -685,8 +685,8 @@ export function Root(p: { app: Runtime; view: View; theme: Theme; onQuit: () => 
           }
           if (key.name === "pageup" || key.name === "pagedown" || key.name === "[" || key.name === "]") {
             const up = key.name === "pageup" || key.name === "["
-            const step = Math.max(1, Math.floor((displayScroll?.height || 10) / 2))
-            displayScroll?.scrollBy(up ? -step : step)
+            // The images tab has nothing to scroll, and the box of the tab before it is gone.
+            if (displayScroll && !displayScroll.isDestroyed) displayScroll.scrollBy(up ? -Math.max(1, Math.floor((displayScroll.height || 10) / 2)) : Math.max(1, Math.floor((displayScroll.height || 10) / 2)))
             return key.preventDefault()
           }
         }
