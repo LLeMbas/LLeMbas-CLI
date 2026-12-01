@@ -94,8 +94,10 @@ export class StatePublisher {
     else if (e.type === "usage" && !e.child) {
       this.used = e.used ?? e.usage.input + e.usage.output
       this.total = e.context
-    } else if (e.type === "session" || e.type === "compacted") {
-      if (e.type === "session") (this.used = undefined), (this.total = undefined)
+    } else if (e.type === "session") {
+      // Another session: its window is not known yet.
+      this.used = undefined
+      this.total = undefined
     } else if (e.type === "done") this.phase = null
     else if (e.type === "task" && e.state === "end") this.readSpend()
     this.schedule()

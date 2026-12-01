@@ -587,3 +587,21 @@ test("lembas --version is unchanged; --version --json is one object; run --termi
   expect(usage.status).toBe(2)
   expect(usage.out).toBe("")
 })
+
+test("lembas run --terminal-context: the chip on the screen, the block in the message, the file gone", async () => {
+  const dir = setup([{ chunks: [delta({ content: "It failed in the oven test." }, "stop"), usage(50, 5)] }])
+  const f = contextFile()
+  const { LLEMBAS_TTY_PANE: _b, LLEMBAS_TTY_EXECUTABLE: _c, TMUX: _t, ...rest } = process.env
+  const p = Bun.spawn(["bun", join(import.meta.dir, "..", "src", "cli.ts"), "run", "--no-store", "--terminal-context", f, "why did it fail?"], { cwd: dir, env: { ...rest, LLEMBAS_TTY: "1.0.0" } as Record<string, string>, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+  const [out, err, status] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited])
+  expect({ status, err: err.includes("terminal context: 1 command from pane 7") }).toEqual({ status: 0, err: true })
+  expect(out + err).toContain("It failed in the oven test.")
+  // The content is in the message, never on the screen.
+  expect(out + err).not.toContain("FAIL src/oven.test.ts")
+  const sent = fake!.requests.find((r) => JSON.stringify(r.messages).includes("why did it fail?"))!
+  expect(JSON.stringify(sent.messages.at(-1))).toContain("<terminal>\\nWhat the person's terminal showed when they sent this (pane 7).")
+  expect(JSON.stringify(sent.messages.at(-1))).toContain("FAIL src/oven.test.ts")
+  // No program was named: the tools are in no list.
+  expect(names(sent)).not.toContain("terminal_run")
+  expect(existsSync(f)).toBe(false)
+})
