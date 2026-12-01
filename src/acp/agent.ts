@@ -40,6 +40,8 @@ import { isLevel, readLevel, type Level } from "../provider/effort.ts"
 import { HARNESS_VERSION } from "../harness.ts"
 import { findProject, trustedRoots, trustedWithin, trustOf } from "../project/root.ts"
 import { VERSION } from "../version.ts"
+import { minimumFor, productOf, stdioProtocol } from "../lembas/connection.ts"
+import { instances as loggedIn } from "../lembas/login.ts"
 import { CWD_META, REMOTE_META, SCHEDULED_META, Store } from "../session/store.ts"
 import { lastModels } from "../session/lastmodel.ts"
 import type { Message } from "../provider/types.ts"
@@ -381,6 +383,37 @@ export const CAPABILITIES = [
 ] as const
 export const STOP: Record<string, string> = { stop: "end_turn", steps: "max_turn_requests", budget: "max_tokens", cancelled: "cancelled", error: "end_turn" }
 
+/** `_meta.lembas.min_client`: the minimum the logged-in server's discovery named for the product
+ *  a client says it is (`llembas-nvim` → `min_clients.nvim`), as this machine last heard it — at
+ *  login, at a refresh, at the service's dial. Undefined when not logged in, when the client is not
+ *  a LLeMbas product, or when the server names no minimum for it. */
+export function minClientFor(clientInfoName: unknown): string | undefined {
+  const product = productOf(clientInfoName)
+  if (!product) return undefined
+  try {
+    const all = Object.values(loggedIn())
+    return all.length === 1 ? minimumFor(all[0]!.min_clients, product) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** `clientInfo` as one loggable word, `name/version` — or undefined when the client gave none. */
+export function clientName(info: unknown): string | undefined {
+  const word = (v: unknown) => (typeof v === "string" ? v.replace(/[^\x21-\x7e]+/g, " ").trim().slice(0, 80) : "")
+  const o = info && typeof info === "object" ? (info as { name?: unknown; version?: unknown }) : {}
+  const name = word(o.name)
+  if (!name) return undefined
+  const version = word(o.version)
+  return version ? `${name}/${version}` : name
+}
+
+/** A turn's `error` event as the prompt's answer carries it: a code and one line. */
+export function turnError(e: { message: string; code?: string }): { code: string; message: string } {
+  const line = e.message.split("\n").find((l) => l.trim()) ?? "the turn failed"
+  return { code: e.code ?? "failed", message: line.trim().slice(0, 600) }
+}
+
 type AskRequest = Parameters<Asker["ask"]>[0]
 
 /** `session/request_permission`'s params for an approval — the same card whichever process asks
@@ -547,6 +580,10 @@ export class AcpAgent {
   /** The `_lembas` protocol the client says it speaks (`clientCapabilities._meta.lembas.protocol`):
    *  question and plan cards only for 2 or later — a client may say `lembas` and have neither. */
   private clientProtocol = 1
+  /** Called once `initialize` has been answered: for the link, the moment it is linked. */
+  onInitialized?: () => void
+  /** The client as it named itself in `initialize` (`llembas-nvim/1.0.0`), for the log. */
+  client?: string
   private get cards() {
     return this.lembas && this.clientProtocol >= 2
   }
@@ -667,7 +704,22 @@ export class AcpAgent {
   private initialize(p: any) {
     const said = p?.clientCapabilities?._meta?.lembas
     this.lembas = Boolean(said)
-    this.clientProtocol = typeof said?.protocol === "number" ? said.protocol : 1
+    // Both use the lower of the two protocols (harness connection.md §5): a client that says a
+    // higher one than this build has is answered this build's, and told so in words.
+    const agreed = stdioProtocol(this.protocol, said?.protocol)
+    this.clientProtocol = agreed.use
+    const notice = agreed.told
+      ? `this LLeMbas CLI ${VERSION} speaks protocol ${this.protocol}, and the client said ${said.protocol}: both use ${agreed.use}. Update LLeMbas CLI for what the client's newer protocol adds.`
+      : undefined
+    // Who the client is (ACP's `clientInfo`; a LLeMbas client says `llembas-<product>`): for the
+    // log, where a person or a bug report can find which client and version this was. Nothing is
+    // decided by it. Model-free text from outside: one line, no control characters, capped.
+    this.client = clientName(p?.clientInfo)
+    // The lowest version of the client's own product the server it works through still serves
+    // (harness connection.md §5), where this machine's login knows it: the client compares and
+    // says so itself. Not on the link — there the client is the server.
+    const minClient = this.isLink ? undefined : minClientFor(p?.clientInfo?.name)
+    if (!this.isLink) console.error(`client: ${this.client ?? "unnamed"}, protocol ${said ? agreed.use : "none (plain ACP)"}${notice ? ` — ${notice}` : ""}`)
     this.shows = said?.show === true
     this.editorClient = said?.editor === true
     this.media = said?.media === true
@@ -680,6 +732,7 @@ export class AcpAgent {
     // knows the agent — after this answer, not before it.
     setTimeout(() => {
       this.ready = true
+      this.onInitialized?.()
       for (const s of this.sessions.values()) if (s.agent === this) this.sendCommands(s, true)
       for (const t of this.hub?.shared.values() ?? []) if (t.commands) this.commandsShared(t.sessionId, t.commands)
       this.flushDeleted()
@@ -699,6 +752,8 @@ export class AcpAgent {
       _meta: {
         lembas: {
           protocol: this.protocol,
+          ...(notice ? { notice } : {}),
+          ...(minClient ? { min_client: minClient } : {}),
           harness_spec: HARNESS_VERSION,
           limits: this.limits ? { roots: this.limits.roots, max_mode: this.limits.maxMode, scheduled: this.limits.scheduled === true, files_that_run_code: this.limits.filesThatRunCode === true } : null,
           // The login's connection: a `model` event's ref `<connection>/<name>` is the
@@ -1617,6 +1672,13 @@ export class AcpAgent {
     }
     for (const a of prepared.atPaths) this.indexFor(app.engine.o.toolCtx.cwd).used(a.replace(/\/$/, ""))
     const prev = { model: app.engine.model.ref, mode: app.engine.mode, effort: app.engine.effort }
+    // Why the turn failed, when it does: said in the answer too (acp.md `session/prompt`,
+    // `_meta.lembas.error`), since a client that reads only the answer would otherwise show a turn
+    // that ended with nothing and no reason.
+    let failure: { code: string; message: string } | undefined
+    const off = app.bus.on((e) => {
+      if (e.type === "error") failure = turnError(e)
+    })
     try {
       if (prepared.model) app.switchModel(prepared.model, "borrowed")
       if (prepared.mode) app.engine.mode = this.limits ? clampMode(prepared.mode, this.limits.maxMode) : prepared.mode
@@ -1624,8 +1686,10 @@ export class AcpAgent {
       // Messages sent mid-task (`_lembas/steer`) that the task ended before taking in: handed back,
       // so the web UI sends them as the next turn rather than losing them.
       const unsent = this.leftover(s)
-      return { stopReason: STOP[reason] ?? "end_turn", _meta: { lembas: { turnId, ...(unsent.length ? { unsent } : {}), ...(prepared.command ? { command: prepared.command } : {}) } } }
+      const error = reason === "error" ? (failure ?? { code: "failed", message: "the turn failed" }) : undefined
+      return { stopReason: STOP[reason] ?? "end_turn", _meta: { lembas: { turnId, ...(unsent.length ? { unsent } : {}), ...(prepared.command ? { command: prepared.command } : {}), ...(error ? { error } : {}) } } }
     } finally {
+      off()
       // A command's model and mode hold for its prompt only — unless the turn itself changed the
       // mode (a plan approved), which then stays.
       // The model back, and the effort the person had on it — not the model's default.

@@ -8,6 +8,7 @@
 import { existsSync, readFileSync } from "node:fs"
 import { hostname } from "node:os"
 import { VERSION } from "../version.ts"
+import { belowMinimum, CONNECTION, judgeVersions, minimumFor, normalise as oneRule, onOrigin, retryAfter, sentence, tokenRefused, USER_AGENT, type Code } from "./connection.ts"
 
 /** The device protocol this build speaks (LLeMbas `services/device_link.py:PROTOCOL`): 3, the
  *  same number as the link's `_lembas/*` extension (acp/agent.ts LEMBAS_PROTOCOL). */
@@ -17,20 +18,46 @@ export const PROTOCOL = 3
  *  on what to update (harness/acp.md *Versions*). */
 export const PROTOCOLS = [3]
 
-/** What this CLI says to a server that does not speak its protocol — at login, and at a dial: a
- *  1.x server (1 and 2) needs updating, a newer one needs a newer CLI. */
-export function protocolMismatch(base: string, d: Pick<Discovery, "protocol" | "protocols" | "version">): string {
-  const theirs = Array.isArray(d.protocols) && d.protocols.length ? d.protocols : [d.protocol]
-  const said = `${base} runs LLeMbas ${d.version ?? "(an unknown version)"}, which speaks link protocol ${theirs.join(" and ")}`
-  if (theirs.every((p) => p > PROTOCOL)) return `${said}; this LLeMbas CLI ${VERSION} speaks ${PROTOCOL}. Update LLeMbas CLI (lembas update).`
-  return `${said}; this LLeMbas CLI ${VERSION} needs a LLeMbas 2.0 server (protocol ${PROTOCOL}). Update the server, or use LLeMbas CLI 1.x with it.`
+/** What the server lists as its link protocols: `protocols` where it says, else `protocol`. */
+const listed = (d: Pick<Discovery, "protocol" | "protocols">): number[] => (Array.isArray(d.protocols) && d.protocols.length ? d.protocols : [d.protocol])
+
+/** What this CLI says to a server that does not speak its protocol — at login, and at a dial —
+ *  and which side is the old one (harness connection.md §5): a 1.x server (1 and 2) needs
+ *  updating, a newer one needs a newer CLI. The numbers follow the sentence, for whoever reads a log. */
+export function protocolMismatch(base: string, d: Pick<Discovery, "protocol" | "protocols" | "version">): { code: "server_too_old" | "client_too_old"; message: string } {
+  const theirs = listed(d)
+  const code = judgeVersions(PROTOCOLS, theirs).verdict === "client_too_old" ? "client_too_old" : "server_too_old"
+  return { code, message: `${sentence(code, { host: hostOf(base), version: d.version })} (it speaks link protocol ${theirs.join(" and ")}; LLeMbas CLI ${VERSION} speaks ${PROTOCOLS.join(" and ")})` }
 }
 
-export class LembasError extends Error {}
+/** A failure talking to the server, with its machine code (harness connection.json `codes`):
+ *  what `lembas login --json` and the service's status file say beside the sentence. */
+export class LembasError extends Error {
+  constructor(
+    message: string,
+    readonly code: Code = "failed",
+    /** A 429's `Retry-After`, in seconds. */
+    readonly retryAfter?: number,
+  ) {
+    super(message)
+  }
+}
 /** The instance answered 401: the token this machine holds is revoked or unknown there. `login` signs in afresh. */
-export class SignInRejected extends LembasError {}
+export class SignInRejected extends LembasError {
+  constructor(message: string) {
+    super(message, "signed_out")
+  }
+}
 /** The server and this CLI speak no link protocol in common: no login, and no dial gets further. */
 export class ProtocolError extends LembasError {}
+
+const hostOf = (url: string): string => {
+  try {
+    return new URL(url).host
+  } catch {
+    return url
+  }
+}
 
 export interface Discovery {
   service: "lembas"
@@ -44,7 +71,12 @@ export interface Discovery {
    *  lowest, so a client that compares it for equality still logs in). */
   protocols?: number[]
   harness_spec: string
+  /** The server's own idea of its address. Advisory: shown and logged, never stored and never
+   *  compared — what is stored is the address the person typed (harness connection.md §1). */
   base_url: string
+  /** The lowest version of each product the server still serves (connection.md §5):
+   *  `{ cli: "2.0.0" }`. Absent, or without this product: no minimum. */
+  min_clients?: Record<string, string>
   api: { openai: string; instance?: string }
   login: { device: { code: string; token: string; verify: string } }
 }
@@ -101,42 +133,65 @@ function untrusted(e: unknown): boolean {
   return /CERT|SIGNATURE|SELF_SIGNED|UNABLE_TO_GET_ISSUER/.test(code)
 }
 
-async function call(url: string, init: RequestInit, tls: Tls | undefined, timeoutMs = 15_000, signal?: AbortSignal): Promise<Response> {
+/** One request to the instance. Every one says who is asking (`User-Agent: llembas-cli/<version>`,
+ *  harness connection.md §3), and a failure to get an answer is one of three codes with the
+ *  spec's own sentence. */
+async function call(url: string, init: RequestInit, tls: Tls | undefined, timeoutMs = DISCOVERY_MS, signal?: AbortSignal): Promise<Response> {
+  const headers = { "user-agent": USER_AGENT, ...(init.headers as Record<string, string> | undefined) }
   try {
-    return await fetch(url, { ...init, ...tlsInit(tls), signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs) } as RequestInit)
+    return await fetch(url, { ...init, headers, ...tlsInit(tls), signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs) } as RequestInit)
   } catch (e) {
     // Stopped by whoever asked (a newer autocomplete request): theirs to handle, not a failure to reach.
     if (signal?.aborted) throw e
-    if (untrusted(e)) throw new LembasError(`the TLS certificate of ${new URL(url).host} is not trusted. Pass --ca <file> with the CA that signed it.`)
-    if ((e as Error).name === "TimeoutError") throw new LembasError(`${new URL(url).host} did not answer in time`)
-    throw new LembasError(`cannot reach ${new URL(url).host}: ${(e as Error).message}`)
+    const host = hostOf(url)
+    if (untrusted(e)) throw new LembasError(sentence("tls_untrusted", { host }), "tls_untrusted")
+    if ((e as Error).name === "TimeoutError") throw new LembasError(sentence("timeout", { host }), "timeout")
+    throw new LembasError(`${sentence("unreachable", { host })} (${(e as Error).message})`, "unreachable")
   }
+}
+
+const DISCOVERY_MS = CONNECTION.discovery.timeout_s * 1000
+
+/** Whether an answer is the instance refusing the token that was sent: a 401 with its own
+ *  challenge (harness connection.md §6). A 401 without it came from further along — a model's
+ *  provider, whose status the instance's /v1 passes through — and signs nobody out. */
+export const signedOut = (res: Response): boolean => res.status === 401 && tokenRefused(res.headers.get("www-authenticate"))
+
+/** A 401, thrown as what it is: the sign-in refused (`SignInRejected`), or — without the
+ *  instance's challenge — a failure in the instance's own words, with nobody signed out. */
+async function unauthorised(res: Response, what: string): Promise<never> {
+  if (signedOut(res)) throw new SignInRejected("the instance no longer accepts this sign-in — run login again")
+  const said = await res
+    .json()
+    .then((b: any) => (typeof b?.error?.message === "string" ? b.error.message : typeof b?.detail === "string" ? b.detail : ""))
+    .catch(() => "")
+  throw new LembasError(`${what}: ${said.trim().slice(0, 300) || "401, and not from the instance itself (it did not refuse this sign-in)"}`, "failed")
+}
+
+/** A 429 as the error every caller here throws for one: `busy`, with what `Retry-After` said. */
+export function busy(url: string, res: Response): LembasError {
+  return new LembasError(sentence("busy", { host: hostOf(url) }), "busy", retryAfter(res.headers.get("retry-after")))
 }
 
 /** One request to the instance with the device's token, its JSON answer and status (spec 3.5.0:
  *  the schedule routes of /api/v2). A body that is not JSON is null. */
-export async function apiCall(base: string, token: string, tls: Tls | undefined, method: string, path: string, body?: unknown, timeoutMs = 30_000, signal?: AbortSignal): Promise<{ status: number; json: any }> {
+export async function apiCall(base: string, token: string, tls: Tls | undefined, method: string, path: string, body?: unknown, timeoutMs = 30_000, signal?: AbortSignal): Promise<{ status: number; json: any; signedOut: boolean; retryAfter?: number }> {
   const headers: Record<string, string> = { authorization: `Bearer ${token}`, accept: "application/json" }
   if (body !== undefined) headers["content-type"] = "application/json"
   const res = await call(`${base}${path}`, { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) }, tls, timeoutMs, signal)
   const json = res.status === 204 ? null : await res.json().catch(() => null)
-  return { status: res.status, json }
+  // `signedOut`: the 401 is the instance's own refusal of this token, not one passed through.
+  return { status: res.status, json, signedOut: signedOut(res), ...(res.status === 429 ? { retryAfter: retryAfter(res.headers.get("retry-after")) } : {}) }
 }
 
-/** What a person typed, as a base address: a scheme added (https unless they said http), the path
- *  and a trailing slash dropped. */
+/** What a person typed, as a base address — the one rule (connection.ts `address`) — as this
+ *  module's own error, naming what was typed. */
 export function normalise(address: string): string {
-  let a = address.trim()
-  if (!a) throw new LembasError("an instance address is needed, e.g. ai.example.org")
-  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(a)) a = `https://${a}`
-  let u: URL
   try {
-    u = new URL(a)
+    return oneRule(address)
   } catch {
-    throw new LembasError(`${address} is not an address`)
+    throw new LembasError(`${address.trim() ? `${address.trim()}: ` : ""}${sentence("invalid_address")}`, "invalid_address")
   }
-  if (u.protocol !== "https:" && u.protocol !== "http:") throw new LembasError(`${address}: only http and https`)
-  return `${u.protocol}//${u.host}`
 }
 
 /** Find the instance. With no CA given and an untrusted certificate, the system's own bundle is
@@ -144,7 +199,7 @@ export function normalise(address: string): string {
  *  connection written afterwards uses it too. */
 /** The protocols both this CLI and the instance speak: `protocols` where it says, else `protocol`. */
 export function spoken(d: Pick<Discovery, "protocol" | "protocols">): number[] {
-  const theirs = Array.isArray(d.protocols) && d.protocols.length ? d.protocols : [d.protocol]
+  const theirs = listed(d)
   return PROTOCOLS.filter((p) => theirs.includes(p))
 }
 
@@ -154,31 +209,44 @@ export function linkProtocol(_protocols?: number[]): number {
   return PROTOCOL
 }
 
-export async function discover(address: string, tls?: Tls): Promise<{ discovery: Discovery; tls?: Tls }> {
+export async function discover(address: string, tls?: Tls): Promise<{ discovery: Discovery; tls?: Tls; base: string }> {
   const base = normalise(address)
-  const url = `${base}/.well-known/lembas.json`
+  const host = hostOf(base)
+  const url = `${base}${CONNECTION.discovery.path}`
   let res: Response
   let used = tls
   try {
     res = await call(url, { headers: { accept: "application/json" } }, tls)
   } catch (e) {
     const bundle = SYSTEM_BUNDLES.find((f) => existsSync(f))
-    if (tls?.ca || !bundle || !(e instanceof LembasError) || !/not trusted/.test(e.message)) throw e
+    if (tls?.ca || !bundle || !(e instanceof LembasError) || e.code !== "tls_untrusted") throw e
     used = { ca: bundle }
     res = await call(url, { headers: { accept: "application/json" } }, used)
   }
-  if (res.status === 404) throw new LembasError(`${base} answers, but is not a LLeMbas instance (no /.well-known/lembas.json)`)
-  if (!res.ok) throw new LembasError(`${base}: ${res.status} ${res.statusText}`)
+  // Three different things, never one sentence: it is not LLeMbas (404, or an answer that is not
+  // its discovery), it is LLeMbas and failing (any other status), or it is fine.
+  const notLembas = (why: string) => new LembasError(`${sentence("not_lembas", { host })} (${why})`, "not_lembas")
+  if (res.status === 404) throw notLembas(`no ${CONNECTION.discovery.path}`)
+  if (res.status === 429) throw busy(url, res)
+  if (!res.ok) throw new LembasError(sentence("server_error", { host, status: res.status }), "server_error")
   let body: Discovery
   try {
     body = (await res.json()) as Discovery
   } catch {
-    throw new LembasError(`${base} answered /.well-known/lembas.json with something that is not JSON`)
+    throw notLembas(`${CONNECTION.discovery.path} is not JSON`)
   }
-  if (body?.service !== "lembas") throw new LembasError(`${base} is not a LLeMbas instance`)
-  if (!spoken(body).length) throw new ProtocolError(protocolMismatch(base, body))
+  if (body?.service !== "lembas") throw notLembas(`${CONNECTION.discovery.path} does not say it is`)
+  if (!spoken(body).length) {
+    const m = protocolMismatch(base, body)
+    throw new ProtocolError(m.message, m.code)
+  }
+  // Below the lowest version of this product the server still serves: said here, with both
+  // versions and what to do, and nothing goes on.
+  const minimum = minimumFor(body.min_clients, "cli")
+  if (belowMinimum(VERSION, minimum).verdict === "client_too_old")
+    throw new ProtocolError(sentence("client_too_old", { host, minimum: true, needed: minimum, mine: VERSION }), "client_too_old")
   if (!body.login?.device?.code) throw new LembasError(`${base} offers no device login`)
-  return { discovery: body, tls: used }
+  return { discovery: body, tls: used, base }
 }
 
 export interface DeviceStart {
@@ -190,14 +258,24 @@ export interface DeviceStart {
   interval: number
 }
 
-export async function startDevice(d: Discovery, tls: Tls | undefined, scopes = ["models", "memory", "link"]): Promise<DeviceStart> {
+/** An endpoint discovery names, to call: only on the server that was asked (harness
+ *  connection.md §2). Where to sign in is the server's to say — on itself, and nowhere else: an
+ *  address on another origin would take the sign-in, and then the token, somewhere nobody typed. */
+export function endpoint(base: string, url: unknown): string {
+  if (onOrigin(base, url)) return url as string
+  throw new LembasError(sentence("other_origin", { host: hostOf(base), other: typeof url === "string" && url ? url.slice(0, 200) : "none" }), "other_origin")
+}
+
+export async function startDevice(d: Discovery, tls: Tls | undefined, base: string, scopes = ["models", "memory", "link"]): Promise<DeviceStart> {
+  // Both are checked before anything is sent: a code is not started that could not be finished.
+  endpoint(base, d.login.device.token)
   const res = await call(
-    d.login.device.code,
+    endpoint(base, d.login.device.code),
     {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json" },
       body: JSON.stringify({
-        client_id: `lembas-cli ${VERSION}`,
+        client_id: USER_AGENT,
         // The machine's name alone: the program is said by client_id, and the web UI shows this
         // where room is short.
         device_name: hostname(),
@@ -209,7 +287,8 @@ export async function startDevice(d: Discovery, tls: Tls | undefined, scopes = [
     tls,
   )
   const body = (await res.json().catch(() => ({}))) as DeviceStart & { error?: string; error_description?: string }
-  if (!res.ok) throw new LembasError(body.error_description ?? body.error ?? `${res.status} ${res.statusText}`)
+  if (res.status === 429) throw busy(base, res)
+  if (!res.ok) throw new LembasError(body.error_description ?? body.error ?? `${res.status} ${res.statusText}`, res.status >= 500 ? "server_error" : "failed")
   return body
 }
 
@@ -221,7 +300,8 @@ export interface Granted {
 }
 
 /** Poll until the person decides, the code runs out, or `signal` stops it. */
-export async function awaitToken(d: Discovery, start: DeviceStart, tls: Tls | undefined, opts: { signal?: AbortSignal; sleep?: (ms: number) => Promise<void> } = {}): Promise<Granted> {
+export async function awaitToken(d: Discovery, start: DeviceStart, tls: Tls | undefined, base: string, opts: { signal?: AbortSignal; sleep?: (ms: number) => Promise<void> } = {}): Promise<Granted> {
+  const tokenUrl = endpoint(base, d.login.device.token)
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
   let interval = Math.max(1, start.interval || 5)
   const deadline = Date.now() + Math.max(1, start.expires_in) * 1000
@@ -229,7 +309,7 @@ export async function awaitToken(d: Discovery, start: DeviceStart, tls: Tls | un
     await sleep(interval * 1000)
     if (opts.signal?.aborted) throw new LembasError("cancelled")
     const res = await call(
-      d.login.device.token,
+      tokenUrl,
       {
         method: "POST",
         headers: { "content-type": "application/json", accept: "application/json" },
@@ -246,14 +326,22 @@ export async function awaitToken(d: Discovery, start: DeviceStart, tls: Tls | un
         interval += 5
         continue
       case "access_denied":
-        throw new LembasError("the sign-in was denied on the instance")
+        throw new LembasError("the sign-in was denied on the instance", "not_allowed")
       case "expired_token":
-        throw new LembasError("the code expired before it was approved — run login again")
+        throw new LembasError("the code expired before it was approved — run login again", "expired")
       default:
-        throw new LembasError(`the instance refused the sign-in: ${body.error ?? `${res.status} ${res.statusText}`}`)
+        // Too many polls, or a server that fails for a moment: not the end of the sign-in. The
+        // code is still good until it runs out, so wait — what Retry-After says, else one more
+        // interval — and ask again.
+        if (res.status === 429 || res.status >= 500) {
+          const more = retryAfter(res.headers.get("retry-after"))
+          if (more) await sleep(more * 1000)
+          continue
+        }
+        throw new LembasError(`the instance refused the sign-in: ${body.error ?? `${res.status} ${res.statusText}`}`, res.status === 403 ? "not_allowed" : "failed")
     }
   }
-  throw new LembasError("the code expired before it was approved — run login again")
+  throw new LembasError("the code expired before it was approved — run login again", "expired")
 }
 
 /** The scopes a token carries, as the instance granted them (`models memory link`). */
@@ -266,29 +354,31 @@ export function scopesOf(scope: string | undefined): string[] {
  *  return it as a device login's poll would have. A token that cannot link is refused: it would
  *  give this machine models but no agent chats, and the program handing it over is after the
  *  agent. Nothing is written by this. */
-export async function checkToken(d: Discovery, token: string, tls: Tls | undefined): Promise<Granted> {
-  const base = d.base_url
+export async function checkToken(d: Discovery, token: string, tls: Tls | undefined, base: string): Promise<Granted> {
   const host = new URL(base).host
   const res = await call(`${base}/api/v1/instance`, { headers: { authorization: `Bearer ${token}`, accept: "application/json" } }, tls)
   const older = `${base} runs LLeMbas ${d.version}, which cannot say what a token may do: lembas login --token-stdin needs a newer LLeMbas 2.0 server. Update the server, or sign in with lembas login ${base}`
-  if (res.status === 401) throw new LembasError(`${host} does not accept this token: it is revoked, expired, or not one of this instance's`)
-  if (res.status === 403) throw new LembasError(`${host} refused this token for its models: it needs the models scope, and the account the “Use the API” permission`)
-  if (res.status === 404) throw new LembasError(older)
-  if (!res.ok) throw new LembasError(`checking the token: ${res.status} ${res.statusText}`)
+  if (signedOut(res)) throw new LembasError(`${host} does not accept this token: it is revoked, expired, or not one of this instance's`, "signed_out")
+  if (res.status === 401) await unauthorised(res, "checking the token")
+  if (res.status === 403) throw new LembasError(`${host} refused this token for its models: it needs the models scope, and the account the “Use the API” permission`, "not_allowed")
+  if (res.status === 404) throw new LembasError(older, "server_too_old")
+  if (res.status === 429) throw busy(base, res)
+  if (!res.ok) throw new LembasError(`checking the token: ${res.status} ${res.statusText}`, res.status >= 500 ? "server_error" : "failed")
   const body = (await res.json().catch(() => undefined)) as (InstanceInfo & { scope?: unknown; account?: { email?: string; name?: string } }) | undefined
-  if (!body || typeof body !== "object" || typeof body.scope !== "string") throw new LembasError(older)
+  if (!body || typeof body !== "object" || typeof body.scope !== "string") throw new LembasError(older, "server_too_old")
   const scopes = scopesOf(body.scope)
   if (!scopes.includes("link"))
-    throw new LembasError(`this token cannot link this machine to ${host}: it carries ${scopes.length ? scopes.join(" ") : "no scope"}, and LLeMbas CLI's needs link (models memory link). Sign in with lembas login ${base} instead`)
+    throw new LembasError(`this token cannot link this machine to ${host}: it carries ${scopes.length ? scopes.join(" ") : "no scope"}, and LLeMbas CLI's needs link (models memory link). Sign in with lembas login ${base} instead`, "not_allowed")
   const account = body.account && typeof body.account === "object" ? { email: body.account.email, name: body.account.name } : {}
   return { access_token: token, scope: scopes.join(" "), account, base_url: base }
 }
 
 export async function models(d: { api: { openai: string } }, token: string, tls: Tls | undefined, timeoutMs?: number): Promise<ServedModel[]> {
   const res = await call(`${d.api.openai}/models`, { headers: { authorization: `Bearer ${token}`, accept: "application/json" } }, tls, timeoutMs)
-  if (res.status === 401) throw new SignInRejected("the instance no longer accepts this sign-in — run login again")
-  if (res.status === 403) throw new LembasError("this account may not use the instance's models through the API (the “Use the API” permission)")
-  if (!res.ok) throw new LembasError(`listing the models: ${res.status} ${res.statusText}`)
+  if (res.status === 401) await unauthorised(res, "listing the models")
+  if (res.status === 403) throw new LembasError("this account may not use the instance's models through the API (the “Use the API” permission)", "not_allowed")
+  if (res.status === 429) throw busy(d.api.openai, res)
+  if (!res.ok) throw new LembasError(`listing the models: ${res.status} ${res.statusText}`, res.status >= 500 ? "server_error" : "failed")
   const body = (await res.json()) as { data?: ServedModel[] }
   return Array.isArray(body.data) ? body.data : []
 }
@@ -311,7 +401,7 @@ export interface InstanceInfo {
 export async function instanceInfo(base: string, token: string, tls: Tls | undefined, timeoutMs?: number): Promise<InstanceInfo | undefined> {
   const res = await call(`${base}/api/v1/instance`, { headers: { authorization: `Bearer ${token}`, accept: "application/json" } }, tls, timeoutMs)
   if (res.status === 404) return undefined
-  if (res.status === 401) throw new SignInRejected("the instance no longer accepts this sign-in — run login again")
+  if (res.status === 401) await unauthorised(res, "reading the instance")
   if (!res.ok) throw new LembasError(`reading the instance: ${res.status} ${res.statusText}`)
   const body = (await res.json().catch(() => undefined)) as InstanceInfo | undefined
   return body && typeof body === "object" ? body : undefined
@@ -359,7 +449,7 @@ export interface Usage {
 export async function usage(base: string, token: string, tls: Tls | undefined, timeoutMs = 5000): Promise<Usage | undefined> {
   const res = await call(`${base}/v1/usage`, { headers: { authorization: `Bearer ${token}`, accept: "application/json" } }, tls, timeoutMs)
   if (res.status === 404) return undefined
-  if (res.status === 401) throw new SignInRejected("the instance no longer accepts this sign-in — run login again")
+  if (res.status === 401) await unauthorised(res, "reading the usage")
   if (!res.ok) throw new LembasError(`reading the usage: ${res.status} ${res.statusText}`)
   const body = (await res.json().catch(() => undefined)) as Usage | undefined
   return body && typeof body === "object" ? body : undefined
@@ -387,7 +477,7 @@ function asPersonalization(b: unknown): Personalization | undefined {
 export async function personalization(base: string, token: string, tls: Tls | undefined, timeoutMs = 5000): Promise<Personalization | undefined> {
   const res = await call(`${base}/v1/me/personalization`, { headers: { authorization: `Bearer ${token}`, accept: "application/json" } }, tls, timeoutMs)
   if (res.status === 404) return undefined
-  if (res.status === 401) throw new SignInRejected("the instance no longer accepts this sign-in — run login again")
+  if (res.status === 401) await unauthorised(res, "reading the personalization")
   if (!res.ok) throw new LembasError(`reading the personalization: ${res.status} ${res.statusText}`)
   return asPersonalization(await res.json().catch(() => undefined))
 }
@@ -411,7 +501,7 @@ export async function savePersonalization(base: string, token: string, tls: Tls 
     if (res.status === 422) throw new LembasError(`the instance would not take that personalization${detail ? `: ${detail}` : ""}`)
     throw new LembasError(detail ? `the instance did not allow it: ${detail}` : "not allowed: the instance refused to save the personalization")
   }
-  if (res.status === 401) throw new SignInRejected("the instance no longer accepts this sign-in — run login again")
+  if (res.status === 401) await unauthorised(res, "saving the personalization")
   if (!res.ok) throw new LembasError(`saving the personalization: ${res.status} ${res.statusText}`)
   return asPersonalization(await res.json().catch(() => undefined))
 }

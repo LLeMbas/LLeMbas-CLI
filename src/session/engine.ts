@@ -17,6 +17,7 @@ import { splitPurpose, toSpec, ToolError, type Tool, type ToolContext, type Tool
 import { promptText } from "../prompt/assemble.ts"
 import { resolveCall } from "../tool/names.ts"
 import { contextWindow } from "../provider/index.ts"
+import { failureCode } from "../provider/http.ts"
 import { summaryTurns, type Store } from "./store.ts"
 import { estimateTokens, estimateValue } from "../provider/tokens.ts"
 import { duration } from "../duration.ts"
@@ -1058,12 +1059,12 @@ export class Engine {
           step--
           continue
         }
-        bus.emit({ type: "error", message: (e as Error).message })
+        bus.emit({ type: "error", message: (e as Error).message, code: failureCode(e) })
         bus.emit({ type: "done", reason: "error" })
         return "error"
       }
       if (!assistant) {
-        bus.emit({ type: "error", message: "the stream ended without a reply" })
+        bus.emit({ type: "error", message: "the stream ended without a reply", code: "failed" })
         bus.emit({ type: "done", reason: "error" })
         return "error"
       }

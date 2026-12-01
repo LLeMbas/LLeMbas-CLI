@@ -34,12 +34,26 @@ and not the person's word (`kind: same`). Every comparison of addresses anywhere
 "am I already signed in there", "is this computer linked to my server" — is this comparison, with
 **both sides normalised first**. No product compares raw strings.
 
-> **Open — not a rule yet: which address is stored.** Whether a client stores the normalised
-> typed address or the `base_url` the server's discovery names is not decided. Products differ
-> today, and changing it moves account ids and existing logins. Until it is decided, a product
-> keeps what it stores now, and the rule above carries the weight: both sides of every comparison
-> go through the one address rule, so two products that stored different spellings of one server
-> still agree that it is one.
+**What is stored is the normalised typed address.** The `base_url` in the server's discovery is
+advisory: a product may show it and write it to a log, and **never stores it and never compares
+with it**. It is built from the headers of whatever stands in front of the server, so two
+products that stored it could disagree about the name of one server, and a product that followed
+it would be talking to an address nobody typed.
+
+**Sign-ins kept from before this rule** are not lost and not doubled:
+
+- an existing sign-in keeps working untouched; its stored address is read through the address
+  rule above from now on, and compared like any other;
+- only a **new** sign-in stores the typed address;
+- a sign-in whose stored address is the one the server's discovery names — it was stored when
+  that was what a product kept — **is the same sign-in** as one now made by typing the server's
+  real address: it is replaced, never given a twin (`kind: login`). The server's word is taken
+  only for this, and only about an address already stored: discovery naming an address nobody
+  stored claims nothing. **And it is not proof.** A token is sent only to the server it belongs
+  to: a sign-in recognised as the same on the server's word alone has its old token signed out
+  at the address that token was stored with, and the new token is never named there — so a
+  server that claims another's address in its discovery gets neither the other's token nor a
+  twin of it.
 
 ## 2. Discover
 
@@ -54,7 +68,15 @@ updated since. The outcomes, each with its own code and words (§11):
 | the certificate is not trusted | `tls_untrusted` — the sentence names what that product's person can do about the CA |
 | 404, or a body that is not JSON, or `service` is not `lembas` | `not_lembas` |
 | any other status that is not 2xx | `server_error`, saying the status — **never** `not_lembas` |
-| no version in common | `server_too_old` or `client_too_old` (§5) |
+| no version in common, or this product below the server's minimum | `server_too_old` or `client_too_old` (§5) |
+| an endpoint it names is on another origin | `other_origin` |
+
+**Endpoints from discovery are used only on the stored base's origin** — the same scheme, host
+and port (`conformance/address.json`, `kind: origin`). Where discovery names an address anywhere
+else for something the client is about to call — where to sign in, where its API is — the client
+does not call it and says `other_origin`, naming the address; what the client reaches by a path
+of its own on the stored base needs no word from discovery and is not affected. This is also a safety rule: the token
+goes only to the server whose address a person typed.
 
 ## 3. Identify
 
@@ -99,22 +121,39 @@ answer, one sentence. Within a protocol a feature is used only if its capability
 `agentInfo.version` with its stated minimum once, at connect, and says `server_too_old` in its
 stdio wording, with both versions.
 
-> **Open — not a rule yet: `min_clients`.** A server saying in discovery the lowest version of
-> each product it still serves (`min_clients: { <product>: <version> }`) is not decided. No
-> client may rely on the field, and no server need send it.
+**`min_clients`.** Discovery may carry `"min_clients": { "<product>": "<version>" }`, the lowest
+version of each product the server still serves — products `cli`, `desktop`, `android`, `nvim`,
+`vscode`, `tty`. Absent, or without the product: no minimum. A client **below its minimum** says
+`client_too_old` in the `minimum` wording — both versions, and how to update — **at discovery,
+and does not go on.** Versions are compared as numbers and know a pre-release
+(`2.0.0-beta.10` is newer than `2.0.0-beta.9`, and `2.0.0` newer than `2.0.0-beta.99`); a value
+that is not a version is no minimum (`conformance/version.json`, `kind: min`).
+
+A client of `lembas serve --stdio` does not ask the server itself, so the agent tells it: in
+`initialize`'s answer, **`_meta.lembas.min_client`** is the minimum the logged-in server names
+for the product the client said it is in `clientInfo.name` (`llembas-nvim` → `min_clients.nvim`)
+— a version string, or absent when the CLI is not logged in, has not heard the server's
+discovery, the client named no LLeMbas product, or there is no minimum for it. The client
+compares its own version and says the same sentence.
 
 ## 6. A refused token
 
 One event, one behaviour, in every product.
 
-- **401** on HTTP, or the link closed with a `link.close.refused` code: `signed_out`. The client
-  marks **the account that token belongs to** — not whichever account is in front — as signed out
-  by the server, stops that account's streams and its link, keeps everything else, and offers the
-  sign-in in one step.
+- **Signed out** is a **401 that carries the server's own challenge**,
+  `WWW-Authenticate: Bearer realm="lembas"` (`connection.json` `challenge`), or the link closed
+  as refused (the server sends **4403**; `link.close.refused`): `signed_out`. It concerns **the token that was sent** —
+  the client marks the account that token belongs to, not whichever account is in front, as
+  signed out by the server, stops that account's streams and its link, keeps everything else, and
+  offers the sign-in in one step. A refusal that arrives late, for a token since replaced, signs
+  out nothing: the newer token was not the one refused.
+- **A 401 without that challenge is not a sign-out.** The server's `/v1` routes pass a model
+  provider's status through, so a provider's 401 reaches the client: it is shown as the server's
+  own sentence (`failed`), and nobody is signed out.
 - **403**: `not_allowed`, with the server's own sentence where it gave one. Nobody is signed out.
 - **429**: `busy`. The client waits what `Retry-After` says — whole seconds, at least 1 and at
-  most `retry_after.ceiling_s` — before the request is made again, and its own schedule (§9)
-  where the header is absent or is not a number of seconds.
+  most `retry_after.ceiling_s` (five minutes) — before the request is made again, and its own
+  schedule (§9) where the header is absent or is not a number of seconds.
 
 ## 7. The link
 
@@ -190,15 +229,16 @@ only its own step from `steps`, the one thing a person can do there.
 | `busy` | 429 | yes, after `Retry-After` |
 | `server_too_old` | no version in common; the other side is the old one | no |
 | `client_too_old` | no version in common; this product is the old one | no |
-| `signed_out` | 401; the link closed as refused | no — until signed in again |
+| `signed_out` | a 401 with the server's challenge; the link closed as refused | no — until signed in again |
 | `replaced` | the link closed with 4409 | no — until signed in again |
 | `not_logged_in` | there is no sign-in on this computer | no — until signed in |
 | `not_allowed` | 403 | no |
+| `other_origin` | discovery names an endpoint on another origin (§2) | no |
 | `disabled` | the link is turned off on this device | no |
 | `invalid_address` | §1 | no |
 | `expired` | a device code ran out before it was approved | no |
 | `stopped` | stopped on purpose | no |
-| `failed` | anything else; the sentence is the product's own | no |
+| `failed` | anything else — a 401 without the server's challenge among it; the sentence is the server's or the product's own | no |
 
 **A failed turn is reported in the prompt's answer** — `_meta.lembas.error = { code, message }`
 (`acp.md`, `session/prompt`) — as well as by the `error` event, so a client that draws only what

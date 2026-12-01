@@ -80,6 +80,33 @@ export function sameServer(a: string, b: string): boolean {
   return x.base.replace(/^https?:/, "") === y.base.replace(/^https?:/, "")
 }
 
+/** Whether a login kept here is for the server now being signed in to (connection.md §1). The
+ *  stored address and the typed one are one server — or the stored one is from before the typed
+ *  address was what is stored, when it was the `base_url` the server's discovery named: then the
+ *  server still names it, and discovery of the typed address says so. Never the other way round:
+ *  a server cannot claim a login by naming an address in its discovery that nobody stored. */
+export function sameLogin(stored: string, typed: string, discoveryBaseUrl?: unknown): boolean {
+  if (sameServer(stored, typed)) return true
+  if (typeof discoveryBaseUrl !== "string" || !discoveryBaseUrl.trim()) return false
+  try {
+    return address(stored).base === address(discoveryBaseUrl).base
+  } catch {
+    return false
+  }
+}
+
+/** Whether `url` is on the server a base address names: same scheme, host and port. An endpoint
+ *  discovery names anywhere else is not used (connection.md §2). */
+export function onOrigin(base: string, url: unknown): boolean {
+  if (typeof url !== "string") return false
+  try {
+    const u = address(url)
+    return u.scheme_given && u.base === address(base).base
+  } catch {
+    return false
+  }
+}
+
 // ---- versions -----------------------------------------------------------------------------
 
 export interface Verdict {
@@ -110,6 +137,49 @@ export function stdioProtocol(agent: number, client: unknown): { use: number; to
   return { use: Math.min(agent, said), told: said > agent }
 }
 
+const RELEASE = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z]+)\.(\d+))?$/
+
+/** A product version as numbers: X.Y.Z, or X.Y.Z-<word>.N (a pre-release, older than its X.Y.Z).
+ *  Undefined for anything else. */
+function release(v: unknown): [number, number, number, string, number] | undefined {
+  const m = typeof v === "string" ? RELEASE.exec(v.trim()) : null
+  if (!m) return undefined
+  return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] ?? "", m[5] === undefined ? 0 : Number(m[5])]
+}
+
+/** Negative when version `a` is older than `b`; undefined when either is not a version. Numbers
+ *  are compared as numbers, never as text; a pre-release is older than its release, and two
+ *  pre-releases of one release compare by their word, then by their number. */
+export function compareReleases(a: unknown, b: unknown): number | undefined {
+  const x = release(a)
+  const y = release(b)
+  if (!x || !y) return undefined
+  for (const i of [0, 1, 2] as const) if (x[i] !== y[i]) return x[i] - y[i]
+  if (x[3] !== y[3]) return x[3] === "" ? 1 : y[3] === "" ? -1 : x[3] < y[3] ? -1 : 1
+  return x[4] - y[4]
+}
+
+/** `min_clients` (connection.md §5): whether this product's version is below the lowest the
+ *  server still serves. No minimum, or a version on either side that cannot be read: not below —
+ *  a server never locks out a client by a typing mistake in its own table. */
+export function belowMinimum(mine: unknown, minimum: unknown): { verdict: "ok" | "client_too_old" } {
+  const c = compareReleases(mine, minimum)
+  return { verdict: c !== undefined && c < 0 ? "client_too_old" : "ok" }
+}
+
+/** The minimum a server's discovery names for one product, or undefined. */
+export function minimumFor(minClients: unknown, product: string | undefined): string | undefined {
+  if (!product || !minClients || typeof minClients !== "object" || Array.isArray(minClients)) return undefined
+  const v = (minClients as Record<string, unknown>)[product]
+  return typeof v === "string" && release(v) ? v.trim() : undefined
+}
+
+/** The product a client named itself as (`llembas-nvim`, `llembas-nvim/1.0.0`): `nvim`. */
+export function productOf(name: unknown): Product | undefined {
+  const m = typeof name === "string" ? /^llembas-([a-z]+)(?:\/.*)?$/.exec(name.trim()) : null
+  return m && m[1]! in SPEC.products ? (m[1] as Product) : undefined
+}
+
 // ---- codes and sentences ------------------------------------------------------------------
 
 export interface Vars {
@@ -117,6 +187,11 @@ export interface Vars {
   product?: Product
   version?: string
   needed?: string
+  /** This product's own version, and an address the server named: for the sentences that say them. */
+  mine?: string
+  other?: string
+  /** The sentence for a client below the server's `min_clients`. */
+  minimum?: boolean
   status?: number
   /** The sentence of a client of `lembas serve --stdio`, where a code has one. */
   stdio?: boolean
@@ -125,16 +200,18 @@ export interface Vars {
 /** A code's sentence for this product, with the product's own step after it. A variable nobody
  *  gave reads as the plainest true thing ("the server"), never as a brace. */
 export function sentence(code: Code, v: Vars = {}): string {
-  const entry = SPEC.codes[code] as { text: string; stdio?: string }
+  const entry = SPEC.codes[code] as { text: string; stdio?: string; minimum?: string }
   const product = v.product ?? "cli"
   const fill: Record<string, string> = {
     host: v.host || "the server",
     product: SPEC.products[product],
     version: v.version || "(an unknown version)",
     needed: v.needed || "(a newer version)",
+    mine: v.mine || "(an unknown version)",
+    other: v.other || "another address",
     status: String(v.status ?? "an error"),
   }
-  let text = (v.stdio && entry.stdio ? entry.stdio : entry.text).replace(/\{(\w+)\}/g, (_, k: string) => fill[k] ?? "")
+  let text = (v.minimum && entry.minimum ? entry.minimum : v.stdio && entry.stdio ? entry.stdio : entry.text).replace(/\{(\w+)\}/g, (_, k: string) => fill[k] ?? "")
   // A sentence that begins with the stand-in for a host nobody named begins with a capital; a
   // host's own name is never changed.
   if (!v.host) text = text.charAt(0).toUpperCase() + text.slice(1)
@@ -145,7 +222,7 @@ export function sentence(code: Code, v: Vars = {}): string {
 export type Condition =
   | { kind: "network"; error: "dns" | "refused" | "reset" | "timeout" | "tls" }
   | { kind: "discovery"; status: number; json?: boolean; service?: unknown }
-  | { kind: "http"; status: number; retry_after?: unknown }
+  | { kind: "http"; status: number; retry_after?: unknown; challenge?: unknown }
   | { kind: "close"; code: number }
   | { kind: "versions"; mine: unknown; theirs: unknown }
   | { kind: "state"; code: Code }
@@ -160,7 +237,10 @@ export function codeFor(c: Condition): Code | null {
       if (c.status < 200 || c.status > 299) return "server_error"
       return c.json === false || c.service !== "lembas" ? "not_lembas" : null
     case "http":
-      if (c.status === 401) return "signed_out"
+      // A 401 is the server refusing the token only when it carries the server's own challenge:
+      // its /v1 routes pass a model provider's status through, and a provider's 401 is not a
+      // sign-out (connection.md §6).
+      if (c.status === 401) return tokenRefused(c.challenge) ? "signed_out" : "failed"
       if (c.status === 403) return "not_allowed"
       if (c.status === 429) return "busy"
       return c.status >= 500 ? "server_error" : null
@@ -186,6 +266,17 @@ export function explain(c: Condition, v: Vars = {}): { code: Code; text: string;
   const status = c.kind === "discovery" || c.kind === "http" ? c.status : v.status
   const text = sentence(code, { ...v, status })
   return c.kind === "http" && code === "busy" ? { code, text, retry_s: retryAfter(c.retry_after) ?? null } : { code, text }
+}
+
+/** Whether a 401's `WWW-Authenticate` header is the LLeMbas server's own challenge —
+ *  `Bearer realm="lembas"` — and so its word that the token sent is not accepted. The scheme in any
+ *  case of letters, the realm quoted or not; any other 401 came from further along. */
+export function tokenRefused(challenge: unknown): boolean {
+  if (typeof challenge !== "string") return false
+  const m = /^\s*([A-Za-z]+)\s+(.*)$/s.exec(challenge)
+  if (!m || m[1]!.toLowerCase() !== SPEC.challenge.scheme.toLowerCase()) return false
+  const realm = /(?:^|[\s,])realm\s*=\s*(?:"([^"]*)"|([^\s,]+))/i.exec(m[2]!)
+  return (realm?.[1] ?? realm?.[2]) === SPEC.challenge.realm
 }
 
 /** `Retry-After` as whole seconds to wait: a number of seconds as the header gives it, at least 1

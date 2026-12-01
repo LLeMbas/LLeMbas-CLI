@@ -124,7 +124,7 @@ export function completeBody(p: any): CompleteParams {
 /** One autocomplete request to the server (`POST /v1/lembas/complete`, acp.md *The HTTP API*).
  *  `signal` closes it — the server stops the model's request when the client goes. */
 export async function completeOnServer(login: Login, body: CompleteParams, signal: AbortSignal): Promise<{ text: string; model: string | null; finish: "stop" | "length" }> {
-  let r: { status: number; json: any }
+  let r: { status: number; json: any; signedOut: boolean }
   try {
     r = await apiCall(login.instance.base_url, login.token, tlsOf(login), "POST", "/v1/lembas/complete", { ...body, stream: false }, 60_000, signal)
   } catch (e) {
@@ -132,7 +132,7 @@ export async function completeOnServer(login: Login, body: CompleteParams, signa
     throw new RpcError(INTERNAL_ERROR, (e as Error).message)
   }
   const said = detailOf(r.json)
-  if (r.status === 401) throw new RpcError(INVALID_PARAMS, said ?? "the server no longer accepts this sign-in — lembas login again", { reason: "not_logged_in" })
+  if (r.signedOut) throw new RpcError(INVALID_PARAMS, said ?? "the server no longer accepts this sign-in — lembas login again", { reason: "not_logged_in" })
   if (r.status === 409) throw new RpcError(INVALID_PARAMS, said ?? "no autocomplete model is chosen yet — choose one in your settings on the server", { reason: "no_model" })
   if (r.status === 403) throw new RpcError(INVALID_PARAMS, said ?? "that model is not allowed for autocomplete", { reason: "not_allowed" })
   if (r.status === 413) throw new RpcError(INVALID_PARAMS, said ?? "the text around the cursor is too long for autocomplete", { reason: "too_large" })
@@ -178,9 +178,9 @@ export async function editorSettings(login: Login, set?: { autocomplete_model?: 
       throw new RpcError(INTERNAL_ERROR, (e as Error).message)
     }
   }
-  const judge = (r: { status: number; json: any }, writing: boolean): EditorSettings | undefined => {
+  const judge = (r: { status: number; json: any; signedOut: boolean }, writing: boolean): EditorSettings | undefined => {
     const said = detailOf(r.json)
-    if (r.status === 401) throw new RpcError(INVALID_PARAMS, said ?? "the server no longer accepts this sign-in — lembas login again", { reason: "not_logged_in" })
+    if (r.signedOut) throw new RpcError(INVALID_PARAMS, said ?? "the server no longer accepts this sign-in — lembas login again", { reason: "not_logged_in" })
     if (r.status === 404 && said) throw new RpcError(INVALID_PARAMS, said, { reason: "unknown_model" })
     if (r.status === 404 || r.status === 405) {
       if (writing) throw new RpcError(INVALID_PARAMS, OLDER("editor settings"), { reason: "unsupported" })
@@ -213,13 +213,13 @@ export function settingsToSet(p: any): { autocomplete_model?: string | null; mai
 
 /** `_lembas/models`: the login's chat models, each with what it may be picked for. */
 export async function modelsForPicker(login: Login) {
-  let r: { status: number; json: any }
+  let r: { status: number; json: any; signedOut: boolean }
   try {
     r = await apiCall(login.instance.base_url, login.token, tlsOf(login), "GET", "/v1/models", undefined, 15_000)
   } catch (e) {
     throw new RpcError(INTERNAL_ERROR, (e as Error).message)
   }
-  if (r.status === 401) throw new RpcError(INVALID_PARAMS, "the server no longer accepts this sign-in — lembas login again", { reason: "not_logged_in" })
+  if (r.signedOut) throw new RpcError(INVALID_PARAMS, "the server no longer accepts this sign-in — lembas login again", { reason: "not_logged_in" })
   if (r.status >= 400) throw new RpcError(INTERNAL_ERROR, detailOf(r.json) ?? `listing the models failed (${r.status})`)
   const served: ServedModel[] = Array.isArray(r.json?.data) ? r.json.data : []
   const settings = await editorSettings(login)

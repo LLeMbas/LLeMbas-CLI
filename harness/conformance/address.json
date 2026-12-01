@@ -1,5 +1,5 @@
 {
-  "about": "LLeMbas connection 1 (connection.md §1). What a person typed as a server's address, as the base address a product stores, shows and compares. `typed` → `{ base, scheme_given }`, or `{ error: \"invalid_address\" }`. Trimmed; `https://` added when no scheme was typed (a scheme is read in any case of letters); http and https only; the scheme and the host in lower case; a port kept unless it is the scheme's default; path, query, fragment, user name and a trailing slash dropped. `kind: same` — whether two addresses are one server: `a` and `b` → true or false. Equal once both are normalised; and an address typed without a scheme is the same server as one on either scheme. Host names here are ASCII: an internationalised name is not covered by these cases.",
+  "about": "LLeMbas connection 1 (connection.md §1). What a person typed as a server's address, as the base address a product stores, shows and compares. `typed` → `{ base, scheme_given }`, or `{ error: \"invalid_address\" }`. Trimmed; `https://` added when no scheme was typed (a scheme is read in any case of letters); http and https only; the scheme and the host in lower case; a port kept unless it is the scheme's default; path, query, fragment, user name and a trailing slash dropped. `kind: same` — whether two addresses are one server: `a` and `b` → true or false. Equal once both are normalised; and an address typed without a scheme is the same server as one on either scheme. Host names here are ASCII: an internationalised name is not covered by these cases. `kind: login` — whether a login kept on a device is for the server now being signed in to, so that it is replaced and never given a twin: `stored` (the address kept with the login), `typed` (the address typed now), `discovery_base_url` (what discovery of the typed address names as the server's own `base_url`; advisory) → true or false. True when stored and typed are one server; or when the stored address is the one the server's discovery names — a login kept from before the typed address was what is stored. `kind: origin` — whether an endpoint discovery names may be used: `base` (the stored base address), `url` → true only when the url is a full http or https address on the same scheme, host and port.",
   "cases": [
     {
       "typed": "example.org",
@@ -306,6 +306,191 @@
       "kind": "same",
       "a": "https://example.org",
       "b": "example.org:80",
+      "expect": false
+    },
+    {
+      "kind": "login",
+      "stored": "https://ai.example.org",
+      "typed": "ai.example.org",
+      "expect": true
+    },
+    {
+      "kind": "login",
+      "stored": "https://ai.example.org",
+      "typed": "ai.example.org",
+      "discovery_base_url": "https://ai.example.org",
+      "expect": true
+    },
+    {
+      "kind": "login",
+      "stored": "https://ai.example.org",
+      "typed": "https://AI.example.org/chat",
+      "expect": true
+    },
+    {
+      "kind": "login",
+      "stored": "http://backend.example.org:8080",
+      "typed": "ai.example.org",
+      "discovery_base_url": "http://backend.example.org:8080",
+      "expect": true
+    },
+    {
+      "kind": "login",
+      "stored": "http://backend.example.org:8080/",
+      "typed": "https://ai.example.org",
+      "discovery_base_url": "http://backend.example.org:8080",
+      "expect": true
+    },
+    {
+      "kind": "login",
+      "stored": "http://ai.example.org",
+      "typed": "https://ai.example.org",
+      "discovery_base_url": "http://ai.example.org",
+      "expect": true
+    },
+    {
+      "kind": "login",
+      "stored": "http://ai.example.org",
+      "typed": "https://ai.example.org",
+      "expect": false
+    },
+    {
+      "kind": "login",
+      "stored": "http://ai.example.org",
+      "typed": "https://ai.example.org",
+      "discovery_base_url": "https://ai.example.org",
+      "expect": false
+    },
+    {
+      "kind": "login",
+      "stored": "http://backend.example.org:8080",
+      "typed": "ai.example.org",
+      "expect": false
+    },
+    {
+      "kind": "login",
+      "stored": "http://backend.example.org:8080",
+      "typed": "ai.example.org",
+      "discovery_base_url": "http://other.example.org:8080",
+      "expect": false
+    },
+    {
+      "kind": "login",
+      "stored": "https://other.example.org",
+      "typed": "ai.example.org",
+      "discovery_base_url": "https://ai.example.org",
+      "expect": false
+    },
+    {
+      "kind": "login",
+      "stored": "https://other.example.org",
+      "typed": "ai.example.org",
+      "discovery_base_url": "",
+      "expect": false
+    },
+    {
+      "kind": "login",
+      "stored": "https://other.example.org",
+      "typed": "ai.example.org",
+      "discovery_base_url": "not an address",
+      "expect": false
+    },
+    {
+      "kind": "login",
+      "stored": "",
+      "typed": "ai.example.org",
+      "discovery_base_url": "",
+      "expect": false
+    },
+    {
+      "kind": "login",
+      "stored": "https://ai.example.org",
+      "typed": "http://ai.example.org",
+      "discovery_base_url": "https://ai.example.org",
+      "expect": true
+    },
+    {
+      "kind": "origin",
+      "base": "https://ai.example.org",
+      "url": "https://ai.example.org/api/device/code",
+      "expect": true
+    },
+    {
+      "kind": "origin",
+      "base": "https://ai.example.org",
+      "url": "https://AI.example.org:443/api/device/code",
+      "expect": true
+    },
+    {
+      "kind": "origin",
+      "base": "https://ai.example.org",
+      "url": "http://ai.example.org/api/device/code",
+      "expect": false
+    },
+    {
+      "kind": "origin",
+      "base": "https://ai.example.org",
+      "url": "https://ai.example.org:8443/api/device/code",
+      "expect": false
+    },
+    {
+      "kind": "origin",
+      "base": "https://ai.example.org",
+      "url": "https://login.example.org/api/device/code",
+      "expect": false
+    },
+    {
+      "kind": "origin",
+      "base": "https://ai.example.org",
+      "url": "https://ai.example.org.example.net/x",
+      "expect": false
+    },
+    {
+      "kind": "origin",
+      "base": "https://ai.example.org",
+      "url": "/api/device/code",
+      "expect": false
+    },
+    {
+      "kind": "origin",
+      "base": "https://ai.example.org",
+      "url": "ai.example.org/api/device/code",
+      "expect": false
+    },
+    {
+      "kind": "origin",
+      "base": "https://ai.example.org",
+      "url": "",
+      "expect": false
+    },
+    {
+      "kind": "origin",
+      "base": "https://ai.example.org",
+      "url": null,
+      "expect": false
+    },
+    {
+      "kind": "origin",
+      "base": "http://localhost:3000",
+      "url": "http://localhost:3000/v1",
+      "expect": true
+    },
+    {
+      "kind": "origin",
+      "base": "http://localhost:3000",
+      "url": "http://127.0.0.1:3000/v1",
+      "expect": false
+    },
+    {
+      "kind": "origin",
+      "base": "https://ai.example.org",
+      "url": "https://person@ai.example.org/api/device/code",
+      "expect": true
+    },
+    {
+      "kind": "origin",
+      "base": "https://ai.example.org",
+      "url": "javascript:alert(1)",
       "expect": false
     }
   ]

@@ -47,7 +47,7 @@ import { diffContent, editorBlock, rewriteMessage, rewriteModel, RewriteOutput, 
 import { baseCheck, judgePath, runsCode, sameAgain, type FsOp } from "../src/acp/files.ts"
 import { textFrom, writeTo } from "../src/tool/buffers.ts"
 import { showPlan } from "../src/tool/show.ts"
-import { address, CodedError, explain, judgeVersions, sameServer, stdioProtocol, type Condition, type Vars } from "../src/lembas/connection.ts"
+import { address, belowMinimum, CodedError, compareReleases, explain, judgeVersions, onOrigin, sameLogin, sameServer, stdioProtocol, type Condition, type Vars } from "../src/lembas/connection.ts"
 
 type Case = Record<string, unknown>
 
@@ -76,6 +76,8 @@ export const AREAS: Record<string, (c: Case) => unknown> = {
   // LLeMbas connection 1 (harness/connection.md; src/lembas/connection.ts).
   address: (c) => {
     if (c.kind === "same") return sameServer(c.a as string, c.b as string)
+    if (c.kind === "login") return sameLogin(c.stored as string, c.typed as string, c.discovery_base_url)
+    if (c.kind === "origin") return onOrigin(c.base as string, c.url)
     try {
       return address(c.typed as string)
     } catch (e) {
@@ -83,7 +85,15 @@ export const AREAS: Record<string, (c: Case) => unknown> = {
       throw e
     }
   },
-  version: (c) => (c.kind === "stdio" ? stdioProtocol(c.agent as number, c.client) : judgeVersions(c.mine, c.theirs)),
+  version: (c) => {
+    if (c.kind === "stdio") return stdioProtocol(c.agent as number, c.client)
+    if (c.kind === "min") return belowMinimum(c.mine, c.minimum)
+    if (c.kind === "compare") {
+      const r = compareReleases(c.a, c.b)
+      return r === undefined ? null : Math.sign(r)
+    }
+    return judgeVersions(c.mine, c.theirs)
+  },
   errors: (c) => explain(c.condition as Condition, (c.vars ?? {}) as Vars),
 
   // Spec 3.11.0: an editor as the client (src/acp/editor.ts).

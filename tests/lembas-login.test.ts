@@ -97,7 +97,9 @@ function lembas(o: Partial<Pick<Fake, "approveAfter" | "deny" | "protocol" | "mo
         })
       if (u.pathname === "/api/device/code") {
         const body = (await req.json()) as Record<string, string>
-        expect(body.client_id).toStartWith("lembas-cli ")
+        // One name everywhere (harness connection.md §3): the User-Agent's own string.
+        expect(body.client_id).toMatch(/^llembas-cli\/\d+\.\d+\.\d+/)
+        expect(req.headers.get("user-agent")).toBe(body.client_id!)
         expect(body.scope).toBe("models memory link")
         return Response.json({ device_code: "dev-123", user_code: "CDFG-HJKM", verification_uri: `${base}/device`, verification_uri_complete: `${base}/device?code=CDFG-HJKM`, expires_in: 600, interval: 1 })
       }
@@ -115,7 +117,8 @@ function lembas(o: Partial<Pick<Fake, "approveAfter" | "deny" | "protocol" | "mo
         state.replacedBy.push(text ? (JSON.parse(text) as { replaced_by?: string }).replaced_by : undefined)
         return new Response(null, { status: 204 })
       }
-      if (!ours) return new Response("no", { status: 401 })
+      // As the server refuses a token: a 401 with its own challenge (harness connection.md §6).
+      if (!ours) return new Response("no", { status: 401, headers: { "WWW-Authenticate": 'Bearer realm="lembas"' } })
       if (u.pathname === "/v1/models") return Response.json({ object: "list", data: state.models })
       if (u.pathname === "/api/v1/instance") {
         if (state.old) return new Response("not found", { status: 404 })
@@ -411,12 +414,12 @@ test("a denial, another service, and another protocol are each said plainly", as
   await expect(login(fake.url, { ...quick, onCode: () => {} })).rejects.toThrow("Update LLeMbas CLI")
   fake.stop()
   fake = lembas({ protocol: 2 })
-  await expect(login(fake.url, { ...quick, onCode: () => {} })).rejects.toThrow("needs a LLeMbas 2.0 server (protocol 3). Update the server, or use LLeMbas CLI 1.x with it.")
+  await expect(login(fake.url, { ...quick, onCode: () => {} })).rejects.toThrow("which is too old for this LLeMbas CLI. Update the server. Or use LLeMbas CLI 1.x with it.")
   fake.stop()
 
   const other = Bun.serve({ port: 0, fetch: () => new Response("hello", { status: 404 }) })
   try {
-    await expect(login(`http://127.0.0.1:${other.port}`, { ...quick, onCode: () => {} })).rejects.toThrow("not a LLeMbas instance")
+    await expect(login(`http://127.0.0.1:${other.port}`, { ...quick, onCode: () => {} })).rejects.toThrow("answers, but is not a LLeMbas server")
   } finally {
     other.stop(true)
   }
@@ -523,7 +526,7 @@ test("--token-stdin refuses, writing nothing: no link, a token not accepted, an 
   fake.stop()
   // Another protocol: the device login's own words.
   fake = lembas({ protocol: 2 })
-  await expect(loginWithToken(fake.url, "lmb_secret")).rejects.toThrow("needs a LLeMbas 2.0 server (protocol 3). Update the server, or use LLeMbas CLI 1.x with it.")
+  await expect(loginWithToken(fake.url, "lmb_secret")).rejects.toThrow("which is too old for this LLeMbas CLI. Update the server. Or use LLeMbas CLI 1.x with it.")
   fake.stop()
   fake = lembas({ protocol: PROTOCOL + 1 })
   await expect(loginWithToken(fake.url, "lmb_secret")).rejects.toThrow("Update LLeMbas CLI")

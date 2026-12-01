@@ -179,6 +179,7 @@ export class OpenAIChatClient implements Client {
         }
         return { retry: false }
       },
+      req.signal,
     )
     if (droppedProgress) learnNoProgress(base)
   }

@@ -3,6 +3,7 @@ import { expandHome } from "../config/paths.ts"
 import type { Connection } from "../config/schema.ts"
 import { ProviderError } from "./types.ts"
 import { duration } from "../duration.ts"
+import { codeFor, retryAfter, tokenRefused, USER_AGENT, type Code } from "../lembas/connection.ts"
 
 const caCache = new Map<string, string>()
 
@@ -71,6 +72,16 @@ async function cappedText(res: Response, max: number): Promise<string> {
   return new TextDecoder().decode(Buffer.concat(chunks).subarray(0, max))
 }
 
+const coded = (code: Code, e: ProviderError): ProviderError => ((e.code = code), e)
+
+/** The code of a failed request (harness connection.json `codes`), for a turn's `error`: why no
+ *  answer came, else what its status means, else `failed`. */
+export function failureCode(e: unknown): Code {
+  if (!(e instanceof ProviderError)) return "failed"
+  if (e.code) return e.code as Code
+  return (e.status ? codeFor({ kind: "http", status: e.status }) : null) ?? "failed"
+}
+
 export async function request(
   url: string,
   init: RequestInit & { timeoutMs?: number; tls?: { ca?: string; rejectUnauthorized?: boolean } },
@@ -84,24 +95,33 @@ export async function request(
   let silent = false
   let timer = setTimeout(() => ((silent = true), ctl.abort()), ms)
   const signal = init.signal ? AbortSignal.any([init.signal, ctl.signal]) : ctl.signal
+  // Who is asking (harness connection.md §3), unless the caller has its own name for a site that
+  // is not a LLeMbas server (the web tools).
+  const headers = new Headers(init.headers)
+  if (!headers.has("user-agent")) headers.set("user-agent", USER_AGENT)
   let res: Response
   try {
-    res = await fetch(url, { ...init, signal })
+    res = await fetch(url, { ...init, headers, signal })
   } catch (e) {
     clearTimeout(timer)
     const err = e as Error
     if (init.signal?.aborted) throw new ProviderError("cancelled")
-    if (silent || err.name === "TimeoutError") throw new ProviderError(`${what}: timed out — no response in ${duration(ms, true)}`, undefined, undefined, true, true)
+    if (silent || err.name === "TimeoutError") throw coded("timeout", new ProviderError(`${what}: timed out — no response in ${duration(ms, true)}`, undefined, undefined, true, true))
     const code = (err as { code?: string }).code ?? ""
     if (/CERT|SIGNATURE|SELF_SIGNED/.test(code))
-      throw new ProviderError(`${what}: TLS certificate of ${new URL(url).host} is not trusted (${code}). Install its CA system-wide, or set tls.ca on the connection.`)
-    throw new ProviderError(`${what}: cannot reach ${new URL(url).host} — ${err.message}`, undefined, undefined, true, true)
+      throw coded("tls_untrusted", new ProviderError(`${what}: TLS certificate of ${new URL(url).host} is not trusted (${code}). Install its CA system-wide, or set tls.ca on the connection.`))
+    throw coded("unreachable", new ProviderError(`${what}: cannot reach ${new URL(url).host} — ${err.message}`, undefined, undefined, true, true))
   }
   clearTimeout(timer)
   // A redirect asked to be handled by hand is a response, not an error.
   if (!res.ok && !(init.redirect === "manual" && res.status >= 300 && res.status < 400)) {
     const body = await cappedText(res, 64 * 1024).catch(() => "")
-    throw new ProviderError(`${what}: ${describeError(res.status, body)}`, res.status, body)
+    const err = new ProviderError(`${what}: ${describeError(res.status, body)}`, res.status, body)
+    if (res.status === 429) err.retryAfter = retryAfter(res.headers.get("retry-after"))
+    // The server's own refusal of the token — its challenge is on it — and not a 401 of the
+    // model's provider, which the server's /v1 passes through and which signs nobody out.
+    if (res.status === 401 && tokenRefused(res.headers.get("www-authenticate"))) err.code = "signed_out"
+    throw err
   }
   if (!res.body) return res
   const reader = res.body.getReader()
@@ -114,7 +134,7 @@ export async function request(
         else c.enqueue(r.value)
       } catch (e) {
         if (init.signal?.aborted) throw new ProviderError("cancelled")
-        if (silent) throw new ProviderError(`${what}: timed out — the server sent nothing for ${duration(ms, true)}`, undefined, undefined, false)
+        if (silent) throw coded("timeout", new ProviderError(`${what}: timed out — the server sent nothing for ${duration(ms, true)}`, undefined, undefined, false))
         throw e
       } finally {
         clearTimeout(timer)

@@ -24,9 +24,10 @@ change to the protocol is a change here first, then in both projects.
     could still log in; 3 raises it on purpose, so a 1.x CLI's login is refused there (it says the
     server speaks protocol 3 and to update the older of the two).
   - A **2.0 CLI** logs in only where discovery lists 3 (`protocols`, falling back to `protocol`).
-    To a server that does not, at login and again at every dial of the link, it says *&lt;server&gt;
-    runs LLeMbas X, which speaks link protocol 1 and 2; this LLeMbas CLI needs a LLeMbas 2.0 server
-    (protocol 3) — update the server, or use LLeMbas CLI 1.x with it*, and the link stops.
+    To a server that does not, at login and again at every dial of the link, it says
+    `server_too_old` in the words of `connection.json` — *&lt;server&gt; runs LLeMbas X, which is too
+    old for this LLeMbas CLI. Update the server. Or use LLeMbas CLI 1.x with it.* — and the link
+    stops; to one that lists only higher protocols, `client_too_old` and to update the CLI.
   - A **2.0 server** closes a link whose hello says 1 or 2 with **4400** and the reason *update
     LLeMbas CLI to 2.0*; a 1.x CLI stops on 4400 without redialling. A 2.0 CLI's hello says 3, and
     a 1.x server closes it with 4400 likewise; the CLI stops and says the server needs updating.
@@ -125,7 +126,11 @@ Result:
 
 `_meta.lembas.protocol` is the agent's own, whatever the client said; `_meta.lembas.notice` is
 there only for a client that said a higher one — one sentence saying both numbers and that the
-lower is used (*Versions*).
+lower is used (*Versions*). **`_meta.lembas.min_client`** (on `serve --stdio` only; a version
+string, or absent) is the lowest version of the client's own product that the server this device
+is logged in to still serves — discovery's `min_clients`, looked up by the product in
+`clientInfo.name` (`connection.md` §5). A client below it says so and stops; absent means no
+minimum is known.
 
 `limits` is `null` on `serve --stdio`. `limits.files_that_run_code` (spec 3.11.0, capability `fs`): whether device files may change files that run code (`remote.files_that_run_code`, *Files that run code*). `limits.scheduled` (spec 3.5.0, capability `scheduled`): whether
 this device accepts scheduled work now (`remote.scheduled`, *Scheduled work on a linked computer*). `connection` is the device's name for the instance — the
@@ -240,7 +245,7 @@ where `_meta.lembas` may also carry:
 | `undone: { prompt, files } \| null` | `/undo` (null: nothing to undo) |
 | `mode: string` | `/plan` without a task: the mode now |
 | `message: string` | a command that had nothing to do (`/review` with no changes), said instead |
-| `error: { code: string, message: string }` | **the turn failed**: the model's server could not be reached, refused the sign-in, or failed, and the turn ended with no reply or with part of one. `message` is one line for a person; `code` is one of `connection.json` `codes` — `unreachable`, `timeout`, `tls_untrusted`, `signed_out`, `not_allowed`, `busy`, `server_error`, or `failed` for anything else. `stopReason` is `end_turn` as before (ACP has no stop reason for a failure): **a client shows `error` wherever it shows the reply**, so a turn that ends with nothing says why. The same failure is the `error` event of `_lembas/event` for a client that reads events; the answer is for every client, and for one that reads both it is the same failure, shown once |
+| `error: { code: string, message: string }` | **the turn failed**: the model's server could not be reached, refused the sign-in, or failed, and the turn ended with no reply or with part of one. `message` is one line for a person; `code` is one of `connection.json` `codes` — `unreachable`, `timeout`, `tls_untrusted`, `signed_out` (a 401 with the server's own challenge only: `connection.md` §6), `not_allowed`, `busy`, `server_error`, or `failed` for anything else, a model provider's own 401 included. `stopReason` is `end_turn` as before (ACP has no stop reason for a failure): **a client shows `error` wherever it shows the reply**, so a turn that ends with nothing says why. The same failure is the `error` event of `_lembas/event` for a client that reads events; the answer is for every client, and for one that reads both it is the same failure, shown once |
 
 ### `session/set_mode` — client → agent
 

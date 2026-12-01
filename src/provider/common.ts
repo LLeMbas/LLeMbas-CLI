@@ -36,8 +36,9 @@ export type RetryHandler = (e: ProviderError) => { retry: boolean; notice?: stri
 
 /** Run attempts until one succeeds. A retry is only ever considered while nothing of the reply has
  *  been passed on (`beforeOutput`); a server error gets two retries on top of whatever `handle` allows. */
-export async function* retrying(attempt: () => AsyncGenerator<StreamEvent>, handle?: RetryHandler): AsyncGenerator<StreamEvent> {
+export async function* retrying(attempt: () => AsyncGenerator<StreamEvent>, handle?: RetryHandler, signal?: AbortSignal): AsyncGenerator<StreamEvent> {
   let retried5xx = 0
+  let retried429 = 0
   for (let n = 0; ; n++) {
     try {
       yield* attempt()
@@ -47,6 +48,17 @@ export async function* retrying(attempt: () => AsyncGenerator<StreamEvent>, hand
       const h = handle?.(e)
       if (h?.retry) {
         if (h.notice) yield { type: "notice", message: h.notice }
+        continue
+      }
+      // Too many requests, and the server said when to come back (harness connection.md §6): wait
+      // that long — it is capped at five minutes, and given up when the turn is stopped — and ask again, twice at most. Without a
+      // Retry-After nothing says a second go would fare better, so the refusal stands.
+      if (e.status === 429 && e.retryAfter && retried429 < 2 && !signal?.aborted) {
+        retried429++
+        const reason = e.message.split("\n")[0]!.slice(0, 160)
+        yield { type: "notice", message: `the server is busy, trying again in ${e.retryAfter} s (${retried429} of 2) — ${reason}`, retry: { reason, in: e.retryAfter, attempt: retried429 } }
+        await pause(e.retryAfter * 1000, signal)
+        if (signal?.aborted) throw new ProviderError("cancelled")
         continue
       }
       // Often the model's own output failing the server's parser (llama.cpp + gpt-oss), or the
@@ -62,6 +74,15 @@ export async function* retrying(attempt: () => AsyncGenerator<StreamEvent>, hand
       throw e
     }
   }
+}
+
+/** Wait, or stop waiting when `signal` aborts. */
+function pause(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((r) => {
+    const done = () => (clearTimeout(t), signal?.removeEventListener("abort", done), r())
+    const t = setTimeout(done, ms)
+    signal?.addEventListener("abort", done, { once: true })
+  })
 }
 
 /** Status for an error object inside a stream: a numeric code is HTTP; llama-swap's

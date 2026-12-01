@@ -97,4 +97,9 @@ export class ProviderError extends Error {
   ) {
     super(message)
   }
+  /** A 429's `Retry-After` in whole seconds (harness connection.md §6), where the server said. */
+  retryAfter?: number
+  /** Why no answer came, where that is known without a status: `timeout`, `tls_untrusted`,
+   *  `unreachable` (harness connection.json `codes`). */
+  code?: string
 }

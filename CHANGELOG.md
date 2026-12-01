@@ -4,6 +4,73 @@ All notable changes to LLeMbas CLI. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Connection — one way for every LLeMbas product to connect
+
+- **Harness: LLeMbas connection 1** (`harness/connection.md`, `harness/connection.json`;
+  conformance `address`, `version`, `errors`). The address rule and which address is stored,
+  discovery and its outcomes, how a product names itself, versions judged both ways and
+  `min_clients`, a refused token, the link's handshake, close codes and liveness, one reconnect
+  schedule, state between programs as codes, and the table of conditions, codes and sentences.
+
+### Added
+
+- **`code` beside the sentence**, so no program reads English: in the service's `service.json`
+  (`linked`, `connecting`, `unreachable`, `timeout`, `tls_untrusted`, `not_lembas`,
+  `server_error`, `server_too_old`, `client_too_old`, `signed_out`, `replaced`, `not_logged_in`,
+  `disabled`, `stopped`, …) and in the `error` event of `lembas login --json`.
+- **A failed turn says so in the prompt's answer** over ACP: `_meta.lembas.error = { code, message }`,
+  as well as the `error` event (which now carries `code` too). An editor that draws only the
+  answer no longer shows a turn that ended with nothing and no reason.
+- **`User-Agent: llembas-cli/<version>`** on every request to the server and on the link's
+  upgrade request; the device code's `client_id` is the same string.
+- **`serve --stdio` reads and logs the client's `clientInfo`**, answers a client that says a
+  higher protocol with its own (and `_meta.lembas.notice`, one sentence), and passes on the
+  server's minimum version for the client's own product (`_meta.lembas.min_client`).
+- **`min_clients` in the server's discovery** is honoured: a CLI below the server's minimum is
+  told so at discovery, with both versions.
+- **Liveness on the link:** a WebSocket ping every 30 s; after 60 s with nothing heard the link
+  is closed and dialled again, instead of saying `linked` for ever on a dead connection.
+- **`Retry-After` is honoured** on a 429: a model request is made again after it (twice at most,
+  capped at five minutes, given up when the turn is stopped), and a sign-in's poll waits it out.
+
+### Changed
+
+- **`lembas login` stores the address that was typed**, normalised — not the `base_url` the
+  server's discovery names, which is now only shown. An existing login keeps working untouched,
+  and signing in again at the server's real address replaces it rather than adding a second one.
+  An endpoint discovery names on another origin is not followed, and said.
+- **`lembas service` no longer exits when it is not logged in, its token is refused, or a newer
+  link of the same device took its place.** It stays, says `stopped` with the code, and links
+  again by itself once `lembas login` has run — a machine nobody sits at recovers without a
+  restart. (The unit is `Restart=on-failure`: exiting 0 left it down for good, and a missing key
+  file exited 1 and restarted every ten seconds for ever.)
+- **`linked` is said only after the server's `initialize` was answered**, not at the open socket;
+  connect and handshake together get 30 s.
+- **The link's backoff** is 1 s doubling to 60 s with ±20 % jitter, and starts over only after a
+  link stayed healthy for 30 s: a server that accepts and drops is no longer dialled every second.
+- **Close code 4409** (replaced by a newer link of the same device) stops the link with
+  `replaced` instead of dialling again.
+- A discovery that fails is no longer followed by a socket dial that would fail the same way.
+- The sentences for a server that cannot be reached, is not LLeMbas, fails, or is too old or too
+  new are the harness's own (`connection.json`); a 5xx from discovery is "answered N", never
+  "not a LLeMbas instance".
+
+### Fixed
+
+- **After `lembas login` replaced the token, a running service stopped and stayed stopped.** The
+  key file is read at every dial, and a refusal after the key changed dials again with the new one.
+- **A 401 is a sign-out only when it is the server's own** (`WWW-Authenticate: Bearer
+  realm="lembas"`): a model provider's 401, which the server's `/v1` passes through, is shown
+  in its own words and no longer reads as "sign in again".
+- One rule decides whether two addresses are the same server (`lembas login` again, the token
+  hand-over, an earlier login to replace), instead of two different comparisons.
+- The service's lock file is created exclusively and no longer trusts a recycled pid; the status
+  file is replaced in one step.
+- `serve --stdio` gives up a connection whose client sends a line of more than 64 MB without
+  ending it, instead of reading it into memory.
+
 ## [2.0.0-beta.17] — 2026-11-27
 
 ### Fixed

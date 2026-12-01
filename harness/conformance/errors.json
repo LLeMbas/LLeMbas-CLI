@@ -1,5 +1,5 @@
 {
-  "about": "LLeMbas connection 1 (connection.md §11; the words: connection.json `codes` and `steps`). A condition → its machine code and the English sentence a person reads, or null when nothing is wrong. `condition.kind`: `network` (`error`: `dns`, `refused`, `reset`, `timeout`, `tls`); `discovery` (the answer to GET /.well-known/lembas.json: `status`, `json` false when the body is not JSON, `service` what it says); `http` (any other request's `status`, `retry_after` the header as sent); `close` (the link's close `code`); `versions` (`mine`, `theirs`, as conformance/version.json); `state` (`code` itself: a condition the client knows without asking). `vars`: `host` (default: \"the server\"), `product` (default `cli`), `version`, `needed`, `status`, `stdio` (true: the sentence of a client of lembas serve --stdio, where the code has one). The sentence is the code's text with the variables filled in, then the product's own step where it has one. A host's name is never changed; the stand-in for a host nobody named takes a capital where it begins the sentence. A 429 also answers `retry_s`, from `Retry-After`: whole seconds as sent, at least 1 and at most connection.json `retry_after.ceiling_s`; null for a header that is absent, a date or anything else (the client's own schedule decides).",
+  "about": "LLeMbas connection 1 (connection.md §11; the words: connection.json `codes` and `steps`). A condition → its machine code and the English sentence a person reads, or null when nothing is wrong. `condition.kind`: `network` (`error`: `dns`, `refused`, `reset`, `timeout`, `tls`); `discovery` (the answer to GET /.well-known/lembas.json: `status`, `json` false when the body is not JSON, `service` what it says); `http` (any other request's `status`, `retry_after` and `challenge` the `Retry-After` and `WWW-Authenticate` headers as sent); `close` (the link's close `code`); `versions` (`mine`, `theirs`, as conformance/version.json); `state` (`code` itself: a condition the client knows without asking). `vars`: `host` (default: \"the server\"), `product` (default `cli`), `version`, `needed`, `mine`, `other`, `status`, `stdio`, `minimum` (true: the sentence for a client below the server's `min_clients`) (true: the sentence of a client of lembas serve --stdio, where the code has one). The sentence is the code's text with the variables filled in, then the product's own step where it has one. A host's name is never changed; the stand-in for a host nobody named takes a capital where it begins the sentence. A 429 also answers `retry_s`, from `Retry-After`: whole seconds as sent, at least 1 and at most connection.json `retry_after.ceiling_s`; null for a header that is absent, a date or anything else (the client's own schedule decides). A 401 is `signed_out` only with the server's own challenge, `Bearer realm=\"lembas\"` (connection.json `challenge`; the scheme in any case of letters, the realm quoted or not): the server's /v1 passes a model provider's status through, so a 401 without it is `failed` — the server's own sentence is shown, and nobody is signed out.",
   "cases": [
     {
       "condition": {
@@ -336,8 +336,8 @@
         "host": "ai.example.org"
       },
       "expect": {
-        "code": "signed_out",
-        "text": "ai.example.org no longer accepts this sign-in — sign in again. Run lembas login."
+        "code": "failed",
+        "text": "That did not work."
       }
     },
     {
@@ -405,7 +405,7 @@
       "expect": {
         "code": "busy",
         "text": "ai.example.org is busy just now.",
-        "retry_s": 60
+        "retry_s": 300
       }
     },
     {
@@ -542,8 +542,8 @@
         "product": "desktop"
       },
       "expect": {
-        "code": "signed_out",
-        "text": "ai.example.org no longer accepts this sign-in — sign in again."
+        "code": "failed",
+        "text": "That did not work."
       }
     },
     {
@@ -555,8 +555,8 @@
         "product": "android"
       },
       "expect": {
-        "code": "signed_out",
-        "text": "The server no longer accepts this sign-in — sign in again."
+        "code": "failed",
+        "text": "That did not work."
       }
     },
     {
@@ -1144,6 +1144,335 @@
       "expect": {
         "code": "unreachable",
         "text": "Cannot reach the server."
+      }
+    },
+    {
+      "condition": {
+        "kind": "state",
+        "code": "client_too_old"
+      },
+      "vars": {
+        "host": "ai.example.org",
+        "minimum": true,
+        "needed": "2.0.0",
+        "mine": "2.0.0-beta.17"
+      },
+      "expect": {
+        "code": "client_too_old",
+        "text": "ai.example.org needs LLeMbas CLI 2.0.0 or later, and this is 2.0.0-beta.17. Update LLeMbas CLI. Run lembas update."
+      }
+    },
+    {
+      "condition": {
+        "kind": "state",
+        "code": "client_too_old"
+      },
+      "vars": {
+        "host": "ai.example.org",
+        "minimum": true,
+        "needed": "1.0.0",
+        "mine": "1.0.0-beta.5",
+        "product": "vscode"
+      },
+      "expect": {
+        "code": "client_too_old",
+        "text": "ai.example.org needs LLeMbas for VS Code 1.0.0 or later, and this is 1.0.0-beta.5. Update LLeMbas for VS Code."
+      }
+    },
+    {
+      "condition": {
+        "kind": "state",
+        "code": "client_too_old"
+      },
+      "vars": {
+        "host": "ai.example.org",
+        "minimum": true,
+        "needed": "1.0.0",
+        "mine": "1.0.0-beta.16",
+        "product": "android"
+      },
+      "expect": {
+        "code": "client_too_old",
+        "text": "ai.example.org needs LLeMbas for Android 1.0.0 or later, and this is 1.0.0-beta.16. Update LLeMbas for Android."
+      }
+    },
+    {
+      "condition": {
+        "kind": "state",
+        "code": "client_too_old"
+      },
+      "vars": {
+        "minimum": true
+      },
+      "expect": {
+        "code": "client_too_old",
+        "text": "The server needs LLeMbas CLI (a newer version) or later, and this is (an unknown version). Update LLeMbas CLI. Run lembas update."
+      }
+    },
+    {
+      "condition": {
+        "kind": "state",
+        "code": "other_origin"
+      },
+      "vars": {
+        "host": "ai.example.org",
+        "other": "https://login.example.net/api/device/code"
+      },
+      "expect": {
+        "code": "other_origin",
+        "text": "ai.example.org names an address on another server (https://login.example.net/api/device/code) for this, and this LLeMbas CLI does not follow it. The server's own address is set wrong: whatever stands in front of it must pass on the host and scheme it was asked for."
+      }
+    },
+    {
+      "condition": {
+        "kind": "state",
+        "code": "other_origin"
+      },
+      "vars": {
+        "host": "ai.example.org",
+        "product": "desktop"
+      },
+      "expect": {
+        "code": "other_origin",
+        "text": "ai.example.org names an address on another server (another address) for this, and this LLeMbas Desktop does not follow it. The server's own address is set wrong: whatever stands in front of it must pass on the host and scheme it was asked for."
+      }
+    },
+    {
+      "condition": {
+        "kind": "http",
+        "status": 401,
+        "challenge": "Bearer realm=\"lembas\""
+      },
+      "vars": {
+        "host": "ai.example.org",
+        "product": "desktop"
+      },
+      "expect": {
+        "code": "signed_out",
+        "text": "ai.example.org no longer accepts this sign-in — sign in again."
+      }
+    },
+    {
+      "condition": {
+        "kind": "http",
+        "status": 401,
+        "challenge": "bearer realm=\"lembas\""
+      },
+      "vars": {
+        "host": "ai.example.org",
+        "product": "desktop"
+      },
+      "expect": {
+        "code": "signed_out",
+        "text": "ai.example.org no longer accepts this sign-in — sign in again."
+      }
+    },
+    {
+      "condition": {
+        "kind": "http",
+        "status": 401,
+        "challenge": "Bearer realm=lembas"
+      },
+      "vars": {
+        "host": "ai.example.org",
+        "product": "desktop"
+      },
+      "expect": {
+        "code": "signed_out",
+        "text": "ai.example.org no longer accepts this sign-in — sign in again."
+      }
+    },
+    {
+      "condition": {
+        "kind": "http",
+        "status": 401,
+        "challenge": "Bearer error=\"invalid_token\", realm=\"lembas\""
+      },
+      "vars": {
+        "host": "ai.example.org",
+        "product": "desktop"
+      },
+      "expect": {
+        "code": "signed_out",
+        "text": "ai.example.org no longer accepts this sign-in — sign in again."
+      }
+    },
+    {
+      "condition": {
+        "kind": "http",
+        "status": 401,
+        "challenge": "Bearer realm=\"lembas\", error=\"invalid_token\""
+      },
+      "vars": {
+        "host": "ai.example.org",
+        "product": "desktop"
+      },
+      "expect": {
+        "code": "signed_out",
+        "text": "ai.example.org no longer accepts this sign-in — sign in again."
+      }
+    },
+    {
+      "condition": {
+        "kind": "http",
+        "status": 401,
+        "challenge": "Bearer"
+      },
+      "vars": {
+        "host": "ai.example.org",
+        "product": "desktop"
+      },
+      "expect": {
+        "code": "failed",
+        "text": "That did not work."
+      }
+    },
+    {
+      "condition": {
+        "kind": "http",
+        "status": 401,
+        "challenge": "Bearer realm=\"other\""
+      },
+      "vars": {
+        "host": "ai.example.org",
+        "product": "desktop"
+      },
+      "expect": {
+        "code": "failed",
+        "text": "That did not work."
+      }
+    },
+    {
+      "condition": {
+        "kind": "http",
+        "status": 401,
+        "challenge": "Basic realm=\"lembas\""
+      },
+      "vars": {
+        "host": "ai.example.org",
+        "product": "desktop"
+      },
+      "expect": {
+        "code": "failed",
+        "text": "That did not work."
+      }
+    },
+    {
+      "condition": {
+        "kind": "http",
+        "status": 401,
+        "challenge": "Bearer realm=\"lembas-proxy\""
+      },
+      "vars": {
+        "host": "ai.example.org",
+        "product": "desktop"
+      },
+      "expect": {
+        "code": "failed",
+        "text": "That did not work."
+      }
+    },
+    {
+      "condition": {
+        "kind": "http",
+        "status": 401,
+        "challenge": ""
+      },
+      "vars": {
+        "host": "ai.example.org",
+        "product": "desktop"
+      },
+      "expect": {
+        "code": "failed",
+        "text": "That did not work."
+      }
+    },
+    {
+      "condition": {
+        "kind": "http",
+        "status": 401,
+        "challenge": "realm=\"lembas\""
+      },
+      "vars": {
+        "host": "ai.example.org",
+        "product": "desktop"
+      },
+      "expect": {
+        "code": "failed",
+        "text": "That did not work."
+      }
+    },
+    {
+      "condition": {
+        "kind": "http",
+        "status": 401
+      },
+      "vars": {
+        "host": "ai.example.org",
+        "product": "desktop"
+      },
+      "expect": {
+        "code": "failed",
+        "text": "That did not work."
+      }
+    },
+    {
+      "condition": {
+        "kind": "http",
+        "status": 401,
+        "challenge": "Bearer xrealm=\"lembas\""
+      },
+      "vars": {
+        "host": "ai.example.org",
+        "product": "desktop"
+      },
+      "expect": {
+        "code": "failed",
+        "text": "That did not work."
+      }
+    },
+    {
+      "condition": {
+        "kind": "http",
+        "status": 403,
+        "challenge": "Bearer realm=\"lembas\""
+      },
+      "vars": {
+        "host": "ai.example.org"
+      },
+      "expect": {
+        "code": "not_allowed",
+        "text": "ai.example.org did not allow this."
+      }
+    },
+    {
+      "condition": {
+        "kind": "http",
+        "status": 429,
+        "retry_after": "300"
+      },
+      "vars": {
+        "host": "ai.example.org"
+      },
+      "expect": {
+        "code": "busy",
+        "text": "ai.example.org is busy just now.",
+        "retry_s": 300
+      }
+    },
+    {
+      "condition": {
+        "kind": "http",
+        "status": 429,
+        "retry_after": "301"
+      },
+      "vars": {
+        "host": "ai.example.org"
+      },
+      "expect": {
+        "code": "busy",
+        "text": "ai.example.org is busy just now.",
+        "retry_s": 300
       }
     }
   ]
