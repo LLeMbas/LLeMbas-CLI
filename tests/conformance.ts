@@ -47,6 +47,7 @@ import { diffContent, editorBlock, rewriteMessage, rewriteModel, RewriteOutput, 
 import { baseCheck, judgePath, runsCode, sameAgain, type FsOp } from "../src/acp/files.ts"
 import { textFrom, writeTo } from "../src/tool/buffers.ts"
 import { showPlan } from "../src/tool/show.ts"
+import { address, CodedError, explain, judgeVersions, sameServer, stdioProtocol, type Condition, type Vars } from "../src/lembas/connection.ts"
 
 type Case = Record<string, unknown>
 
@@ -72,6 +73,19 @@ function readableUnder(grants: Record<string, string> | undefined, path: string)
 }
 
 export const AREAS: Record<string, (c: Case) => unknown> = {
+  // LLeMbas connection 1 (harness/connection.md; src/lembas/connection.ts).
+  address: (c) => {
+    if (c.kind === "same") return sameServer(c.a as string, c.b as string)
+    try {
+      return address(c.typed as string)
+    } catch (e) {
+      if (e instanceof CodedError) return { error: e.code }
+      throw e
+    }
+  },
+  version: (c) => (c.kind === "stdio" ? stdioProtocol(c.agent as number, c.client) : judgeVersions(c.mine, c.theirs)),
+  errors: (c) => explain(c.condition as Condition, (c.vars ?? {}) as Vars),
+
   // Spec 3.11.0: an editor as the client (src/acp/editor.ts).
   editor: (c) => {
     if (c.kind === "trim") return trimWindow(c.prefix as string, c.suffix as string, c.max as number)

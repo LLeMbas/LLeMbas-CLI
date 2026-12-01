@@ -1,0 +1,343 @@
+{
+  "about": "LLeMbas connection 1 (connection.md §5). One surface's version integers, judged both ways. `mine`: what this client speaks; `theirs`: what the other side lists (a list, or one number where it says one) → `{ use, verdict }`: `use` the highest in common, or null; `verdict` `ok`, `server_too_old` (update the other side) or `client_too_old` (update this product). With nothing in common the side whose highest is lower is the old one; a side that lists nothing is the one to update. Anything that is not a whole number is not listed. `kind: stdio` — `lembas serve --stdio`: `agent` the agent's `_lembas` protocol, `client` what the client said in `clientCapabilities._meta.lembas.protocol` (absent or not a whole number from 1: 1) → `{ use, told }`: both use the lower, and `told` is true when the client said a higher one than the agent has, which the agent then says in words.",
+  "cases": [
+    {
+      "mine": [
+        3
+      ],
+      "theirs": [
+        3
+      ],
+      "expect": {
+        "use": 3,
+        "verdict": "ok"
+      }
+    },
+    {
+      "mine": [
+        3
+      ],
+      "theirs": [
+        1,
+        2
+      ],
+      "expect": {
+        "use": null,
+        "verdict": "server_too_old"
+      }
+    },
+    {
+      "mine": [
+        3
+      ],
+      "theirs": [
+        4
+      ],
+      "expect": {
+        "use": null,
+        "verdict": "client_too_old"
+      }
+    },
+    {
+      "mine": [
+        3
+      ],
+      "theirs": [
+        3,
+        4
+      ],
+      "expect": {
+        "use": 3,
+        "verdict": "ok"
+      }
+    },
+    {
+      "mine": [
+        3
+      ],
+      "theirs": [
+        2,
+        3
+      ],
+      "expect": {
+        "use": 3,
+        "verdict": "ok"
+      }
+    },
+    {
+      "mine": [
+        3
+      ],
+      "theirs": [
+        2,
+        4
+      ],
+      "expect": {
+        "use": null,
+        "verdict": "client_too_old"
+      }
+    },
+    {
+      "mine": [
+        3
+      ],
+      "theirs": 3,
+      "expect": {
+        "use": 3,
+        "verdict": "ok"
+      }
+    },
+    {
+      "mine": [
+        3
+      ],
+      "theirs": 1,
+      "expect": {
+        "use": null,
+        "verdict": "server_too_old"
+      }
+    },
+    {
+      "mine": [
+        3
+      ],
+      "theirs": 4,
+      "expect": {
+        "use": null,
+        "verdict": "client_too_old"
+      }
+    },
+    {
+      "mine": [
+        2,
+        3
+      ],
+      "theirs": [
+        1,
+        2
+      ],
+      "expect": {
+        "use": 2,
+        "verdict": "ok"
+      }
+    },
+    {
+      "mine": [
+        2,
+        3
+      ],
+      "theirs": [
+        3,
+        4
+      ],
+      "expect": {
+        "use": 3,
+        "verdict": "ok"
+      }
+    },
+    {
+      "mine": [
+        1,
+        2
+      ],
+      "theirs": [
+        3
+      ],
+      "expect": {
+        "use": null,
+        "verdict": "client_too_old"
+      }
+    },
+    {
+      "mine": [
+        3
+      ],
+      "theirs": [],
+      "expect": {
+        "use": null,
+        "verdict": "server_too_old"
+      }
+    },
+    {
+      "mine": [
+        3
+      ],
+      "theirs": null,
+      "expect": {
+        "use": null,
+        "verdict": "server_too_old"
+      }
+    },
+    {
+      "mine": [],
+      "theirs": [
+        3
+      ],
+      "expect": {
+        "use": null,
+        "verdict": "client_too_old"
+      }
+    },
+    {
+      "mine": [
+        3
+      ],
+      "theirs": [
+        "3"
+      ],
+      "expect": {
+        "use": null,
+        "verdict": "server_too_old"
+      }
+    },
+    {
+      "mine": [
+        3
+      ],
+      "theirs": [
+        3.5,
+        2
+      ],
+      "expect": {
+        "use": null,
+        "verdict": "server_too_old"
+      }
+    },
+    {
+      "mine": 3,
+      "theirs": [
+        3
+      ],
+      "expect": {
+        "use": 3,
+        "verdict": "ok"
+      }
+    },
+    {
+      "mine": [
+        2
+      ],
+      "theirs": [
+        2
+      ],
+      "expect": {
+        "use": 2,
+        "verdict": "ok"
+      }
+    },
+    {
+      "mine": [
+        2
+      ],
+      "theirs": [
+        1
+      ],
+      "expect": {
+        "use": null,
+        "verdict": "server_too_old"
+      }
+    },
+    {
+      "mine": [
+        2
+      ],
+      "theirs": [
+        3
+      ],
+      "expect": {
+        "use": null,
+        "verdict": "client_too_old"
+      }
+    },
+    {
+      "kind": "stdio",
+      "agent": 3,
+      "client": 3,
+      "expect": {
+        "use": 3,
+        "told": false
+      }
+    },
+    {
+      "kind": "stdio",
+      "agent": 3,
+      "client": 2,
+      "expect": {
+        "use": 2,
+        "told": false
+      }
+    },
+    {
+      "kind": "stdio",
+      "agent": 3,
+      "client": 1,
+      "expect": {
+        "use": 1,
+        "told": false
+      }
+    },
+    {
+      "kind": "stdio",
+      "agent": 3,
+      "client": 4,
+      "expect": {
+        "use": 3,
+        "told": true
+      }
+    },
+    {
+      "kind": "stdio",
+      "agent": 3,
+      "client": null,
+      "expect": {
+        "use": 1,
+        "told": false
+      }
+    },
+    {
+      "kind": "stdio",
+      "agent": 3,
+      "client": "3",
+      "expect": {
+        "use": 1,
+        "told": false
+      }
+    },
+    {
+      "kind": "stdio",
+      "agent": 3,
+      "client": 0,
+      "expect": {
+        "use": 1,
+        "told": false
+      }
+    },
+    {
+      "kind": "stdio",
+      "agent": 3,
+      "client": 2.5,
+      "expect": {
+        "use": 1,
+        "told": false
+      }
+    },
+    {
+      "kind": "stdio",
+      "agent": 4,
+      "client": 3,
+      "expect": {
+        "use": 3,
+        "told": false
+      }
+    },
+    {
+      "kind": "stdio",
+      "agent": 3,
+      "client": 99,
+      "expect": {
+        "use": 3,
+        "told": true
+      }
+    }
+  ]
+}

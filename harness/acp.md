@@ -30,6 +30,21 @@ change to the protocol is a change here first, then in both projects.
   - A **2.0 server** closes a link whose hello says 1 or 2 with **4400** and the reason *update
     LLeMbas CLI to 2.0*; a 1.x CLI stops on 4400 without redialling. A 2.0 CLI's hello says 3, and
     a 1.x server closes it with 4400 likewise; the CLI stops and says the server needs updating.
+- **How the link is made, kept and lost is `connection.md`** (LLeMbas connection 1), and its
+  numbers are `connection.json` `link`. What this protocol relies on:
+  - **Close codes.** **4400**: no protocol in common. **4401**, **4403** and **1008**: the
+    device's token is refused. **4409**: *replaced by a newer link of the same device* — the server
+    closes the **older** of two links that carry one device's token with it (never with 1000), and
+    a device closed with 4409 **does not dial again by itself**: two copies of one sign-in would
+    otherwise close each other for ever. Any other code is a link that dropped, and the device
+    dials again on the schedule.
+  - **A device is linked once it has answered `initialize`**, not when its socket opens: the
+    server accepts the socket before it judges the token, so an open socket proves nothing. The
+    device says `connecting` until then, and gives the whole of it — upgrade, `_lembas/hello`,
+    `initialize` — `link.handshake_s`.
+  - **A client that says a higher `protocol` than the agent has** is answered the agent's own, and
+    both use the lower (`conformance/version.json`, `kind: stdio`); the agent says so in one
+    sentence, `_meta.lembas.notice` in `initialize`'s answer.
 - **Within protocol 3** every feature is still named by a **capability string** in `initialize`'s
   `_meta.lembas.capabilities`, and **LLeMbas never calls a method, nor relies on a field, the
   device did not list**.
@@ -80,9 +95,11 @@ change to the protocol is a change here first, then in both projects.
 
 ### `initialize` — client → agent
 
-Params: `{ protocolVersion: 1, clientCapabilities: { fs?: { readTextFile?: boolean, writeTextFile?: boolean }, _meta?: { lembas?: { protocol: 3, show?: true, media?: true, editor?: true } | true } } }`.
+Params: `{ protocolVersion: 1, clientInfo?: { name, version }, clientCapabilities: { fs?: { readTextFile?: boolean, writeTextFile?: boolean }, _meta?: { lembas?: { protocol: 3, show?: true, media?: true, editor?: true } | true } } }`.
 `fs` is ACP's own (spec 3.11.0: *Unsaved text*, below); `media` and `editor` are what the client says of
-itself for `_lembas/show` and for *An editor as the client*.
+itself for `_lembas/show` and for *An editor as the client*. `clientInfo` is ACP's own: a LLeMbas
+client's `name` is `llembas-<product>` (`connection.md` §3). The agent reads it and writes it to
+its log; nothing is decided by it.
 
 Result:
 
@@ -105,6 +122,10 @@ Result:
   } }
 }
 ```
+
+`_meta.lembas.protocol` is the agent's own, whatever the client said; `_meta.lembas.notice` is
+there only for a client that said a higher one — one sentence saying both numbers and that the
+lower is used (*Versions*).
 
 `limits` is `null` on `serve --stdio`. `limits.files_that_run_code` (spec 3.11.0, capability `fs`): whether device files may change files that run code (`remote.files_that_run_code`, *Files that run code*). `limits.scheduled` (spec 3.5.0, capability `scheduled`): whether
 this device accepts scheduled work now (`remote.scheduled`, *Scheduled work on a linked computer*). `connection` is the device's name for the instance — the
@@ -219,6 +240,7 @@ where `_meta.lembas` may also carry:
 | `undone: { prompt, files } \| null` | `/undo` (null: nothing to undo) |
 | `mode: string` | `/plan` without a task: the mode now |
 | `message: string` | a command that had nothing to do (`/review` with no changes), said instead |
+| `error: { code: string, message: string }` | **the turn failed**: the model's server could not be reached, refused the sign-in, or failed, and the turn ended with no reply or with part of one. `message` is one line for a person; `code` is one of `connection.json` `codes` — `unreachable`, `timeout`, `tls_untrusted`, `signed_out`, `not_allowed`, `busy`, `server_error`, or `failed` for anything else. `stopReason` is `end_turn` as before (ACP has no stop reason for a failure): **a client shows `error` wherever it shows the reply**, so a turn that ends with nothing says why. The same failure is the `error` event of `_lembas/event` for a client that reads events; the answer is for every client, and for one that reads both it is the same failure, shown once |
 
 ### `session/set_mode` — client → agent
 
@@ -791,17 +813,27 @@ Numbers: `loop.json` `editor`. Conformance: `conformance/editor.json`.
 ### `_lembas/complete` — client → agent → result (capability `editor`)
 
 Autocomplete: the text that belongs between `prefix` and `suffix`. Params
-`{ id?: string, prefix: string, suffix?: string, path?: string, language?: string, model?: string, max_tokens?: number, cwd?: string }`
+`{ id?: string, prefix: string, suffix?: string, path?: string, language?: string, model?: string, max_tokens?: number, cwd?: string, sessionId?: string, open?: [{ path, text }], context?: [{ path, text }] }`
 — `prefix` the text before the cursor, `suffix` the text after it; `path` and `language` what the
-file is (said to the model's server, never opened); `model` a served id, for the editor's quick
+file is (said to the model's server); `model` a served id, for the editor's quick
 switch (absent: the person's autocomplete model, else the instance's — the server decides);
-`max_tokens` at most `editor.complete.max_tokens_cap`; `cwd` is accepted and not used.
+`max_tokens` at most `editor.complete.max_tokens_cap`.
+
+Where the request names a project — `sessionId`, a session this client holds, whose directory it
+is; else `cwd`, an absolute directory that exists and, on the link, is one the device's limits
+allow — the device adds **context**: a few pieces of related files of that project (the file's
+direct imports, files the client has open), each `{ path, text }`. `open` is the client's open
+buffers, at most 12, read as they are in the editor and not from the disk; `context` is pieces the
+client gathered itself, at most 8 and 32 KiB together, which the device's own are added to. With
+neither `sessionId` nor a usable `cwd` the device adds nothing and sends on what the client gave.
 
 The device passes it to the server's `POST /v1/lembas/complete` (*The HTTP API*) and answers
 `{ text, model, finish: "stop" | "length" }` — `text` only what is to be inserted.
 
-- **Cheap, by construction.** No session, no project, no configuration is read for a request: the
-  device holds its login and sends one HTTP request. A keystroke costs one message each way.
+- **Cheap, by construction.** No model request but the one, no tool, and no configuration read
+  per request: the device holds its login, and what it reads of the project it keeps between
+  keystrokes (`_lembas/complete/warm`, below), in an order that stays the same through a session
+  so the server's prompt cache keeps hitting. A keystroke costs one message each way.
 - **Trimmed, never refused for size.** A `prefix` longer than `editor.complete.max_bytes` (UTF-8)
   keeps its **end**, a `suffix` its **start**, each cut at a character boundary (`kind: trim`).
   A client should still send a window, not the file.
@@ -817,16 +849,19 @@ The device passes it to the server's `POST /v1/lembas/complete` (*The HTTP API*)
   pre-warms the project's `FileIndex` and direct import summaries for `path` so subsequent
   `_lembas/complete` requests send only situation-appropriate context in a stable session order.
 - **`_lembas/sessions/list`** — client → agent → result `{ sessions }`: lists recent non-empty
-  sessions for a project `cwd` (optional `limit`, default 30) for editor session pickers.
+  sessions for a project `cwd` (optional `limit`, default 25, at most 50) for editor session pickers.
 - **`_lembas/sessions/resume`** — client → agent → result `{ sessionId, modes, turns, _meta }`:
   opens an existing stored session by `sessionId` and returns its replayable `turns` along with
   the active modes and model metadata.
 - **Refusals** are `-32602` with the server's own sentence where it gave one, and `data.reason`:
   `not_logged_in`; `no_model` (nobody has chosen an autocomplete model — the sentence says where);
   `not_allowed` (the model is not one allowed for autocomplete); `unknown_model` (not a model of
-  this account); `busy` (too many completions at once, or the token's rate: the next keystroke
-  tries again); `invalid`; `unsupported` (a server before spec 3.11.0). A server that fails
-  otherwise is `-32603`.
+  this account); `too_large` (the server would not take text of that size — the device trims
+  before it sends, so this is a server with a lower limit); `busy` (too many completions at once,
+  or the token's rate: the next keystroke tries again); `invalid`; `unsupported` (a server before
+  spec 3.11.0). A server that fails otherwise, or cannot be reached, is `-32603` with no
+  `data.reason`: **a failure without a reason is passing** — a client tries again at the next
+  keystroke and never switches autocomplete off for it.
 
 ### `_lembas/edit` — client → agent → result (capability `editor`)
 
@@ -1157,6 +1192,11 @@ Sent once when the link opens, before `initialize`:
 (`scheduled` since spec 3.5.0: whether the device accepts scheduled work; a change of it is a
 change of the limits, below).
 
+The hello does not make the device linked: the server judges the token and the protocol after it,
+and only a device that has then answered `initialize` is linked — it says `connecting` until
+then, and closes a dial that has not got that far within `connection.json` `link.handshake_s`
+(*Versions*; `connection.md` §7).
+
 A device links whether its remote work is on or not, and with no roots at all. Off, or with no
 roots, it says `limits.roots: []` here and in `initialize`, and refuses every `session/new`, every
 `_lembas/directories` path and every `_lembas/terminal/open` (`-32602`, with the reason) as it does
@@ -1187,6 +1227,7 @@ client hears the new limits.
 | `plan` | `plan` — the structure, or `null` when cleared (what the `plan` session update carries) |
 | `compacted` | `summary` |
 | `title` | `id`, `title` |
+| `error` | `message`, `code?` — the turn failed: what `_meta.lembas.error` in the prompt's answer says (`session/prompt`). Followed by `done` with `reason: "error"` |
 | `job` | `state: "start" \| "update" \| "end"`, `job: JobInfo` (capability `jobs`) — a background job of the session began, has news (new output, a subagent's step; at most four a second per job), or ended. `JobInfo = { id, kind: "command" \| "subagent", state: "running" \| "done" \| "stopped" \| "error" \| "lost", description, command?, agent?, model?, started, ended?, exit?, unread, steps?, tools?, ownerJobId? }` — `description` what is shown for it (a command's `description` or its first line; a subagent's description), `unread` characters of output the model has not read, `exit` a command's exit code (null: a signal), `ownerJobId` set on a job a subagent started, `lost` a job that was running when the device's process ended |
 | `job_note` | `jobId`, `text` (capability `jobs`) — the note about that job was given to the model: inside a turn at the next step, or as the `machine` turn whose `prompt` follows |
 | `sub_tool` | `callId` (the `task` call the subagent belongs to), `jobId?` (its job, when it runs as one), `name`, `title`, `isError?` — a tool call of a subagent finished; a client draws it under the task line, or in the job's panel |
@@ -1636,7 +1677,7 @@ Besides `/v1/models`, the chat completions, `/api/v1/instance` and `/mcp`:
 
 - **Autocomplete** (spec 3.11.0, capability `editor`): **`POST /v1/lembas/complete`** (the
   device's token, scope `models`) with
-  `{ prefix, suffix?, path?, language?, model?, max_tokens?, stream? }` →
+  `{ prefix, suffix?, path?, language?, model?, max_tokens?, context?: [{ path, text }], stream? }` →
   `{ text, model, finish: "stop" | "length", usage }` — `text` only what is inserted: no fence,
   nothing of the prefix or the suffix repeated. `prefix` and `suffix` are at most
   `editor.complete.max_bytes` each (413 with a sentence beyond; the device trims before it
