@@ -255,3 +255,64 @@ test("acp.md names every _lembas method the code handles or sends, and every cap
   const { LEMBAS_PROTOCOL } = await import("../src/acp/agent.ts")
   expect(doc).toContain(`**${LEMBAS_PROTOCOL}**. CLI`)
 })
+
+// A text that names a tool names one that exists. A prompt told every Claude-family model to
+// "use the todo tool" two majors after it had gone, and a tool's result told the model to "call
+// question again"; neither failed anything, because a call under a former name is still
+// converted. Three readings, over every prompt text, every description in harness/tools and the
+// tools' own source (their results are texts the model reads):
+//   `X tool`            X is a tool, or an ordinary word (the list below)
+//   call X again        X is a tool
+//   a former tool name  (an alias in the spec) never stands in backquotes, before "tool", or
+//                       after "call"/"use the"
+function toolMentions(text: string): { former: string[]; unknown: string[] } {
+  const tools = new Set(Object.keys(TOOL_SPECS))
+  const formerNames = new Set(Object.values(TOOL_SPECS).flatMap((t) => [...t.aliases.cli, ...t.aliases.llembas]).filter((n) => !tools.has(n)))
+  // Words that stand before "tool" without being one's name.
+  const ordinary = new Set("a the that this no its real stored outside how do every each contains prompts another any one same other which whose what of or and your their right wrong new old first next last single shared file web search team plan job mcp dedicated specific earlier s".split(" "))
+  const former = new Set<string>()
+  const unknown = new Set<string>()
+  for (const m of text.matchAll(/`?\b([a-z][a-z_]*)`? tool\b(?!s)/g)) {
+    const w = m[1]!
+    if (formerNames.has(w)) former.add(w)
+    else if (!tools.has(w) && !ordinary.has(w)) unknown.add(w)
+  }
+  for (const m of text.matchAll(/\b[Cc]all `?([a-z][a-z_]*)`? again\b/g)) {
+    const w = m[1]!
+    if (formerNames.has(w)) former.add(w)
+    else if (!tools.has(w) && !["it", "them", "that", "this"].includes(w)) unknown.add(w)
+  }
+  // In backquotes a former name is a tool's — unless some tool has a parameter of that name
+  // (`notes` is a field of a calendar event).
+  const params = new Set(Object.values(TOOL_SPECS).flatMap((t) => Object.keys((t.parameters.properties ?? {}) as object)))
+  for (const n of formerNames) if (new RegExp((params.has(n) ? "" : "`" + n + "`|") + "\\b(?:[Cc]all|[Uu]se the|[Ww]ith the) " + n + "\\b").test(text)) former.add(n)
+  return { former: [...former], unknown: [...unknown] }
+}
+
+test("the reader of tool mentions finds the two that were wrong", () => {
+  expect(toolMentions("use the todo tool from the start")).toEqual({ former: ["todo"], unknown: [] })
+  expect(toolMentions("Answer it in your reply, then call question again with only Q2")).toEqual({ former: ["question"], unknown: [] })
+  expect(toolMentions("Use the frobnicate tool, then call frob again.")).toEqual({ former: [], unknown: ["frobnicate", "frob"] })
+  expect(toolMentions("the read tool, the `plan_write` tool, a tool, call ask_user again, add to todo, doing or done")).toEqual({ former: [], unknown: [] })
+})
+
+test("no prompt text, tool description or tool result names a tool the registry does not have", () => {
+  const walk = (d: string, ext: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name), ext) : e.name.endsWith(ext) ? [join(d, e.name)] : []))
+  const bad: Record<string, unknown> = {}
+  const look = (name: string, text: string) => {
+    const m = toolMentions(text)
+    if (m.former.length || m.unknown.length) bad[name] = m
+  }
+  // Without the source comment at a prompt's head, which may name what a text came from.
+  for (const f of walk(join(HARNESS, "prompts"), ".md")) look(relative(HARNESS, f), readFileSync(f, "utf8").replace(/<!--[\s\S]*?-->/g, ""))
+  const strings = (x: unknown): string[] => (typeof x === "string" ? [x] : Array.isArray(x) ? x.flatMap(strings) : x && typeof x === "object" ? Object.entries(x).flatMap(([k, v]) => (k === "aliases" || k === "argument_aliases" ? [] : strings(v))) : [])
+  for (const f of walk(join(HARNESS, "tools"), ".json")) look(relative(HARNESS, f), strings(JSON.parse(readFileSync(f, "utf8"))).join("\n"))
+  for (const f of ["loop.json", "purpose.json"]) look(f, strings(JSON.parse(readFileSync(join(HARNESS, f), "utf8"))).join("\n"))
+  // The tools' own texts: every string and template in src/tool, comments left out.
+  for (const f of walk(join(HARNESS, "..", "src", "tool"), ".ts")) {
+    if (f.endsWith("names.ts")) continue
+    const code = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "")
+    look(relative(join(HARNESS, ".."), f), (code.match(/"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g) ?? []).join("\n"))
+  }
+  expect(bad).toEqual({})
+})

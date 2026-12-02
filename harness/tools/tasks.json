@@ -10,7 +10,7 @@
     "cli": [],
     "llembas": []
   },
-  "description": "The project's task board (.agent/tasks.md): work that outlives this session — as opposed to todo, which is your checklist for the task at hand.\n\n- list: show the board. add: a new item (to todo unless you say). move: an item to todo, doing or done. remove: drop an item.\n- Add what the user asks you to remember or what you find that should be done later; move items as you work on them. Refer to items by their number.",
+  "description": "The project's task board (.agent/tasks.md): work that outlives this session — as opposed to your plan (plan_write), which is for the task at hand.\n\n- list: show the board. add: a new item (to todo unless you say). move: an item to todo, doing or done. remove: drop an item.\n- Add what the user asks you to remember or what you find that should be done later; move items as you work on them. Refer to items by their number.",
   "parameters": {
     "type": "object",
     "properties": {

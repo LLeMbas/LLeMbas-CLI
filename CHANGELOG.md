@@ -66,6 +66,16 @@ All notable changes to LLeMbas CLI. The format follows
   gets TERM, then KILL. A foreground command that ends but leaves a program running
   (`server &`) says so in its result. A program that must outlive lembas has to leave the
   group (`setsid`); `nohup … &` alone does not.
+- **Texts that named what does not exist.** The prompt for Claude-family models told them to
+  use a `todo` tool with statuses the plan does not have (it is `plan_write`/`plan_update`,
+  `doing` and `done`); a question answered with a question told the model to "call question
+  again" (the tool is `ask_user`); `--help` showed `--model conn/model` (2.0 has no connection
+  prefix: a model is named by its id); `SECURITY.md` spoke of an `unrestricted` mode (`auto`).
+  A check now fails when a prompt, a tool description or a tool's result names a tool that does
+  not exist.
+- **`/trust` makes the project directory** when the project has none — `/tasks`, `/decisions`
+  and `/decide` said "/trust creates it", and it did not — and says `/reload` loads the
+  project's config (it said to restart).
 - A command that could not be started says why instead of "stopped (SIGTERM)".
 
 ### Terminal — LLeMbas TTY is now LLeMbas TERM

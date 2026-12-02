@@ -105,7 +105,8 @@ Local mode:
                                   start asks, and the answer is kept in the local directory.
 
 Options for run:
-  -m, --model conn/model    model to use (default: the project's \`model\`, else the one last used in
+  -m, --model ID            a model the server serves, by its id — lembas models lists them
+                            (default: the project's \`model\`, else the one last used in
                             this directory, else config.yaml \`model\`). With no terminal at
                             all (cron, a pipeline) a model for interactive use only is refused:
                             run it at a terminal (ssh -t), or name another model

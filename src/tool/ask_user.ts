@@ -128,7 +128,7 @@ export function formatAnswers(req: QuestionRequest, reply: QuestionReply): strin
     const final = req.questions.map((_, i) => i + 1).filter((n) => !back.includes(n))
     lines.push(
       "",
-      `${final.length ? `Q${final.join(", Q")} ${final.length > 1 ? "are" : "is"} answered. ` : ""}Instead of answering Q${back.join(", Q")}, the user asked you a question. Answer it in your reply, then call question again with only Q${back.join(", Q")} — adjusted if your answer changes the options.`,
+      `${final.length ? `Q${final.join(", Q")} ${final.length > 1 ? "are" : "is"} answered. ` : ""}Instead of answering Q${back.join(", Q")}, the user asked you a question. Answer it in your reply, then call ask_user again with only Q${back.join(", Q")} — adjusted if your answer changes the options.`,
     )
   }
   return lines.join("\n")

@@ -27,7 +27,7 @@
         "type": "string"
       },
       "value": {
-        "description": "set: the new value, as text — high, connection/model, 0.7, true, a list as ddg,searxng.",
+        "description": "set: the new value, as text — high, a model's id, 0.7, true, a list as ddg,searxng.",
         "type": "string"
       },
       "scope": {

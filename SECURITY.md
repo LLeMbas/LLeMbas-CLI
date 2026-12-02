@@ -32,7 +32,7 @@ untrusted. A report is most useful when it shows one of these:
 - secrets — API keys, OAuth tokens — written somewhere readable, logged, or sent to a host other
   than the one they belong to.
 
-A model doing something unwise **with** the user's approval, or in `unrestricted` mode, is how
+A model doing something unwise **with** the user's approval, or in `auto` mode, is how
 LLeMbas CLI is meant to work, not a vulnerability; ways to make that clearer are still welcome as
 ordinary issues ([GitHub Issues](https://github.com/LLeMbas/LLeMbas-CLI/issues)).
 

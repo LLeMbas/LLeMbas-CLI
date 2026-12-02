@@ -1,5 +1,6 @@
 // Built-in slash commands; custom markdown commands, skills and MCP prompts join them in the
 // palette.
+import { initProjectDir } from "../project/init.ts"
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { terminalCommands } from "../terminal/command.ts"
 import { join } from "node:path"
@@ -1394,10 +1395,18 @@ export const COMMANDS: Command[] = [
   },
   {
     name: "trust",
-    description: "trust this project (its .agent config is then honoured — restart to apply)",
+    description: "trust this project: its project directory is made if there is none, and its config honoured after /reload",
     run(c) {
       setTrust(c.app.project.root, "trusted")
-      c.view.info(`${c.app.project.root} is trusted. Restart lembas to load its config.`)
+      // The first-run screen makes the project directory only when it is answered "trust"; a
+      // project first opened read-only gets it here, so /tasks, /decide and the rest have a place.
+      let made: string[] = []
+      try {
+        made = initProjectDir(c.app.project)
+      } catch (e) {
+        c.view.info(`could not make ${c.app.project.dir}: ${(e as Error).message}`, "warn")
+      }
+      c.view.info(`${c.app.project.root} is trusted${made.length ? ` (made ${made.join(", ")})` : ""}. /reload loads its config.`)
     },
   },
   {
