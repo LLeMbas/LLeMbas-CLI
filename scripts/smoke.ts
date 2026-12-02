@@ -5,6 +5,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
+import { fakePane } from "../tests/fake-pane.ts"
 import { delta, fakeProvider, toolCall, usage } from "../tests/fake-provider.ts"
 import { placeDisplay } from "../src/tui/layout.ts"
 import { png } from "../tests/png.ts"
@@ -386,39 +387,28 @@ for (const [cols, rows] of [
   check("local mode: nothing written outside the project (home, XDG dirs, TMPDIR)", grew.length === 0, grew.join(", "))
 }
 
-// 7. the terminal's display (harness acp.md, *The terminal's display*, contract 2): `lembas
+// 7. the terminal's display (harness acp.md, *The terminal's display*, contract 3): `lembas
 // terminal` in a real PTY at a third of a terminal's width, driven with the exact bytes a
 // LLeMbas terminal writes to its pane, against a stand-in for the terminal's own program that
-// records what is typed and plays a pane — its "shell" writes the pane's status record.
+// records what is typed and plays a pane (tests/fake-pane.ts). Manual mode places a command at
+// the prompt without Enter; the stand-in "person" presses Enter, edits it and presses Enter,
+// presses Ctrl+C, and does nothing.
 {
   const { fake: f, home: h, cwd } = fakeHome([
     { chunks: [toolCall(0, "c1", "terminal_run", '{"command":"make test","why":"to see the failure again"}'), usage(900, 40)] },
     { chunks: [delta({ content: "The **oven** test fails: 220 expected." }), usage(1200, 20)] },
     // The conversation's title, asked of the model once the first reply is in.
     { chunks: [delta({ content: "Oven test" }), usage(100, 3)] },
-    { chunks: [delta({ content: "still the oven" }), usage(1300, 20)] },
+    { chunks: [toolCall(0, "c2", "terminal_run", '{"command":"make test","why":"to run it once more"}'), usage(1300, 40)] },
+    { chunks: [delta({ content: "With one job it passes." }), usage(1400, 20)] },
+    { chunks: [toolCall(0, "c3", "terminal_run", '{"command":"systemctl restart web","why":"to pick up the change"}'), usage(1500, 40)] },
+    { chunks: [delta({ content: "Left it alone." }), usage(1600, 20)] },
+    { chunks: [toolCall(0, "c4", "terminal_run", '{"command":"make clean","why":"to start fresh"}'), usage(1700, 40)] },
+    { chunks: [delta({ content: "still the oven" }), usage(1800, 20)] },
   ])
   const tty = mkdtempSync(join(tmpdir(), "lembas-smoke-tty-"))
-  const statusDir = join(tty, "status")
-  mkdirSync(statusDir)
-  const statusPath = join(statusDir, "pane-7.status")
-  writeFileSync(statusPath, "llembas-tty-status=1\nid=sh.1\nseq=1\nstate=prompt\n", { mode: 0o600 })
-  writeFileSync(join(tty, "screen.txt"), "~ $ ")
-  const exe = join(tty, "lembas-tty")
-  writeFileSync(
-    exe,
-    `#!/bin/sh
-printf '%s\\n' "$*" >> "${tty}/calls"
-if [ "$2" = get-text ]; then cat "${tty}/screen.txt"; exit 0; fi
-cmd=$(cat | tr -d '\\r')
-printf '%s\\n' "$cmd" >> "${tty}/typed"
-printf '~ $ %s\\nSMOKE-PANE-OUTPUT 1 failed\\n~ $ ' "$cmd" > "${tty}/screen.txt"
-umask 077
-printf 'llembas-tty-status=1\\nid=sh.1\\nseq=2\\nstate=prompt\\nexit=2\\n' > "${statusPath}.tmp" && mv "${statusPath}.tmp" "${statusPath}"
-`,
-    { mode: 0o755 },
-  )
-  const ttyEnv = { LLEMBAS_TTY: "2.0.0", LLEMBAS_TTY_PANE: "3", LLEMBAS_TTY_EXECUTABLE: exe, LLEMBAS_TTY_STATUS_DIR: statusDir }
+  const pane = fakePane(tty, { output: "SMOKE-PANE-OUTPUT 1 failed" })
+  const ttyEnv = { LLEMBAS_TTY: "2.0.0", LLEMBAS_TTY_PANE: "3", LLEMBAS_TTY_EXECUTABLE: pane.exe, LLEMBAS_TTY_STATUS_DIR: pane.statusDir }
   const context = join(tty, "context-1.json")
   writeFileSync(context, JSON.stringify({ version: 2, pane: 7, cwd, shell: "zsh", blocks: [{ seq: 1, command: "make test", exit: 2, output: "FAIL src/oven.test.ts\n1 failed" }] }), { mode: 0o600 })
   const args = ["terminal", "--window", "smoke-1", "--pane", "7"]
@@ -429,33 +419,70 @@ printf 'llembas-tty-status=1\\nid=sh.1\\nseq=2\\nstate=prompt\\nexit=2\\n' > "${
   await d.type("ls /new\r")
   await Bun.sleep(300)
   const ignored = f.requests.length === 0
+  const sends = () => pane.calls().split("\n").filter((l) => l.includes("send-text")).length
+  const toolResult = (id: string) => String(f.requests.flatMap((r) => r.messages).find((m: { role: string; tool_call_id?: string }) => m.role === "tool" && m.tool_call_id === id)?.content ?? "")
   // What the terminal sends, in ONE write: the context line, then the question as a paste.
   await d.key(`/terminal-context ${context}\r\x1b[200~why did it fail?\x1b[201~\r`)
-  const asked = await d.waitFor("allow terminal_run?")
-  const card = d.screen().join("\n")
-  await d.key("y")
-  const ended = await d.waitFor("exit 2")
+  // (a) Manual mode: no approval card — the command stands at the person's prompt, not entered.
+  const placed = await d.waitFor("at your prompt: make test")
+  await Bun.sleep(400)
+  const waiting = d.screen()
+  const noCard = !waiting.join("\n").includes("allow terminal_run?")
+  const notEntered = pane.placed() === "make test\n" && pane.typed() === ""
+  const sent = JSON.stringify(f.requests[0]?.messages ?? [])
+  check(
+    "display 45x30: up without a box, typed keys ignored, one write is a question with its context",
+    up && noBox && ignored && placed && sent.includes("why did it fail?") && sent.includes("<terminal>") && sent.includes("1 failed") && !existsSync(context),
+    `up=${up} noBox=${noBox} ignored=${ignored} placed=${placed} contextGone=${!existsSync(context)}\n${waiting.join("\n")}`,
+  )
+  check(
+    "display, manual: the command is placed at the person's prompt without Enter, with no approval card — the display says where it is and what they can do",
+    placed && noCard && notEntered && pane.calls().includes("cli send-text --pane-id 7 --no-paste") && waiting.join(" ").replace(/[│┃]/g, "").replace(/\s+/g, " ").includes("Enter runs it · Ctrl+C dismisses") && waiting[0]!.includes("asking") && waiting.some((l) => l.startsWith("$ make test") && l.includes("at your prompt")),
+    `noCard=${noCard} placed=${JSON.stringify(pane.placed())} typed=${JSON.stringify(pane.typed())}\n${waiting.join("\n")}`,
+  )
+  // A terminal written for the card sends /approve: it decides nothing, and nothing is typed.
+  await d.key("/approve\r")
+  const told = await d.waitFor("Nothing to approve here")
+  check("display: /approve from a terminal that knows the card decides nothing, in words", told && pane.typed() === "" && sends() === 1, d.screen().join("\n"))
+  // The person presses Enter in their own pane.
+  pane.enter({ exit: 2 })
+  const ran = await d.waitFor("ran, exit 2")
   const answered = await d.waitFor("220 expected")
   await Bun.sleep(200)
   const screen = d.screen()
-  const typed = existsSync(join(tty, "typed")) ? await Bun.file(join(tty, "typed")).text() : ""
-  const calls = existsSync(join(tty, "calls")) ? await Bun.file(join(tty, "calls")).text() : ""
-  const sent = JSON.stringify(f.requests[0]?.messages ?? [])
-  const result = JSON.stringify(f.requests[1]?.messages ?? [])
   check(
-    "display 45x30: up without a box, typed keys ignored, one write is a question with its context",
-    up && noBox && ignored && asked && sent.includes("why did it fail?") && sent.includes("<terminal>") && sent.includes("1 failed") && !existsSync(context),
-    `up=${up} noBox=${noBox} ignored=${ignored} asked=${asked} contextGone=${!existsSync(context)}\n${screen.join("\n")}`,
+    "display, placed and Enter: the exit status and the end of the pane come back; the row says ran, never the output",
+    ran && answered && toolResult("c1").includes("The person pressed Enter: it ran as placed.\nIt ended with exit status 2.") && toolResult("c1").includes("SMOKE-PANE-OUTPUT") && screen.some((l) => l.startsWith("$ make test") && l.includes("ran, exit 2")) && !screen.join("\n").includes("SMOKE-PANE-OUTPUT"),
+    `ran=${ran} answered=${answered}\n${toolResult("c1")}\n${screen.join("\n")}`,
   )
-  check("display: the approval card shows the command and its keys", card.includes("$ make test") && card.includes("y allow") && card.includes("n deny"), card)
-  check(
-    "display: the command is typed into the person's pane by the terminal's program, waited for, and its status comes back",
-    ended && typed === "make test\n" && calls.includes("cli send-text --pane-id 7 --no-paste") && result.includes("with exit status 2") && result.includes("SMOKE-PANE-OUTPUT"),
-    `ended=${ended} typed=${JSON.stringify(typed)} calls=${JSON.stringify(calls)}`,
-  )
-  check("display: the row says the command and how it ended, never its output", answered && screen.some((l) => l.startsWith("$ make test") && l.includes("exit 2")) && !screen.join("\n").includes("SMOKE-PANE-OUTPUT"), screen.join("\n"))
   check("display 45x30: nothing wider than the pane", d.wrapped().length === 0 && screen.every((l) => l.length <= 45), `wrapped rows: ${d.wrapped().join(", ")}`)
   check("display: no tool that edits files or runs a shell of its own is offered", (() => { const names: string[] = (f.requests[0]?.tools ?? []).map((t: { function: { name: string } }) => t.function.name); return names.includes("terminal_run") && !["bash", "edit", "write", "multiedit", "apply_patch", "read", "task"].some((n) => names.includes(n)) })(), JSON.stringify((f.requests[0]?.tools ?? []).map((t: { function: { name: string } }) => t.function.name)))
+  // (b) The person edits the line, then presses Enter: the model is told what actually ran.
+  await d.waitFor("idle")
+  await d.key("\x1b[200~once more\x1b[201~\r")
+  await d.waitFor("at your prompt: make test")
+  await Bun.sleep(500)
+  pane.enter({ line: "make test -j1", exit: 0 })
+  const edited = (await d.waitFor("ran, edited")) && (await d.waitFor("one job it passes"))
+  check("display, placed and edited before Enter: the model is told the line was changed, and what ran", edited && toolResult("c2").includes("The person changed the line before running it. What ran, read from their screen: make test -j1\nIt ended with exit status 0."), `${toolResult("c2")}\n${d.screen().join("\n")}`)
+  // (c) Ctrl+C on the line: declined.
+  await d.waitFor("idle")
+  await d.key("\x1b[200~restart the web service\x1b[201~\r")
+  await d.waitFor("at your prompt: systemctl")
+  await Bun.sleep(500)
+  pane.dismiss()
+  const dismissed = (await d.waitFor("dismissed")) && (await d.waitFor("Left it alone."))
+  check("display, placed and Ctrl+C: the model is told the person declined and not to place it again", dismissed && toolResult("c3").includes("The person did not run it") && toolResult("c3").includes("do not place the same command again") && !pane.typed().includes("systemctl"), `${toolResult("c3")}\n${d.screen().join("\n")}`)
+  // (d) The person does nothing, and the turn is stopped: their prompt line is not touched.
+  await d.waitFor("idle")
+  await d.key("\x1b[200~clean up\x1b[201~\r")
+  await d.waitFor("at your prompt: make clean")
+  await Bun.sleep(500)
+  const before = sends()
+  await d.key("/stop\r")
+  const still = await d.waitFor("Still at your prompt, not run: make")
+  await Bun.sleep(300)
+  check("display, placed and left: /stop gives up the wait, sends nothing more to the pane, and says the command is still at the prompt", still && sends() === before && pane.placed().endsWith("make clean\n") && pane.typed() === "", `still=${still} sends=${sends()}/${before}\n${d.screen().join("\n")}`)
   // A second display for the same window, while this one runs: refused in words.
   const d2 = await drive({ cols: 160, rows: 10, bin, home: h, cwd, args, env: ttyEnv })
   const refused = await d2.waitFor("already running")
@@ -465,8 +492,8 @@ printf 'llembas-tty-status=1\\nid=sh.1\\nseq=2\\nstate=prompt\\nexit=2\\n' > "${
   const code = await d.close()
   const modes = d.modes()
   check("display: /quit ends it and the pane is given back", code === 0 && modes.mouse === "none" && !modes.altScreen, `exit=${code} ${JSON.stringify(modes)}`)
-  // Started again for the same window: the conversation is carried on, and what the model was
-  // given of the terminal is not given again.
+  // Started again for the same window: the conversation is carried on, what the model was given
+  // of the terminal is not given again — and it still knows what stands at the person's prompt.
   writeFileSync(context, JSON.stringify({ version: 2, pane: 7, cwd, shell: "zsh", blocks: [{ seq: 1, command: "make test", exit: 2, output: "FAIL src/oven.test.ts\n1 failed" }] }), { mode: 0o600 })
   const d3 = await drive({ cols: 45, rows: 30, bin, home: h, cwd, args, env: ttyEnv })
   const again = (await d3.waitFor("why did it fail?")) && (await d3.waitFor("idle"))
@@ -478,14 +505,37 @@ printf 'llembas-tty-status=1\\nid=sh.1\\nseq=2\\nstate=prompt\\nexit=2\\n' > "${
   await d3.close()
   f.stop()
   check("display: the same window carries its conversation on, and a context already given is not given again", again && second && history.includes("why did it fail?") && last.includes("and now?") && !last.includes("<terminal>") && !last.includes("agents"), `again=${again} second=${second}\n${last}`)
+  check("display: opened again, the model is told the command it placed is still at the prompt", last.includes("make clean") && last.includes("is still there, not run"), last)
   // Outside a LLeMbas terminal there is no display; the version says the contract.
   const outside = run(["terminal", "--window", "x"])
   check("lembas terminal outside a LLeMbas terminal: status 2, in words", outside.code === 2 && outside.err.includes("LLEMBAS_TTY is not set"), JSON.stringify(outside))
   const v = JSON.parse(run(["--version", "--json"]).out || "{}")
-  check("--version --json: terminal contract 2 with the display's capabilities", v.terminal_contract === 2 && ["terminal_surface", "terminal_await", "terminal_context_2", "terminal_models"].every((c) => (v.capabilities ?? []).includes(c)), JSON.stringify(v))
-  const m = Bun.spawnSync([bin, "terminal", "models", "--json"], { cwd: h, env: { ...process.env, LEMBAS_HOME: h }, stdout: "pipe", stderr: "pipe" })
-  const models = JSON.parse(m.stdout.toString() || "{}")
-  check("lembas terminal models --json: the models and the terminal's two settings", m.exitCode === 0 && Array.isArray(models.models) && models.models.some((x: { ref: string }) => x.ref === "fake/coder") && models.main?.model === null && "autocomplete" in models, m.stdout.toString() + m.stderr.toString())
+  check("--version --json: terminal contract 3 with the display's, the settings' and the placing's capabilities", v.terminal_contract === 3 && ["terminal_surface", "terminal_await", "terminal_context_2", "terminal_models", "terminal_settings", "terminal_placed"].every((c) => (v.capabilities ?? []).includes(c)), JSON.stringify(v))
+  // The terminal's settings and its two models, from the compiled binary, with a GUI's bare environment.
+  const bare = (a: string[], stdin = "") => {
+    const p = Bun.spawnSync([bin, ...a], { cwd: "/", env: { LEMBAS_HOME: h, PATH: "/usr/bin:/bin", HOME: h, LLEMBAS_TTY: "2.0.0" }, stdin: Buffer.from(stdin), stdout: "pipe", stderr: "pipe" })
+    return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() }
+  }
+  const m = bare(["terminal", "models", "--json"])
+  const models = JSON.parse(m.out || "{}")
+  check("lembas terminal models --json: the models and the terminal's two settings", m.code === 0 && Array.isArray(models.models) && models.models.some((x: { ref: string }) => x.ref === "fake/coder") && models.main?.model === null && "autocomplete" in models, m.out + m.err)
+  const set = bare(["terminal", "settings", "set", "--cwd", cwd, "--json", "main_model=fake/coder", "mode=auto", "autocomplete=off"])
+  const got = JSON.parse(bare(["terminal", "settings", "--cwd", join(cwd, "deeper"), "--json"]).out || "{}")
+  check(
+    "lembas terminal settings: set for a directory, read from under it — one JSON line, the nearest entry, where each value comes from",
+    set.code === 0 && set.out.trimEnd().split("\n").length === 1 && got.effective?.mode === "auto" && got.effective?.main_model === "fake/coder" && got.from?.mode === got.directory?.path && got.from?.ai === "default" && got.effective?.display_width === 0.33,
+    set.out + set.err + JSON.stringify(got),
+  )
+  const off = bare(["complete", "--shell", "bash", "--cwd", cwd, "--timeout-ms", "2500"], "git che")
+  check("lembas complete --shell where autocomplete was set to false: status 0, nothing printed, one line why", off.code === 0 && off.out === "" && off.err.includes("autocomplete is turned off in the terminal's settings"), JSON.stringify(off))
+  const bad = bare(["terminal", "settings", "set", "--global", "mode=plan"])
+  check("lembas terminal settings set: a value it cannot take is a sentence and status 2", bad.code === 2 && bad.out === "" && bad.err.includes("mode takes one of manual, auto"), JSON.stringify(bad))
+  // A display started in that directory starts in the directory's mode.
+  const d4 = await drive({ cols: 45, rows: 12, bin, home: h, cwd, args: ["terminal", "--window", "smoke-2", "--pane", "7"], env: ttyEnv })
+  const auto = await d4.waitFor("auto · idle")
+  await d4.key("/quit\r")
+  await d4.close()
+  check("display: starts in the mode kept for its directory", auto, d4.screen().join("\n"))
 }
 
 process.exit(failed ? 1 : 0)
