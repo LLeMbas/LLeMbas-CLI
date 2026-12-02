@@ -1643,8 +1643,9 @@ most particular to the least (`kind: model`):
 | The person's choice for the terminal | `main_model` | `autocomplete_model` |
 | The account's default | what a new session of this device starts on (*How a session of the device's own starts*, without the directory's model) | the person's autocomplete model, else the instance's — the server decides (`POST /v1/lembas/complete` with no `model`) |
 
-A resumed conversation carries on with the model it had. A choice that the login no longer
-serves is passed over, silently, as a directory's model is.
+A conversation that was switched (`-m`, `/model`) carries on with that model when it is resumed;
+one never switched starts as a new display would. A choice that the login no longer serves is
+passed over, silently, as a directory's model is.
 
 **The person's choice for the terminal is kept on this machine**, in `terminal.json` in the
 CLI's configuration directory: `{ "main_model": "open/flash", "autocomplete_model": null }`.

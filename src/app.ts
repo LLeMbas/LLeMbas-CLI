@@ -821,7 +821,8 @@ export function createApp(o: AppOptions): App {
     },
     system: (m, current, plan, ch) => system(m, current, ch, undefined, undefined, plan),
     team: {
-      fix: (ref, offered) => teamRt.team.fix(ref, offered),
+      // The terminal's display has no team, whatever a kept prompt's tool list seems to say.
+      fix: (ref, offered) => teamRt.team.fix(ref, o.surface ? false : offered),
       offered: () => teamRt.team.offered,
       refuse: (tool, args) => teamRt.refuse(TEAM.names.lead, tool, args),
       note: () => teamRt.team.noteLines(),

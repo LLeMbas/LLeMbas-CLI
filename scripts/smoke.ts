@@ -386,4 +386,106 @@ for (const [cols, rows] of [
   check("local mode: nothing written outside the project (home, XDG dirs, TMPDIR)", grew.length === 0, grew.join(", "))
 }
 
+// 7. the terminal's display (harness acp.md, *The terminal's display*, contract 2): `lembas
+// terminal` in a real PTY at a third of a terminal's width, driven with the exact bytes a
+// LLeMbas terminal writes to its pane, against a stand-in for the terminal's own program that
+// records what is typed and plays a pane — its "shell" writes the pane's status record.
+{
+  const { fake: f, home: h, cwd } = fakeHome([
+    { chunks: [toolCall(0, "c1", "terminal_run", '{"command":"make test","why":"to see the failure again"}'), usage(900, 40)] },
+    { chunks: [delta({ content: "The **oven** test fails: 220 expected." }), usage(1200, 20)] },
+    // The conversation's title, asked of the model once the first reply is in.
+    { chunks: [delta({ content: "Oven test" }), usage(100, 3)] },
+    { chunks: [delta({ content: "still the oven" }), usage(1300, 20)] },
+  ])
+  const tty = mkdtempSync(join(tmpdir(), "lembas-smoke-tty-"))
+  const statusDir = join(tty, "status")
+  mkdirSync(statusDir)
+  const statusPath = join(statusDir, "pane-7.status")
+  writeFileSync(statusPath, "llembas-tty-status=1\nid=sh.1\nseq=1\nstate=prompt\n", { mode: 0o600 })
+  writeFileSync(join(tty, "screen.txt"), "~ $ ")
+  const exe = join(tty, "lembas-tty")
+  writeFileSync(
+    exe,
+    `#!/bin/sh
+printf '%s\\n' "$*" >> "${tty}/calls"
+if [ "$2" = get-text ]; then cat "${tty}/screen.txt"; exit 0; fi
+cmd=$(cat | tr -d '\\r')
+printf '%s\\n' "$cmd" >> "${tty}/typed"
+printf '~ $ %s\\nSMOKE-PANE-OUTPUT 1 failed\\n~ $ ' "$cmd" > "${tty}/screen.txt"
+umask 077
+printf 'llembas-tty-status=1\\nid=sh.1\\nseq=2\\nstate=prompt\\nexit=2\\n' > "${statusPath}.tmp" && mv "${statusPath}.tmp" "${statusPath}"
+`,
+    { mode: 0o755 },
+  )
+  const ttyEnv = { LLEMBAS_TTY: "2.0.0", LLEMBAS_TTY_PANE: "3", LLEMBAS_TTY_EXECUTABLE: exe, LLEMBAS_TTY_STATUS_DIR: statusDir }
+  const context = join(tty, "context-1.json")
+  writeFileSync(context, JSON.stringify({ version: 2, pane: 7, cwd, shell: "zsh", blocks: [{ seq: 1, command: "make test", exit: 2, output: "FAIL src/oven.test.ts\n1 failed" }] }), { mode: 0o600 })
+  const args = ["terminal", "--window", "smoke-1", "--pane", "7"]
+  const d = await drive({ cols: 45, rows: 30, bin, home: h, cwd, args, env: ttyEnv })
+  const up = await d.waitFor("idle")
+  const noBox = !d.screen().some((l) => l.includes("shift+tab") || l.includes("ctrl+"))
+  // Keys typed into the pane, one by one: no message, no command.
+  await d.type("ls /new\r")
+  await Bun.sleep(300)
+  const ignored = f.requests.length === 0
+  // What the terminal sends, in ONE write: the context line, then the question as a paste.
+  await d.key(`/terminal-context ${context}\r\x1b[200~why did it fail?\x1b[201~\r`)
+  const asked = await d.waitFor("allow terminal_run?")
+  const card = d.screen().join("\n")
+  await d.key("y")
+  const ended = await d.waitFor("exit 2")
+  const answered = await d.waitFor("220 expected")
+  await Bun.sleep(200)
+  const screen = d.screen()
+  const typed = existsSync(join(tty, "typed")) ? await Bun.file(join(tty, "typed")).text() : ""
+  const calls = existsSync(join(tty, "calls")) ? await Bun.file(join(tty, "calls")).text() : ""
+  const sent = JSON.stringify(f.requests[0]?.messages ?? [])
+  const result = JSON.stringify(f.requests[1]?.messages ?? [])
+  check(
+    "display 45x30: up without a box, typed keys ignored, one write is a question with its context",
+    up && noBox && ignored && asked && sent.includes("why did it fail?") && sent.includes("<terminal>") && sent.includes("1 failed") && !existsSync(context),
+    `up=${up} noBox=${noBox} ignored=${ignored} asked=${asked} contextGone=${!existsSync(context)}\n${screen.join("\n")}`,
+  )
+  check("display: the approval card shows the command and its keys", card.includes("$ make test") && card.includes("y allow") && card.includes("n deny"), card)
+  check(
+    "display: the command is typed into the person's pane by the terminal's program, waited for, and its status comes back",
+    ended && typed === "make test\n" && calls.includes("cli send-text --pane-id 7 --no-paste") && result.includes("with exit status 2") && result.includes("SMOKE-PANE-OUTPUT"),
+    `ended=${ended} typed=${JSON.stringify(typed)} calls=${JSON.stringify(calls)}`,
+  )
+  check("display: the row says the command and how it ended, never its output", answered && screen.some((l) => l.startsWith("$ make test") && l.includes("exit 2")) && !screen.join("\n").includes("SMOKE-PANE-OUTPUT"), screen.join("\n"))
+  check("display 45x30: nothing wider than the pane", d.wrapped().length === 0 && screen.every((l) => l.length <= 45), `wrapped rows: ${d.wrapped().join(", ")}`)
+  check("display: no tool that edits files or runs a shell of its own is offered", (() => { const names: string[] = (f.requests[0]?.tools ?? []).map((t: { function: { name: string } }) => t.function.name); return names.includes("terminal_run") && !["bash", "edit", "write", "multiedit", "apply_patch", "read", "task"].some((n) => names.includes(n)) })(), JSON.stringify((f.requests[0]?.tools ?? []).map((t: { function: { name: string } }) => t.function.name)))
+  // A second display for the same window, while this one runs: refused in words.
+  const d2 = await drive({ cols: 160, rows: 10, bin, home: h, cwd, args, env: ttyEnv })
+  const refused = await d2.waitFor("already running")
+  await d2.close()
+  check("display: a second display for the same window is refused in words", refused, d2.screen().join("\n"))
+  await d.key("/quit\r")
+  const code = await d.close()
+  const modes = d.modes()
+  check("display: /quit ends it and the pane is given back", code === 0 && modes.mouse === "none" && !modes.altScreen, `exit=${code} ${JSON.stringify(modes)}`)
+  // Started again for the same window: the conversation is carried on, and what the model was
+  // given of the terminal is not given again.
+  writeFileSync(context, JSON.stringify({ version: 2, pane: 7, cwd, shell: "zsh", blocks: [{ seq: 1, command: "make test", exit: 2, output: "FAIL src/oven.test.ts\n1 failed" }] }), { mode: 0o600 })
+  const d3 = await drive({ cols: 45, rows: 30, bin, home: h, cwd, args, env: ttyEnv })
+  const again = (await d3.waitFor("why did it fail?")) && (await d3.waitFor("idle"))
+  await d3.key(`/terminal-context ${context}\r\x1b[200~and now?\x1b[201~\r`)
+  const second = await d3.waitFor("still the oven")
+  const last = JSON.stringify(f.requests.at(-1)?.messages.at(-1) ?? {})
+  const history = JSON.stringify(f.requests.at(-1)?.messages ?? [])
+  await d3.key("/quit\r")
+  await d3.close()
+  f.stop()
+  check("display: the same window carries its conversation on, and a context already given is not given again", again && second && history.includes("why did it fail?") && last.includes("and now?") && !last.includes("<terminal>") && !last.includes("agents"), `again=${again} second=${second}\n${last}`)
+  // Outside a LLeMbas terminal there is no display; the version says the contract.
+  const outside = run(["terminal", "--window", "x"])
+  check("lembas terminal outside a LLeMbas terminal: status 2, in words", outside.code === 2 && outside.err.includes("LLEMBAS_TTY is not set"), JSON.stringify(outside))
+  const v = JSON.parse(run(["--version", "--json"]).out || "{}")
+  check("--version --json: terminal contract 2 with the display's capabilities", v.terminal_contract === 2 && ["terminal_surface", "terminal_await", "terminal_context_2", "terminal_models"].every((c) => (v.capabilities ?? []).includes(c)), JSON.stringify(v))
+  const m = Bun.spawnSync([bin, "terminal", "models", "--json"], { cwd: h, env: { ...process.env, LEMBAS_HOME: h }, stdout: "pipe", stderr: "pipe" })
+  const models = JSON.parse(m.stdout.toString() || "{}")
+  check("lembas terminal models --json: the models and the terminal's two settings", m.exitCode === 0 && Array.isArray(models.models) && models.models.some((x: { ref: string }) => x.ref === "fake/coder") && models.main?.model === null && "autocomplete" in models, m.stdout.toString() + m.stderr.toString())
+}
+
 process.exit(failed ? 1 : 0)
