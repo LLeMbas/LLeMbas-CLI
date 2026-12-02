@@ -1,0 +1,110 @@
+// `lembas terminal …` (harness/acp.md, *The terminal's display*): the display a LLeMbas terminal
+// starts in a pane, and the terminal's two models.
+import { parseArgs } from "node:util"
+import { currentLogin, editorSettings } from "../acp/editor.ts"
+import { loadConfig } from "../config/load.ts"
+import { LOOP } from "../harness.ts"
+import { fillPrompt } from "../prompt/fill.ts"
+import { paneId, terminalEnv } from "./env.ts"
+import { surfaceMode } from "./input.ts"
+import { displayModel, saveTerminalModels, terminalModels } from "./models.ts"
+import { contextFromFlag } from "./session.ts"
+import { holdWindow, windowId } from "./windows.ts"
+
+const S = LOOP.terminal.surface
+const M = LOOP.terminal.models
+const err = (line: string) => process.stderr.write(`${line}\n`)
+
+/** What `lembas terminal models --json` prints: the login's chat models, and the terminal's two
+ *  settings beside the account's defaults. */
+export async function modelsObject(o: { timeoutMs?: number } = {}) {
+  const loaded = loadConfig()
+  const own = terminalModels()
+  // What the server allows for autocomplete, when it can be asked now.
+  let account: Awaited<ReturnType<typeof editorSettings>>
+  const login = currentLogin()
+  if (login) account = await Promise.race([editorSettings(login).catch(() => undefined), new Promise<undefined>((r) => setTimeout(() => r(undefined), o.timeoutMs ?? 5000))])
+  const allowed = account?.autocomplete.allowed
+  const models = loaded.refs.map((r) => {
+    const spec = loaded.connections[r.connection]?.models[r.id]
+    return { id: r.id, ref: r.ref, name: spec?.name ?? r.id, for: account && (!allowed || allowed.includes(r.id)) ? ["main", "autocomplete"] : ["main"] }
+  })
+  const served = models.map((m) => m.ref)
+  const start = displayModel({ choice: own.main_model, served }).model ?? loaded.config.model ?? Object.values(loaded.connections)[0]?.webui?.default ?? null
+  return {
+    models,
+    main: { model: own.main_model, start },
+    autocomplete: { model: own.autocomplete_model, account: account?.autocomplete.model ?? null, allowed: allowed ?? null },
+  }
+}
+
+async function modelsCommand(args: string[]): Promise<number> {
+  const set = args[0] === "set"
+  let values: { json?: boolean; main?: string; autocomplete?: string }
+  try {
+    values = parseArgs({ args: set ? args.slice(1) : args, options: { json: { type: "boolean" }, main: { type: "string" }, autocomplete: { type: "string" } } }).values
+  } catch (e) {
+    return err(`lembas terminal models: ${(e as Error).message.split("\n")[0]}`), err(M.texts.usage), S.exit.usage
+  }
+  if (set) {
+    if (values.main === undefined && values.autocomplete === undefined) return err(M.texts.usage), S.exit.usage
+    const now = await modelsObject()
+    const next: { main_model?: string | null; autocomplete_model?: string | null } = {}
+    if (values.main !== undefined) {
+      const m = now.models.find((x) => x.ref === values.main || x.id === values.main)
+      if (values.main !== "default" && !m) return err(fillPrompt(M.texts.unknown, { model: values.main.slice(0, 80) })), S.exit.usage
+      next.main_model = m ? m.ref : null
+    }
+    if (values.autocomplete !== undefined) {
+      const m = now.models.find((x) => x.ref === values.autocomplete || x.id === values.autocomplete)
+      if (values.autocomplete !== "default" && !m) return err(fillPrompt(M.texts.unknown, { model: values.autocomplete.slice(0, 80) })), S.exit.usage
+      if (m && now.autocomplete.allowed && !now.autocomplete.allowed.includes(m.id)) return err(fillPrompt(M.texts.not_allowed, { model: m.id })), S.exit.usage
+      next.autocomplete_model = m ? m.id : null
+    }
+    saveTerminalModels(next)
+  } else if (values.main !== undefined || values.autocomplete !== undefined) return err(M.texts.usage), S.exit.usage
+  const o = await modelsObject()
+  if (values.json) return console.log(JSON.stringify(o)), 0
+  const said = (what: string, model: string | null, fallback: string) => (model ? fillPrompt(M.texts.set, { what, model }) : fillPrompt(M.texts.unset, { what, fallback }))
+  console.log(said("chat", o.main.model, `${M.texts.fallback_main}${o.main.start ? `: ${o.main.start}` : ""}`))
+  console.log(said("autocomplete", o.autocomplete.model, `${M.texts.fallback_autocomplete}${o.autocomplete.account ? `: ${o.autocomplete.account}` : ""}`))
+  for (const m of o.models) console.log(`  ${m.ref}${m.name !== m.ref && m.name !== m.id ? `  (${m.name})` : ""}${m.for.includes("autocomplete") ? "  — chat, autocomplete" : "  — chat"}`)
+  return 0
+}
+
+/** `lembas terminal …`: the exit status. */
+export async function terminalCommand(args: string[]): Promise<number> {
+  if (args[0] === "models") return modelsCommand(args.slice(1))
+  let values: { window?: string; pane?: string; model?: string; mode?: string; new?: boolean; "terminal-context"?: string }
+  try {
+    values = parseArgs({
+      args,
+      options: { window: { type: "string" }, pane: { type: "string" }, model: { type: "string", short: "m" }, mode: { type: "string" }, new: { type: "boolean" }, "terminal-context": { type: "string" } },
+    }).values
+  } catch (e) {
+    return err(`lembas terminal: ${(e as Error).message.split("\n")[0]}`), S.exit.usage
+  }
+  const env = terminalEnv()
+  if (!env) return err(S.texts.not_terminal), S.exit.usage
+  if (!process.stdin.isTTY || !process.stdout.isTTY) return err(S.texts.no_tty), S.exit.usage
+  const window = windowId(values.window)
+  if (!window) return err(S.texts.no_window), S.exit.usage
+  let mode: "manual" | "auto" | undefined
+  if (values.mode !== undefined) {
+    const m = surfaceMode(values.mode)
+    if ("refused" in m) return err(`lembas terminal: ${m.refused}`), S.exit.usage
+    mode = m.mode
+  }
+  const pane = values.pane !== undefined ? paneId(values.pane) : undefined
+  if (values.pane !== undefined && pane === undefined) return err("lembas terminal: --pane is the pane's number"), S.exit.usage
+  // One display per window: the second refuses in words and changes nothing — before a context
+  // file is read, which would remove it.
+  const hold = holdWindow(window)
+  if ("taken" in hold) return err(fillPrompt(S.texts.taken, { window, pid: String(hold.taken) })), S.exit.taken
+  process.once("exit", () => hold.release())
+  const shown = values["terminal-context"] !== undefined ? contextFromFlag(values["terminal-context"], env) : undefined
+  if (shown && "refused" in shown) return hold.release(), err(shown.refused), S.exit.usage
+  await (await import("../lembas/webui.ts")).refreshWebui({ timeoutMs: 3000 })
+  const { runSurface } = await import("../tui/terminal_surface.tsx")
+  return runSurface({ cwd: process.cwd(), window, terminal: env, ...(pane !== undefined ? { pane } : {}), ...(values.model ? { model: values.model } : {}), ...(mode ? { mode } : {}), ...(values.new ? { fresh: true } : {}), ...(shown ? { terminalContext: shown.context } : {}) }, hold)
+}

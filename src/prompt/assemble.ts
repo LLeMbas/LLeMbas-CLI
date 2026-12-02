@@ -8,6 +8,9 @@ import { render, type Plan } from "../plan/plan.ts"
 import { fillPrompt } from "./fill.ts"
 import defaultSystem from "../../harness/prompts/system/default.md" with { type: "text" }
 import identity from "../../harness/prompts/system/identity.md" with { type: "text" }
+import terminalSystem from "../../harness/prompts/system/terminal.md" with { type: "text" }
+import modeTerminalManual from "../../harness/prompts/modes/terminal_manual.md" with { type: "text" }
+import modeTerminalAuto from "../../harness/prompts/modes/terminal_auto.md" with { type: "text" }
 import blockMemory from "../../harness/prompts/blocks/memory.md" with { type: "text" }
 import blockSkills from "../../harness/prompts/blocks/skills.md" with { type: "text" }
 import blockSkillsEmpty from "../../harness/prompts/blocks/skills-empty.md" with { type: "text" }
@@ -51,6 +54,9 @@ import personalitySocratic from "../../harness/prompts/personality/socratic.md" 
 const BUILTIN: Record<string, string> = {
   "system/default.md": defaultSystem,
   "system/identity.md": identity,
+  "system/terminal.md": terminalSystem,
+  "modes/terminal_manual.md": modeTerminalManual,
+  "modes/terminal_auto.md": modeTerminalAuto,
   "blocks/memory.md": blockMemory,
   "blocks/skills.md": blockSkills,
   "blocks/skills-empty.md": blockSkillsEmpty,
@@ -271,6 +277,9 @@ export interface PromptContext {
   library?: { scope: string }
   /** recall is offered: the tool results carry ids and may be stubs (blocks/context.md, spec 3.0.0). */
   context?: boolean
+  /** Spec 3.13.0 (acp.md, *The terminal's display*): the terminal profile — system/terminal.md in
+   *  place of the base and family texts, no project, the profile's own mode texts. */
+  profile?: "terminal"
 }
 
 const MAX_INSTRUCTION_CHARS = 40_000
@@ -320,6 +329,7 @@ export function assembleSystem(ctx: PromptContext): string {
     plan_tools: ctx.subagent ? "" : PLAN_TOOLS,
     ask_tool: ctx.subagent ? "" : ASK_TOOL,
   }
+  if (ctx.profile === "terminal") return assembleTerminal(ctx, vars)
   const sections: string[] = []
   // Who: the built-in line.
   sections.push(fillPrompt(promptText("system/identity.md"), vars))
@@ -421,8 +431,30 @@ export function assembleSystem(ctx: PromptContext): string {
 /** A permission mode's text (modes/<mode>.md), with the unattended block when nobody can approve
  *  (`refused`: what will be refused, in words): the prompt's own as it was made, and the body of a
  *  note when the mode changes later (session/prefix.ts). */
-export function modeText(mode: Mode, planDir: string, refused?: string): string {
-  const own = fillPrompt(promptText(`modes/${mode}.md`), { plan_dir: planDir })
+/** The system prompt of a session of the terminal's display (spec 3.13.0): who, the profile's
+ *  text, the machine and the model, memory, the skills to read, how results are kept short, the
+ *  mode, and what the person said about themselves. No project: no instruction file, no git, no
+ *  task board, no roster, no MCP server's instructions. */
+function assembleTerminal(ctx: PromptContext, vars: Record<string, string>): string {
+  const sections: string[] = [fillPrompt(promptText("system/identity.md"), vars), promptText(LOOP.terminal.profile.prompt)]
+  sections.push(["<env>", `Platform: ${platform()} ${release()}`, `Model: ${ctx.modelRef}`, "</env>"].join("\n"))
+  if (ctx.memory !== undefined) {
+    sections.push(promptText("blocks/memory.md"))
+    if (ctx.memory) sections.push(ctx.memory)
+  }
+  if (ctx.skills) sections.push(fillPrompt(promptText("blocks/skills.md"), { skills: ctx.skills, manage: "" }).replace(/\n{3,}/g, "\n\n"))
+  if (ctx.context) sections.push(promptText("blocks/context.md"))
+  if (ctx.library) sections.push(fillPrompt(promptText("blocks/library.md"), { knowledge_scope: ctx.library.scope }))
+  sections.push(modeText(ctx.mode, ctx.planDir, ctx.unattended, "terminal"))
+  if (ctx.userInstructions) sections.push(`## How the person you are talking to wants to be helped\n\n${ctx.userInstructions}`)
+  if (ctx.personality) sections.push(`## Personality\n\n${ctx.personality}`)
+  return sections.join("\n\n")
+}
+
+export function modeText(mode: Mode, planDir: string, refused?: string, profile?: "terminal"): string {
+  // The terminal's display has two modes, each with its own text (loop.json terminal.profile.modes).
+  const terminal = profile === "terminal" ? (LOOP.terminal.profile.modes as Record<string, string>)[mode] : undefined
+  const own = fillPrompt(promptText(terminal ?? `modes/${mode}.md`), { plan_dir: planDir })
   return refused ? `${own}\n\n${fillPrompt(promptText("modes/unattended.md"), { plan_dir: planDir, refused })}` : own
 }
 

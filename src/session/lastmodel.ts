@@ -22,14 +22,15 @@ export function startModel(o: { asked?: string; project?: string; directory?: st
   return { model: o.default, from: "default" }
 }
 
-export type SessionKind = "terminal" | "link" | "stdio" | "run" | "scheduled"
+/** `display`: a session of a LLeMbas terminal's display (acp.md, *The terminal's display*). */
+export type SessionKind = "terminal" | "link" | "stdio" | "run" | "scheduled" | "display"
 
 /** Whether something makes the session's model the directory's: a turn a person started, or the
  *  person changing the model — of the main agent, and never in a one-shot run or a session a
  *  schedule opened. `machine`: it happens in a turn the harness started (the turn itself, or a
  *  change made inside it — a model's own settings call is not the person's choice there). */
 export function records(o: { session: SessionKind; agent: "main" | "subagent"; what: "turn" | "change" | "command"; machine?: boolean }): boolean {
-  if (o.agent !== "main" || o.session === "run" || o.session === "scheduled") return false
+  if (o.agent !== "main" || o.session === "run" || o.session === "scheduled" || o.session === "display") return false
   if (o.what === "command") return false
   return o.machine !== true
 }

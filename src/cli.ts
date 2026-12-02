@@ -24,10 +24,16 @@ Usage:
   lembas [-l] [-m model] [--mode M] [-c | -s id]
                                   the TUI (-c continues the last session here, -s resumes one)
   lembas run [options] "…"        one prompt, headless
-  … | lembas complete --shell <bash|zsh|fish> --cwd <dir> [--history <file>] [--timeout-ms n]
+  … | lembas complete --shell <bash|zsh|fish> --cwd <dir> [--history <file>] [--timeout-ms n] [--model id]
                                   the rest of a shell command line (the line so far on stdin),
                                   from your autocomplete model; printed, never run
   lembas models                   list the server's models
+  lembas terminal --window <id> [--pane n] [--terminal-context file] [-m model] [--mode manual|auto] [--new]
+                                  the display of a LLeMbas terminal: what the agent says, beside
+                                  your own pane, where what it runs is typed (started by the
+                                  terminal; it takes its input from the terminal, not from a box)
+  lembas terminal models [--json] | models set [--main <model>|default] [--autocomplete <model>|default]
+                                  the terminal's own chat model and autocomplete model
   lembas sessions [--json]        list recent sessions (--json: one array of {id, title, model,
                                   root, updated}, newest first)
   lembas sessions delete <id>…    delete sessions, here and in the web UI
@@ -289,6 +295,12 @@ async function main() {
   // --json: what a LLeMbas terminal reads to know what this CLI can do for it (harness acp.md,
   // *A terminal as the client*); a CLI from before it prints the bare version here too.
   if (cmd === "--version" || cmd === "-v") return void console.log(argv.includes("--json") ? (await import("./terminal/env.ts")).versionJson() : VERSION)
+
+  // The terminal's display, and the terminal's two models (harness acp.md, *The terminal's display*).
+  if (cmd === "terminal") {
+    const { terminalCommand } = await import("./terminal/cli.ts")
+    process.exit(await terminalCommand(argv.slice(1)))
+  }
 
   // A shell line completed, for a LLeMbas terminal: one request with the login, nothing else read.
   if (cmd === "complete") {

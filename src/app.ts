@@ -6,6 +6,7 @@ import { capacityRefusal, capacityBeside } from "./session/capacity.ts"
 import { jobRegistry, type Job, type JobRegistry, type SubagentHandle } from "./jobs/registry.ts"
 import { MARKS, shownLine } from "./jobs/note.ts"
 import { fillDescription, LOOP, TOOL_SPECS } from "./harness.ts"
+import { fillPrompt } from "./prompt/fill.ts"
 import { duration } from "./duration.ts"
 import { createWorktree, finishWorktree, type Worktree } from "./git/worktree.ts"
 import { boardSummary } from "./project/board.ts"
@@ -30,6 +31,7 @@ import type { Client, ResolvedModel } from "./provider/types.ts"
 import { modelTitle, firstReply, promptTitle } from "./session/title.ts"
 import { Turns } from "./session/turns.ts"
 import { TerminalSession } from "./terminal/session.ts"
+import { emptySeen, type Seen } from "./terminal/increment.ts"
 import { outstanding, type Outstanding } from "./session/outstanding.ts"
 import { Snapshots } from "./git/snapshot.ts"
 import { CWD_META, REMOTE_META, SCHEDULED_META, SCHEDULED_MODEL_META, Store } from "./session/store.ts"
@@ -96,6 +98,10 @@ export interface AppOptions {
    *  given by the TUI and `lembas run` only — never for a session on the link or an editor's —
    *  and only when LLEMBAS_TTY is set. Absent: nothing of it applies. */
   terminal?: import("./terminal/env.ts").TerminalEnv
+  /** The terminal's display (harness acp.md, *The terminal's display*): the session is offered
+   *  the terminal profile's tools and no other, reads no project, has two modes, and gives its
+   *  model only what is new of each context. `pane`: the person's pane, as the terminal named it. */
+  surface?: { pane?: number }
 }
 
 const UNATTENDED: Record<Mode, string | undefined> = {
@@ -259,6 +265,11 @@ export const SUBAGENT_ONLY = new Set(Object.values(TOOL_SPECS).filter((t) => t.o
 /** Spec 3.4.0: tools the spec offers to the main agent only (`offered: main`): never a subagent's. */
 export const MAIN_ONLY_TOOLS = new Set(Object.values(TOOL_SPECS).filter((t) => t.offered === "main").map((t) => t.name))
 
+/** session_meta keys of a display's session: what its model has been given of the terminal, and
+ *  a typed command it was still waiting for. */
+const SEEN_META = "terminal_seen"
+const PENDING_META = "terminal_pending"
+
 const MODE_RANK: Record<Mode, number> = { auto: 0, edit: 1, manual: 2, plan: 3 }
 export function stricterMode(a: Mode | undefined, b: Mode): Mode {
   return a !== undefined && MODE_RANK[a] > MODE_RANK[b] ? a : b
@@ -266,7 +277,8 @@ export function stricterMode(a: Mode | undefined, b: Mode): Mode {
 
 export function createApp(o: AppOptions): App {
   const project = findProject(o.cwd)
-  const trust = trustOf(project.root)
+  // The terminal's display reads no project: nothing of the directory it was started in counts.
+  const trust = o.surface ? undefined : trustOf(project.root)
   const trusted = trust === "trusted"
   const loaded = loadConfig({ projectConfigDir: project.dir, trusted })
   // The login's models as the interactive-only rules read them (harness interactive.md).
@@ -278,7 +290,7 @@ export function createApp(o: AppOptions): App {
   const start = startModel({
     asked: o.model,
     project: projectModel,
-    directory: o.model || projectModel ? undefined : lastModel(o.cwd),
+    directory: o.model || projectModel || o.surface ? undefined : lastModel(o.cwd),
     global: projectModel ? undefined : loaded.config.model,
     // Scheduled work skips an interactive-only directory's model as it skips one no longer served.
     served: listed().filter((m) => !(o.automated && m.interactive_only)).map((m) => m.id),
@@ -289,7 +301,7 @@ export function createApp(o: AppOptions): App {
   const notAutomated = (m: ResolvedModel): string | undefined => (m.spec.interactive_only === true ? scheduledRefusal(m.ref, [{ id: m.ref, interactive_only: true }]) : undefined)
   if (automated && notAutomated(model)) throw new InteractiveOnlyError(notAutomated(model))
   // An untrusted project is read-only: plan mode, and its own config is ignored.
-  let mode: Mode = o.mode ?? loaded.config.mode ?? "manual"
+  let mode: Mode = o.mode ?? (o.surface ? "manual" : loaded.config.mode) ?? "manual"
   if (trust === "readonly") mode = "plan"
   // `effort:` in config when this model offers that level, else the model's own start level
   // (harness models/schema.json `levels`).
@@ -392,6 +404,20 @@ export function createApp(o: AppOptions): App {
   }
   // A LLeMbas terminal's own session: the context the person sends from a pane, and that pane.
   const terminal = o.terminal ? new TerminalSession(o.terminal, project.root) : undefined
+  const PROFILE = o.surface ? new Set<string>(LOOP.terminal.profile.tools) : undefined
+  if (terminal && o.surface) {
+    if (o.surface.pane !== undefined) terminal.setPane(o.surface.pane, o.cwd)
+    // What the model has been given of the terminal, kept with the session (context.md §12).
+    let held = emptySeen()
+    terminal.seen = {
+      load: () => (store && engine.sessionId ? (store.meta<Seen>(engine.sessionId, SEEN_META) ?? emptySeen()) : held),
+      save: (v) => (store && engine.sessionId ? store.setMeta(engine.sessionId, SEEN_META, v) : void (held = v)),
+    }
+  }
+  /** A command typed into the pane that this session waits for; cleared when the call has its answer. */
+  const pendingRun = (command: string, pane: number, done: boolean) => {
+    if (store && engine.sessionId) store.setMeta(engine.sessionId, PENDING_META, done ? null : { command, pane })
+  }
   const baseToolCtx = () => ({
     root: project.root,
     cwd: o.cwd,
@@ -421,7 +447,7 @@ export function createApp(o: AppOptions): App {
    *  personality; a worktree subagent reads its own checkout's instruction files. */
   type Source = { files: { path: string; text: string; chain?: true }[]; memory?: string; personality?: string; userInstructions?: string; instance?: { name: string; instructions: string }; mcp: Record<string, string> }
   const changing = (subagent?: boolean, at?: { cwd: string; root: string }): Changing => {
-    const files = instructionFiles(at?.cwd ?? o.cwd, at?.root ?? project.root, loaded.instructions)
+    const files = o.surface ? [] : instructionFiles(at?.cwd ?? o.cwd, at?.root ?? project.root, loaded.instructions)
     const p = subagent ? {} : personalityOf(personal())
     const src: Source = {
       files,
@@ -468,12 +494,13 @@ export function createApp(o: AppOptions): App {
       library: libraryBlock(),
       context: subagent ? subagent.recall : true,
       ...(member ? { member } : {}),
+      ...(o.surface ? { profile: "terminal" as const } : {}),
       // The lead's prompt says how to lead whenever the team tools are offered (team.md §10).
       teamLead: !subagent && teamRt.team.offered,
     })
   }
   /** A mode's text for a note, as the prompt would have it. */
-  const modeNote = (m: Mode) => modeText(m, planDir, o.unattended ? UNATTENDED[m] : undefined)
+  const modeNote = (m: Mode) => modeText(m, planDir, o.unattended ? UNATTENDED[m] : undefined, o.surface ? "terminal" : undefined)
   // The other configured models, for the task tool's `model`, or a switch.
   const roster = (current: string) =>
     loaded.refs
@@ -489,7 +516,7 @@ export function createApp(o: AppOptions): App {
   // own. Only its final reply goes back; its tool lines are shown under the task line.
   const agentList = agents(trusted ? project.dir : undefined, loaded.warnings)
   const offered = BUILTIN_TOOLS.filter(
-    (t) => (memoryOn || t.name !== "memory") && (settingsTool !== "off" || t.name !== "settings") && !(lembasLibrary && SERVER_MEMORY.has(t.name)) && !SUBAGENT_ONLY.has(t.name),
+    (t) => (memoryOn || t.name !== "memory") && (settingsTool !== "off" || t.name !== "settings") && !(lembasLibrary && SERVER_MEMORY.has(t.name)) && !SUBAGENT_ONLY.has(t.name) && (!PROFILE || PROFILE.has(t.name)),
   )
   // The spec's descriptions carry the facts LLeMbas CLI fills in itself (harness/README.md).
   const inWords = (sec: number) => (sec % 60 === 0 ? `${sec / 60} minute${sec === 60 ? "" : "s"}` : `${sec} seconds`)
@@ -506,6 +533,8 @@ export function createApp(o: AppOptions): App {
   // any other with variables is filled here, and one with none given fails rather than reach the
   // model with a literal `{{name}}`.
   const tools: Tool[] = offered.map((t) => {
+    // The display has no bash to send the model to: terminal_run's description says nothing of it.
+    if (PROFILE && t.name === "terminal_run") return { ...t, description: fillDescription(TOOL_SPECS.terminal_run!.description, { elsewhere: "", wait: String(LOOP.terminal.run.wait_seconds) }) }
     if (!TOOL_SPECS[t.name]?.variables || (t.vars && !vars[t.name])) return t
     const v = vars[t.name] ?? {}
     return { ...t, description: fillDescription(t.description, v), vars: { ...t.vars, ...v } }
@@ -788,7 +817,7 @@ export function createApp(o: AppOptions): App {
       jobs: { registry, owner: baseOwner },
       team: { get runtime() { return teamRt }, as: TEAM.names.lead },
       // The main agent's alone (the spec's `offered: main`): a subagent's context has none.
-      ...(terminal ? { terminal: { executable: terminal.executable, pane: () => terminal.pane() } } : {}),
+      ...(terminal ? { terminal: { executable: terminal.executable, pane: () => terminal.pane(), status: () => terminal.status(), typed: (c: string) => terminal.typed(c), pending: (c: string, p: number, done: boolean) => pendingRun(c, p, done) } } : {}),
     },
     system: (m, current, plan, ch) => system(m, current, ch, undefined, undefined, plan),
     team: {
@@ -809,7 +838,7 @@ export function createApp(o: AppOptions): App {
     persistRule: trusted ? (rule) => persistProjectRule(project, rule) : undefined,
     forgetRule: trusted ? (rule) => forgetProjectRule(project, rule) : undefined,
     // subagents: false — no task tool, and no team (team.md §2).
-    spawn: loaded.config.subagents === false ? undefined : spawn,
+    spawn: loaded.config.subagents === false || o.surface ? undefined : spawn,
   })
 
   // The session's team (spec 3.2.0, team.md): its size from the configuration (the cap the global
@@ -831,7 +860,7 @@ export function createApp(o: AppOptions): App {
       min: teamSize.min ?? loaded.config.agents?.min,
       max: teamSize.max ?? loaded.config.agents?.max,
       cap: loaded.config.agents?.cap,
-      subagents: loaded.config.subagents !== false,
+      subagents: loaded.config.subagents !== false && !o.surface,
       model: engine.model.ref,
       capacity: capacityOf,
       models: usableModels,
@@ -892,7 +921,9 @@ export function createApp(o: AppOptions): App {
   let mcpNames = new Set<string>()
   const syncMcp = () => {
     const kept = tools.filter((t) => !t.name.startsWith("mcp__") && !mcpNames.has(t.name))
-    const fresh = mcp.tools()
+    // The terminal profile: of what the servers offer, only what the profile names (the
+    // account's memory); no other MCP tool.
+    const fresh = mcp.tools().filter((t) => !PROFILE || PROFILE.has(t.name))
     mcpNames = new Set(fresh.map((t) => t.name))
     tools.splice(0, tools.length, ...kept, ...fresh)
   }
@@ -991,7 +1022,7 @@ export function createApp(o: AppOptions): App {
   const snapshots = o.snapshots === false ? undefined : new Snapshots(project.root, project.gitRoot)
   engine.busyInput = loaded.config.busy_input ?? "steer"
   const turns = new Turns(engine, snapshots, store)
-  if (terminal) turns.attach = () => [terminal.take()].filter((b): b is string => b !== undefined)
+  if (terminal) turns.attach = () => terminal.takeAll()
   // By provider for an instance's models (`deepseek/deepseek-flash`), src/provider/refs.ts.
   const modelRefs = () => loaded.refs.map((r) => r.ref)
   /** Where a background call that would use `m` goes when `m` is interactive-only (harness
@@ -1274,6 +1305,17 @@ export function createApp(o: AppOptions): App {
       }
       if (engine.messages.length) terminal?.reset()
       engine.resume(id, store.context(id))
+      // The display was closed while a typed command had not been seen to end (acp.md, *One
+      // conversation per terminal window*): said here, and to the model with the next question.
+      if (o.surface && terminal) {
+        const left = store.meta<{ command: string; pane: number } | null>(id, PENDING_META)
+        if (left && typeof left.command === "string") {
+          const X = LOOP.terminal.surface.texts
+          store.setMeta(id, PENDING_META, null)
+          bus.emit({ type: "notice", level: "warn", message: fillPrompt(X.unfinished, { pane: String(left.pane), command: left.command }) })
+          terminal.note(fillPrompt(X.unfinished_note, { command: left.command }))
+        }
+      }
       // …and it is on its own model again, as it was — not on what a new session here would
       // start on. One with no model kept leaves an interactive-only model for the start order's
       // next that scheduled work may use.

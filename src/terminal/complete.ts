@@ -13,6 +13,7 @@ import { RpcError } from "../acp/rpc.ts"
 import { LOOP } from "../harness.ts"
 import { fillPrompt } from "../prompt/fill.ts"
 import { ESCAPES, saidDir } from "./context.ts"
+import { completeModel, terminalModels } from "./models.ts"
 
 const C = LOOP.terminal.complete
 const TX = C.texts
@@ -117,13 +118,15 @@ export interface CompleteIO {
   err(line: string): void
   /** The login, when the test gives its own. */
   login?: Login | undefined
+  /** The terminal's autocomplete model, when the test gives its own (null: none chosen). */
+  choice?: string | null
 }
 
 /** `lembas complete …`: the exit status. */
 export async function completeCommand(args: string[], io: CompleteIO): Promise<number> {
-  let values: { shell?: string; cwd?: string; history?: string; "timeout-ms"?: string }
+  let values: { shell?: string; cwd?: string; history?: string; "timeout-ms"?: string; model?: string }
   try {
-    values = parseArgs({ args, options: { shell: { type: "string" }, cwd: { type: "string" }, history: { type: "string" }, "timeout-ms": { type: "string" } } }).values
+    values = parseArgs({ args, options: { shell: { type: "string" }, cwd: { type: "string" }, history: { type: "string" }, "timeout-ms": { type: "string" }, model: { type: "string" } } }).values
   } catch (e) {
     io.err(`lembas complete: ${(e as Error).message.split("\n")[0]}`)
     io.err(TX.usage)
@@ -143,10 +146,13 @@ export async function completeCommand(args: string[], io: CompleteIO): Promise<n
   const login = "login" in io ? io.login : currentLogin()
   if (!login) return io.err(`lembas complete: ${NOT_LOGGED_IN}`), 1
   const history = values.history ? recentCommands(readHistoryTail(resolve(values.history)), values.shell) : []
+  // The terminal's own autocomplete model (acp.md, *The terminal's two models*): the quick
+  // switch, else the person's choice for the terminal; with neither the server decides.
+  const { model } = completeModel({ quick: values.model, choice: "choice" in io ? io.choice : terminalModels().autocomplete_model })
   const abort = new AbortController()
   const timer = setTimeout(() => abort.abort(), timeout)
   try {
-    const r = await completeOnServer(login, { prefix: shellPrompt({ shell: values.shell, cwd: resolve(values.cwd), line, history }), suffix: "", language: values.shell, max_tokens: C.max_tokens }, abort.signal)
+    const r = await completeOnServer(login, { prefix: shellPrompt({ shell: values.shell, cwd: resolve(values.cwd), line, history }), suffix: "", language: values.shell, max_tokens: C.max_tokens, ...(model ? { model } : {}) }, abort.signal)
     io.out(suggestion(r.text, line))
     return 0
   } catch (e) {

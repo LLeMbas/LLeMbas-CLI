@@ -75,7 +75,7 @@ test("a context file is read once and removed", () => {
 })
 
 test("a file that is read is removed whatever it holds: a wrong version, not JSON, too large", () => {
-  for (const [content, reason] of [[{ version: 2, blocks: [{ command: "ls" }] }, "version"], ["not json", "not_json"], [{ version: 1 }, "empty"]] as const) {
+  for (const [content, reason] of [[{ version: 3, blocks: [{ command: "ls" }] }, "version"], ["not json", "not_json"], [{ version: 1 }, "empty"]] as const) {
     const f = contextFile(content)
     expect(refusal(() => parseContext(takeFile(f)))).toBe(reason)
     expect(existsSync(f)).toBe(false)
@@ -269,10 +269,14 @@ test("terminal_run asks every time — once, never always — and types into the
   expect(asked[0]!.decision).toEqual({ action: "ask", reason: "typed into your terminal, pane 7, and entered there: asked every time", always: [] })
   expect(asked[0]!.purpose).toBe("to see what changed in your shell")
   expect(app.engine.ownRules).toEqual([])
-  const calls = p.calls()
+  // Before each command is typed the pane is looked at (never typed at a password prompt).
+  const all = p.calls()
+  expect(all[0]!.argv.slice(0, 2)).toEqual(["cli", "get-text"])
+  const calls = [...all.filter((c) => c.argv[1] === "send-text"), all[all.length - 1]!]
   expect(calls[0]).toEqual({ argv: ["cli", "send-text", "--pane-id", "7", "--no-paste"], stdin: "git status\r" })
   expect(calls[1]).toEqual({ argv: ["cli", "send-text", "--pane-id", "7", "--no-paste"], stdin: "git status\r" })
-  // The answer says it was typed, never what it printed.
+  // No status record for the pane (a shell without the integration): the answer says it was
+  // typed, never what it printed.
   expect(toolResult(fake!.requests[1], "c1")).toContain("Typed into pane 7 of the person's terminal and entered: git status")
   expect(toolResult(fake!.requests[1], "c1")).not.toContain("nothing to commit")
   // terminal_read is not asked about (the person showed that pane), and its text is wrapped.
@@ -291,7 +295,7 @@ test("what bash would refuse is refused: the hardline in auto mode, a written de
   expect(toolResult(fake!.requests[1], "c1")).toMatch(/\nDenied: refused: .*hardline rule/)
   // Auto mode: an ordinary command follows bash — typed without asking.
   expect(toolResult(fake!.requests[2], "c2")).toContain("Typed into pane 7")
-  expect(p.calls().map((c) => c.stdin)).toEqual(["npm test\r"])
+  expect(p.calls().filter((c) => c.argv[1] === "send-text").map((c) => c.stdin)).toEqual(["npm test\r"])
   fake!.stop()
 
   dir = setup([{ chunks: [call("c1", "npm install")] }, { chunks: [delta({ content: "ok" }, "stop")] }])
@@ -299,7 +303,7 @@ test("what bash would refuse is refused: the hardline in auto mode, a written de
   app.terminal!.receive(contextFile())
   await app.turns.prompt("go")
   expect(toolResult(fake!.requests[1], "c1")).toMatch(/\nDenied: plan mode/)
-  expect(p.calls()).toHaveLength(1)
+  expect(p.calls().filter((c) => c.argv[1] === "send-text")).toHaveLength(1)
 })
 
 test("a command that is not one plain line is not typed; a program that fails or is gone is said in words", async () => {
@@ -310,8 +314,9 @@ test("a command that is not one plain line is not typed; a program that fails or
   app.terminal!.receive(contextFile())
   await app.turns.prompt("go")
   expect(toolResult(fake!.requests[1], "c1")).toContain(LOOP.terminal.tools.texts.control)
-  expect(toolResult(fake!.requests[2], "c2")).toContain("The terminal refused (send-text): pane 7 not found")
-  expect(bad.calls().map((c) => c.stdin)).toEqual(["ls\r"])
+  // The pane cannot be looked at, so nothing is typed into it.
+  expect(toolResult(fake!.requests[2], "c2")).toContain("The terminal refused (get-text): pane 7 not found")
+  expect(bad.calls().filter((c) => c.argv[1] === "send-text")).toEqual([])
   fake!.stop()
 
   dir = setup([{ chunks: [toolCall(0, "c1", "terminal_read", "{}")] }, { chunks: [delta({ content: "ok" }, "stop")] }])
@@ -422,7 +427,8 @@ test("the state is published whole on start, then only what changed, and emptied
   expect(written).toHaveLength(3)
   expect(last).toEqual([clearVars()])
   expect(Object.values(decode(last[0]!)).every((v) => v === "")).toBe(true)
-  expect(Object.keys(decode(last[0]!))).toEqual(LOOP.terminal.state.vars)
+  // The TUI publishes the vars of contract 1 and no other: the display's two are the display's.
+  expect(Object.keys(decode(last[0]!))).toEqual(LOOP.terminal.state.vars.filter((v) => !LOOP.terminal.state.surface_vars.includes(v)))
 })
 
 test("user vars are written only in a LLeMbas terminal, to a terminal, with no multiplexer in between", () => {
@@ -451,7 +457,7 @@ test("user vars are written only in a LLeMbas terminal, to a terminal, with no m
 test("--version --json says the contract and its parts on one line", () => {
   const line = versionJson()
   expect(line).not.toContain("\n")
-  expect(JSON.parse(line)).toEqual({ name: "lembas", version: expect.any(String), harness_spec: "3.12.0", terminal_contract: 1, capabilities: ["terminal_state", "terminal_context", "terminal_tools", "complete_shell"] })
+  expect(JSON.parse(line)).toEqual({ name: "lembas", version: expect.any(String), harness_spec: "3.13.0", terminal_contract: 2, capabilities: ["terminal_state", "terminal_context", "terminal_tools", "complete_shell", "terminal_surface", "terminal_await", "terminal_context_2", "terminal_models"] })
 })
 
 // ── lembas complete --shell ─────────────────────────────────────────────────────────────────
@@ -569,7 +575,7 @@ test("lembas --version is unchanged; --version --json is one object; run --termi
   expect(plain.out).toMatch(/^\d+\.\d+\.\d+\S*\n$/)
   const json = cli(["--version", "--json"], {})
   expect(json.status).toBe(0)
-  expect(JSON.parse(json.out)).toMatchObject({ name: "lembas", version: plain.out.trim(), terminal_contract: 1 })
+  expect(JSON.parse(json.out)).toMatchObject({ name: "lembas", version: plain.out.trim(), terminal_contract: 2 })
   expect(json.out.trimEnd()).not.toContain("\n")
   // Outside a LLeMbas terminal: refused in words before anything starts, the file left alone.
   const f = contextFile()
@@ -581,7 +587,7 @@ test("lembas --version is unchanged; --version --json is one object; run --termi
   writeFileSync(f, JSON.stringify({ version: 9, blocks: [] }))
   const bad = cli(["run", "--terminal-context", f, "why did it fail?"], { LLEMBAS_TTY: "1.0.0" })
   expect(bad.status).toBe(2)
-  expect(bad.err).toContain("the file is version 9 of the format, and this LLeMbas CLI reads version 1")
+  expect(bad.err).toContain("the file is version 9 of the format, and this LLeMbas CLI reads versions 1 and 2")
   expect(existsSync(f)).toBe(false)
   // The sessions a terminal offers to resume: one array on one line, each with an id.
   const listed = cli(["sessions", "--json"], {})

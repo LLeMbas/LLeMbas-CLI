@@ -279,7 +279,7 @@ function EndLine(p: { item: Extract<Item, { kind: "end" }> }) {
 }
 
 /** One item as the full transcript draws it. */
-function ItemRow(p: { item: Item; compact?: boolean }) {
+export function ItemRow(p: { item: Item; compact?: boolean }) {
   const { view } = useTui()
   const item = p.item
   return (

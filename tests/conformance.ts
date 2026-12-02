@@ -7,6 +7,11 @@ import { contextPercent, plainValue, stateOf, userVar } from "../src/terminal/us
 import { chip, judgeFile, parseContext, terminalBlock, TerminalContextError } from "../src/terminal/context.ts"
 import { readArgv, readLines, readResult, sendArgv, typedCommand } from "../src/terminal/pane.ts"
 import { recentCommands, shellPrompt, suggestion, typedLine, type Shell } from "../src/terminal/complete.ts"
+import { SurfaceInput, surfaceMode, type Expecting } from "../src/terminal/input.ts"
+import { asked, judgeAwait, parseStatus, ready, runAnswer, statusDir, statusFile, type RunOutcome } from "../src/terminal/status.ts"
+import { emptySeen, increment, typedByAgent } from "../src/terminal/increment.ts"
+import { completeModel, displayModel } from "../src/terminal/models.ts"
+import { headerLine } from "../src/terminal/surface.ts"
 import { BUILTIN_HARDLINE, hardlineCommand, plainCommands } from "../src/permission/hardline.ts"
 import { splitCommand, words } from "../src/permission/bash.ts"
 import { prefix } from "../src/permission/arity.ts"
@@ -131,6 +136,33 @@ export const AREAS: Record<string, (c: Case) => unknown> = {
     if (c.kind === "history") return { commands: recentCommands(c.text as string, c.shell as Shell, c.max as number | undefined) }
     if (c.kind === "line") return { line: typedLine(c.stdin as string) ?? null }
     if (c.kind === "suggestion") return { text: suggestion(c.text as string, c.line as string) }
+    // Spec 3.13.0, contract 2: the terminal's display.
+    if (c.kind === "input") {
+      const input = new SurfaceInput()
+      return (c.reads as string[]).map((r) => input.feed(r, (c.expecting ?? {}) as Expecting))
+    }
+    if (c.kind === "mode") return surfaceMode(c.asked as string)
+    if (c.kind === "status") return parseStatus(c.text as string) ?? null
+    if (c.kind === "ready") return ready({ record: c.record ? parseStatus(c.record as string) : undefined, paneText: (c.pane_text ?? "") as string, atPrompt: c.at_prompt === true })
+    if (c.kind === "await") return judgeAwait(c.before ? parseStatus(c.before as string) : undefined, c.now ? parseStatus(c.now as string) : undefined) ?? null
+    if (c.kind === "asked") return asked(c.pane_text as string) ?? null
+    if (c.kind === "answer") {
+      const a = runAnswer({ pane: c.pane as number, command: c.command as string, outcome: c.outcome as RunOutcome, ...(c.pane_text !== undefined ? { paneText: c.pane_text as string } : {}) })
+      return a
+    }
+    if (c.kind === "increment") {
+      let seen = emptySeen()
+      for (const cmd of (c.typed ?? []) as string[]) seen = typedByAgent(seen, cmd)
+      return (c.files as unknown[]).map((f) => {
+        const r = increment(parseContext(JSON.stringify(f)), seen)
+        seen = r.seen
+        return r.context ? { block: terminalBlock(r.context, c.root as string, c.home as string), chip: chip(r.context) } : { block: null, chip: chip({ blocks: [], dropped: 0, increment: { seen: 0, first: false } }) }
+      })
+    }
+    if (c.kind === "profile") return { offered: LOOP.terminal.profile.tools.includes(c.tool as string) }
+    if (c.kind === "model") return c.which === "autocomplete" ? completeModel({ quick: c.quick as string | undefined, choice: (c.choice ?? null) as string | null }) : displayModel({ quick: c.quick as string | undefined, choice: (c.choice ?? null) as string | null, served: (c.served ?? []) as string[] })
+    if (c.kind === "header") return headerLine(c.parts as { model: string; mode: string; state: string; percent: string }, c.width as number)
+    if (c.kind === "status_dir") return statusFile(statusDir(c.env as Record<string, string>, c.home as string), c.pane as number)
     throw new Error(`terminal: unknown kind ${String(c.kind)}`)
   },
   // LLeMbas connection 1 (harness/connection.md; src/lembas/connection.ts).

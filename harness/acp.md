@@ -1403,7 +1403,7 @@ pane; the display reads them as a terminal program reads keys (`kind: input`):
 | Bytes | Meaning |
 |---|---|
 | `ESC [ 200 ~` … `ESC [ 201 ~` then `CR` | **A question**: the pasted text, its ends trimmed, is the person's message. While a turn runs it is words added to that turn. While a question card is open it is the answer to it. |
-| `/` name [`SP` argument] `CR`, plain bytes at the start of a line | **A command line**, one of `surface.commands`; any other name is ignored. |
+| `/` name [`SP` argument] `CR`, whole in one write | **A command line**, one of `surface.commands`; any other name is ignored. |
 | one of `y` `a` `n`, or `ESC` alone, while an approval is open | allow once · allow always (where the card offers it) · deny |
 | `1`…`9`, `n` or `ESC` alone, while a question is open | choose that option · skip the question |
 | `ETX` (U+0003, Ctrl+C) | stop the turn that runs; nothing when none does |
@@ -1413,16 +1413,18 @@ pane; the display reads them as a terminal program reads keys (`kind: input`):
 - **The sequence a terminal sends for a question is one write**: optionally
   `/terminal-context <file>` and `CR`, then the bracketed paste and `CR` — the same bytes as in
   contract 1.
-- **Nothing typed by accident reaches the model.** Only a bracketed paste is ever a message.
-  Keys typed into the pane are no message, whatever they spell; a line is a command only when it
-  **begins** with `/` at the start of a line, holds no control character, is at most
-  `surface.line_max_chars` long and names a known command — a `/` after other keys is not a
-  command, and the line it is in is dropped at its `CR`. A paste is never a command, whatever it
-  begins with: `/etc/hosts is empty, why?` is a question.
+- **Nothing typed by accident reaches the model, and nothing typed is a command.** Only a
+  bracketed paste is ever a message. **A command line counts only when it arrives whole in one
+  write** — from its `/` to its `CR`, at the very start of what was written or directly after a
+  `CR` or a paste in it — holds no control character, is at most `surface.line_max_bytes` long
+  and names a known command. Keys arrive one at a time, so keys typed into the pane never make
+  a command, whatever they spell; a terminal's write does. A paste is never a command, whatever
+  it begins with: `/etc/hosts is empty, why?` is a question.
 - **A paste without its `CR` is not sent**: it waits for the `CR` and is dropped by any other
-  key. A paste longer than `surface.paste_max_bytes` is cut there.
-- **The keys count only when they are expected** — an approval or a question is open and no
-  command line is being typed. `a` where the card offers no "always" (a command typed into the
+  key or command line (an escape sequence — a terminal's own reply — does not drop it). A paste longer than `surface.paste_max_bytes` is cut there.
+- **The keys count only when they are expected** — an approval or a question is open — **and
+  only alone**: a key is one character that is all of what was written. A character among others
+  is nothing. `a` where the card offers no "always" (a command typed into the
   pane: once, never always) is said so and decides nothing.
 - **A message while an approval is open** is not sent and not kept: the display says to answer
   first (`texts.answer_first`).

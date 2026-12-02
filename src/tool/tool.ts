@@ -97,7 +97,16 @@ export interface ToolContext {
   /** A LLeMbas terminal's own session (harness acp.md, *A terminal as the client*): the terminal's
    *  command-line program and the pane the person showed last — undefined until they sent a
    *  context naming one. Absent: not such a session, and terminal_run and terminal_read are not offered. */
-  terminal?: { executable?: string; pane(): { pane: number; cwd?: string } | undefined }
+  terminal?: {
+    executable?: string
+    pane(): { pane: number; cwd?: string } | undefined
+    /** The pane's status record now (acp.md, *A command typed, and how it ended*). */
+    status?(): import("../terminal/status.ts").StatusRecord | undefined
+    /** A command was typed and the pane's text for it answered. */
+    typed?(command: string): void
+    /** A command was typed and is being waited for; `done` once the call has its answer. */
+    pending?(command: string, pane: number, done: boolean): void
+  }
   /** The scope sent on every call to the server's memory (`_meta.lembas.scope`, harness/acp.md
    *  *Memory*): the id of a session the client opened; none for a session of this device's own. */
   libraryScope?: string

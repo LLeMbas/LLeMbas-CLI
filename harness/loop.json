@@ -1267,7 +1267,7 @@
         "line": "# The command line being typed:",
         "no_model": "lembas complete: no autocomplete model is chosen yet — choose one in your settings on the LLeMbas server",
         "timeout": "lembas complete: no suggestion in {{ms}} ms",
-        "usage": "usage: … | lembas complete --shell <bash|zsh|fish> --cwd <dir> [--history <file>] [--timeout-ms <n>]   (the line so far on stdin; the rest of it on stdout)"
+        "usage": "usage: … | lembas complete --shell <bash|zsh|fish> --cwd <dir> [--history <file>] [--timeout-ms <n>] [--model <id>]   (the line so far on stdin; the rest of it on stdout)"
       }
     },
     "surface": {
@@ -1278,7 +1278,7 @@
         "auto"
       ],
       "paste_max_bytes": 65536,
-      "line_max_chars": 4400,
+      "line_max_bytes": 2048,
       "commands": [
         "terminal-context",
         "model",
@@ -1425,7 +1425,11 @@
         "read_exit": " with exit status {{exit}}",
         "fact_running": "still running",
         "fact_waiting": "waiting for you",
-        "fact_typed": "typed"
+        "fact_typed": "typed",
+        "fact_ended": "ended",
+        "fact_ok": "exit 0",
+        "fact_denied": "denied",
+        "fact_failed": "failed"
       }
     },
     "models": {

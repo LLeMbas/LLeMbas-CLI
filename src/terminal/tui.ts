@@ -12,7 +12,7 @@ interface RawOut {
 
 /** Start publishing, or undefined where nothing is published. `stop` empties the vars: through
  *  the renderer while it lives, else straight to the terminal it gave back. */
-export function publishState(app: App, renderer: unknown, out: { isTTY?: boolean; write(s: string): unknown } = process.stdout): { stop(): void } | undefined {
+export function publishState(app: App, renderer: unknown, out: { isTTY?: boolean; write(s: string): unknown } = process.stdout, display?: { ask(): string }): { stop(): void; poke(): void } | undefined {
   const env = app.terminal?.env
   if (!env || env.multiplexed || !out.isTTY) return undefined
   const r = renderer as RawOut
@@ -34,10 +34,12 @@ export function publishState(app: App, renderer: unknown, out: { isTTY?: boolean
       atPrompt: () => app.terminal?.atPrompt === true,
       // The account's month, as the status bar reads it.
       spend: () => import("../lembas/personal.ts").then((m) => m.accountUsage(5000).then((u) => m.spendLabel(u?.usage))),
+      // The terminal's display: it takes a question whenever it is up, and says what it asks.
+      ...(display ? { atPrompt: () => true, ask: display.ask } : {}),
     },
     write,
   )
   if (app.terminal) app.terminal.onPrompt = () => pub.poke()
   pub.start(app.bus)
-  return { stop: () => pub.stop(write) }
+  return { stop: () => pub.stop(write), poke: () => pub.poke() }
 }

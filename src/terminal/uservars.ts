@@ -61,7 +61,13 @@ export interface StateSource {
   atPrompt?(): boolean
   /** The account's month, as the status bar says it; "" when the server gives none. */
   spend?(): Promise<string>
+  /** The terminal's display (acp.md, *What the display publishes*): what is asked of the person
+   *  now, one line, "" when nothing is. Present: the two vars of the display are published too. */
+  ask?(): string
 }
+
+/** The vars a publisher writes: the display's two only from the display. */
+export const varsFor = (display: boolean): readonly string[] => (display ? S.vars : S.vars.filter((v) => !(S.surface_vars as string[]).includes(v)))
 
 /** Publishes the state as it changes. `write` sends bytes to the terminal. */
 export class StatePublisher {
@@ -141,6 +147,8 @@ export class StatePublisher {
       lembas_context: contextPercent(this.used, this.total),
       lembas_tokens: this.used === undefined ? "" : String(Math.max(0, Math.round(this.used))),
       lembas_spend: this.spend,
+      lembas_surface: s.ask ? S.surface : "",
+      lembas_ask: s.ask ? s.ask() : "",
     } as Values
   }
 
@@ -154,7 +162,7 @@ export class StatePublisher {
     } catch {
       return
     }
-    for (const name of S.vars) {
+    for (const name of varsFor(this.src.ask !== undefined)) {
       const v = plainValue(now[name as StateVar])
       if (this.sent.get(name) === v) continue
       this.sent.set(name, v)
@@ -178,11 +186,11 @@ export class StatePublisher {
     if (this.timer) clearTimeout(this.timer)
     if (this.poll) clearInterval(this.poll)
     if (write) this.write = write
-    this.send(clearVars())
+    this.send(clearVars(this.src.ask !== undefined))
   }
 }
 
 /** Every var set to the empty value. */
-export function clearVars(): string {
-  return S.vars.map((n) => userVar(n, "")).join("")
+export function clearVars(display = false): string {
+  return varsFor(display).map((n) => userVar(n, "")).join("")
 }

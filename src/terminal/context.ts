@@ -33,6 +33,10 @@ export interface Block {
   output?: string
   /** Lines of the output left out at its start. */
   elided?: number
+  /** Context version 2: the terminal's number for this command, the same every time it is sent. */
+  seq?: number
+  /** The agent typed this command itself (terminal_run): its output is in that call's result. */
+  yours?: true
 }
 
 export interface TerminalContext {
@@ -43,6 +47,11 @@ export interface TerminalContext {
   /** Blocks left out: the file held more than are kept. */
   dropped: number
   screen?: string
+  /** Context version 2: the machine the pane's shell is on. */
+  host?: string
+  /** The display's session (context.md §12, *What is new*): only what the model has not been
+   *  given — `seen` commands were left out as already given; `first`: the session's first block. */
+  increment?: { seen: number; first: boolean }
 }
 
 // ── where a context file may be ─────────────────────────────────────────────────────────────
@@ -193,15 +202,17 @@ export function parseContext(text: string, limits: Partial<Pick<typeof C, "block
   }
   if (!json || typeof json !== "object" || Array.isArray(json)) throw new TerminalContextError("not_object")
   const f = json as Record<string, unknown>
-  if (f.version !== C.version) {
+  if (!(C.versions as unknown[]).includes(f.version)) {
+    const known = C.versions.join(" and ")
     // Said as the file said it: a number as it is, text in quotes — "1" is not 1.
     const said = typeof f.version === "number" ? String(f.version) : typeof f.version === "string" ? JSON.stringify(plainText(f.version).replace(/\s+/g, " ").slice(0, 20)) : undefined
-    if (said === undefined) throw new TerminalContextError("no_version", { known: String(C.version) })
-    throw new TerminalContextError("version", { version: said, known: String(C.version) })
+    if (said === undefined) throw new TerminalContextError("no_version", { known })
+    throw new TerminalContextError("version", { version: said, known })
   }
   const pane = typeof f.pane === "number" ? paneId(f.pane) : undefined
   const cwd = typeof f.cwd === "string" ? oneLine(f.cwd, C.cwd_max_chars) : ""
   const shell = typeof f.shell === "string" ? oneLine(f.shell, C.shell_max_chars) : ""
+  const host = typeof f.host === "string" ? oneLine(f.host, C.host_max_chars) : ""
   const blocks: Block[] = []
   for (const b of Array.isArray(f.blocks) ? f.blocks : []) {
     if (!b || typeof b !== "object" || Array.isArray(b)) continue
@@ -211,17 +222,21 @@ export function parseContext(text: string, limits: Partial<Pick<typeof C, "block
     const exit = typeof r.exit === "number" && Number.isInteger(r.exit) ? r.exit : null
     const out = typeof r.output === "string" ? plainText(r.output) : ""
     const cut = out ? tail(out, L.output_max_lines, L.output_max_chars) : undefined
-    blocks.push({ command, exit, ...(cut?.text ? { output: cut.text, ...(cut.elided ? { elided: cut.elided } : {}) } : {}) })
+    const seq = typeof r.seq === "number" && Number.isInteger(r.seq) && r.seq >= 0 && r.seq <= C.seq_max ? r.seq : undefined
+    blocks.push({ command, exit, ...(cut?.text ? { output: cut.text, ...(cut.elided ? { elided: cut.elided } : {}) } : {}), ...(seq !== undefined ? { seq } : {}) })
   }
   const dropped = Math.max(0, blocks.length - L.blocks_max)
   const screenText = typeof f.screen === "string" ? plainText(f.screen) : ""
   const screen = screenText ? tail(screenText, L.screen_max_lines, L.screen_max_chars).text : ""
   if (!blocks.length && !screen) throw new TerminalContextError("empty")
+  // A host is said only by version 2 (a file of version 1 that names one is as it always was).
+  const v2 = f.version === 2
   return {
     ...(pane !== undefined ? { pane } : {}),
     ...(cwd ? { cwd } : {}),
     ...(shell ? { shell } : {}),
-    blocks: blocks.slice(-L.blocks_max),
+    ...(host && v2 ? { host } : {}),
+    blocks: blocks.slice(-L.blocks_max).map((b) => (v2 ? b : (({ seq: _seq, ...rest }) => rest)(b))),
     dropped,
     ...(screen ? { screen } : {}),
   }
@@ -246,17 +261,21 @@ export function saidDir(dir: string, root: string, home = homedir()): string {
 
 /** The one block a context becomes in the person's message (context.md §12). */
 export function terminalBlock(c: TerminalContext, root: string, home = homedir()): string {
-  const lines: string[] = [fillPrompt(TX.head, { pane: c.pane !== undefined ? fillPrompt(TX.pane, { pane: String(c.pane) }) : "" })]
+  const lines: string[] = [fillPrompt(c.increment && !c.increment.first ? TX.head_new : TX.head, { pane: c.pane !== undefined ? fillPrompt(TX.pane, { pane: String(c.pane) }) : "" })]
   if (c.shell) lines.push(fillPrompt(TX.shell, { shell: cannotClose(c.shell) }))
+  if (c.host) lines.push(fillPrompt(TX.host, { host: cannotClose(c.host) }))
   if (c.cwd) lines.push(fillPrompt(TX.cwd, { cwd: cannotClose(saidDir(c.cwd, root, home)) }))
-  if (c.blocks.length) {
+  const seen = c.increment?.seen ?? 0
+  if (c.blocks.length || seen) {
     lines.push(TX.commands)
+    if (seen) lines.push(seen === 1 ? TX.seen_one : fillPrompt(TX.seen, { count: String(seen) }))
     if (c.dropped) lines.push(c.dropped === 1 ? TX.left_out_one : fillPrompt(TX.left_out, { count: String(c.dropped) }))
     for (const b of c.blocks) {
       lines.push(b.exit === null ? "<command>" : `<command exit="${b.exit}">`)
       lines.push(`$ ${cannotClose(b.command)}`)
-      if (b.elided) lines.push(b.elided === 1 ? TX.elided_one : fillPrompt(TX.elided, { count: String(b.elided) }))
-      if (b.output) lines.push(cannotClose(b.output))
+      if (b.yours) lines.push(TX.yours)
+      else if (b.elided) lines.push(b.elided === 1 ? TX.elided_one : fillPrompt(TX.elided, { count: String(b.elided) }))
+      if (b.output && !b.yours) lines.push(cannotClose(b.output))
       lines.push("</command>")
     }
   }
@@ -268,6 +287,7 @@ export function terminalBlock(c: TerminalContext, root: string, home = homedir()
 export function chip(c: TerminalContext, o: { next?: boolean; replaced?: boolean } = {}): string {
   const n = c.blocks.length
   const parts = [n === 1 ? TX.chip_command : n > 1 ? fillPrompt(TX.chip_commands, { count: String(n) }) : "", c.screen ? TX.chip_screen : ""].filter(Boolean)
-  const said = fillPrompt(TX.chip, { what: parts.join(TX.chip_and), pane: c.pane !== undefined ? fillPrompt(TX.chip_pane, { pane: String(c.pane) }) : "" })
+  if (c.increment && !parts.length) return TX.chip_nothing
+  const said = fillPrompt(c.increment && !c.increment.first ? TX.chip_new : TX.chip, { what: parts.join(TX.chip_and), pane: c.pane !== undefined ? fillPrompt(TX.chip_pane, { pane: String(c.pane) }) : "" })
   return said + (o.next ? TX.chip_next : "") + (o.replaced ? TX.chip_replaced : "")
 }
