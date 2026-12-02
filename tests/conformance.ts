@@ -12,6 +12,8 @@ import { asked, judgeAwait, parseStatus, ready, runAnswer, statusDir, statusFile
 import { emptySeen, increment, typedByAgent } from "../src/terminal/increment.ts"
 import { completeModel, displayModel } from "../src/terminal/models.ts"
 import { headerLine } from "../src/terminal/surface.ts"
+import { judgePlaced, parseInputMark, placedAnswer, promptFree, ranLine, settle, type PlacedOutcome, type Placement } from "../src/terminal/place.ts"
+import { applyChanges, effective, gate, parsePair, parseStore, SettingsError, storeJson } from "../src/terminal/settings.ts"
 import { BUILTIN_HARDLINE, hardlineCommand, plainCommands } from "../src/permission/hardline.ts"
 import { splitCommand, words } from "../src/permission/bash.ts"
 import { prefix } from "../src/permission/arity.ts"
@@ -123,16 +125,16 @@ export const AREAS: Record<string, (c: Case) => unknown> = {
       const texts = LOOP.terminal.tools.texts as Record<string, string>
       return { refused: Object.keys(texts).find((k) => r.refused === texts[k] || (k === "too_long" && r.refused.startsWith("Not typed: the command is longer"))) }
     }
-    if (c.kind === "argv") return c.tool === "terminal_run" ? sendArgv(c.executable as string, c.pane as number, c.command as string) : readArgv(c.executable as string, c.pane as number, readLines((c.lines ?? undefined) as number | undefined))
+    if (c.kind === "argv") return c.tool === "terminal_run" ? sendArgv(c.executable as string, c.pane as number, c.command as string, c.enter !== false) : readArgv(c.executable as string, c.pane as number, readLines((c.lines ?? undefined) as number | undefined))
     if (c.kind === "read") return { output: readResult(c.pane as number, c.stdout as string, c.lines as number) }
     if (c.kind === "permission") {
       const line = c.line as string
-      const req: PermissionRequest = { permission: "terminal_run", class: "execute", patterns: [line], command: line, paths: ["/project"], typed: "typed into your terminal" }
+      const req: PermissionRequest = { permission: "terminal_run", class: "execute", patterns: [line], command: line, paths: ["/project"], typed: "typed into your terminal", ...(c.placed === true ? { placed: "placed at the person's prompt" } : {}) }
       const rules = [...toRules(DEFAULT_RULES, "default"), ...toRules((c.rules ?? {}) as PermissionConfig, "global")]
       const d = evaluate(req, { mode: c.mode as Mode, rules, hardline: BUILTIN_HARDLINE, root: "/project", planDir: "/project/.agent/plans", projectDir: "/project/.agent" })
       return { action: d.action, always: d.always }
     }
-    if (c.kind === "shell_prompt") return { prefix: shellPrompt({ shell: c.shell as Shell, cwd: c.cwd as string, home: c.home as string, line: c.line as string, history: c.history as string[] | undefined }) }
+    if (c.kind === "shell_prompt") return { prefix: shellPrompt({ shell: c.shell as Shell, ...(c.cwd !== undefined ? { cwd: c.cwd as string } : {}), home: c.home as string, line: c.line as string, history: c.history as string[] | undefined }) }
     if (c.kind === "history") return { commands: recentCommands(c.text as string, c.shell as Shell, c.max as number | undefined) }
     if (c.kind === "line") return { line: typedLine(c.stdin as string) ?? null }
     if (c.kind === "suggestion") return { text: suggestion(c.text as string, c.line as string) }
@@ -163,6 +165,30 @@ export const AREAS: Record<string, (c: Case) => unknown> = {
     if (c.kind === "model") return c.which === "autocomplete" ? completeModel({ quick: c.quick as string | undefined, choice: (c.choice ?? null) as string | null }) : displayModel({ quick: c.quick as string | undefined, choice: (c.choice ?? null) as string | null, served: (c.served ?? []) as string[] })
     if (c.kind === "header") return headerLine(c.parts as { model: string; mode: string; state: string; percent: string }, c.width as number)
     if (c.kind === "status_dir") return statusFile(statusDir(c.env as Record<string, string>, c.home as string), c.pane as number)
+    // Spec 3.14.0, contract 3: a command placed at the prompt, and the terminal's settings.
+    if (c.kind === "placed") return judgePlaced(c.before as { id: string; seq: number }, c.now ? parseStatus(c.now as string) : undefined, c.saw_running === true) ?? null
+    if (c.kind === "settle") return settle(c.placement as Placement, c.now ? parseStatus(c.now as string) : undefined)
+    if (c.kind === "prompt") return promptFree({ record: c.record ? parseStatus(c.record as string) : undefined, input: c.input ? parseInputMark(c.input as string) : undefined, paneText: c.pane_text as string })
+    if (c.kind === "actual") return ranLine({ command: c.command as string, placedText: c.placed_text as string | undefined, ranText: c.ran_text as string | undefined })
+    if (c.kind === "placed_answer") {
+      const a = placedAnswer({ pane: c.pane as number, command: c.command as string, outcome: c.outcome as PlacedOutcome, ...(c.line ? { line: c.line as ReturnType<typeof ranLine> } : {}), ...(c.pane_text !== undefined ? { paneText: c.pane_text as string } : {}) })
+      if (!c.expect_contains) return a
+      for (const part of c.expect_contains as string[]) if (!a.output.includes(part)) throw new Error(`the answer does not say: ${part}\n${a.output}`)
+      return { fact: a.fact, ...(a.exit !== undefined ? { exit: a.exit } : {}) }
+    }
+    if (c.kind === "settings") return effective(parseStore(c.store), c.cwd as string)
+    if (c.kind === "migrate") return storeJson(parseStore(c.file))
+    if (c.kind === "set") {
+      try {
+        const next = applyChanges(parseStore(c.store), c.where === "global" ? { global: true } : { dir: c.where as string }, (c.pairs as string[]).map(parsePair))
+        if (c.expect_order && JSON.stringify(Object.keys(next.directories)) !== JSON.stringify(c.expect_order)) throw new Error(`directories in the order ${Object.keys(next.directories).join(", ")}`)
+        return storeJson(next)
+      } catch (e) {
+        if (e instanceof SettingsError) return { refused: true }
+        throw e
+      }
+    }
+    if (c.kind === "gate") return gate(effective(parseStore(c.store), c.cwd as string)) ?? null
     throw new Error(`terminal: unknown kind ${String(c.kind)}`)
   },
   // LLeMbas connection 1 (harness/connection.md; src/lembas/connection.ts).
