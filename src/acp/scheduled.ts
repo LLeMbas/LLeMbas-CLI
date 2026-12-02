@@ -3,6 +3,7 @@
 // device decides whether (Accept scheduled work, `remote.scheduled`) and how far (the schedule's
 // mode, never wider than Edit unless it says Auto, lowered to remote.max_mode). The pure rules are
 // here, run by the conformance areas `scheduled`, `silent` and `monitor`; agent.ts wires them in.
+import { trackGroup } from "../shutdown.ts"
 import { spawn } from "node:child_process"
 import { createHash } from "node:crypto"
 import { join } from "node:path"
@@ -195,6 +196,7 @@ export function runMonitor(command: string, cwd: string, timeoutS: number, env: 
   const started = Date.now()
   return new Promise((resolve) => {
     const child = spawn("bash", ["-c", `exec 2>&1\n${command}`], { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"], env })
+    trackGroup(child.pid)
     const hash = createHash("sha256")
     const kept: Buffer[] = []
     let keptBytes = 0

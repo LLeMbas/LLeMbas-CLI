@@ -6,6 +6,7 @@
 // decides whether the note goes in mid-turn or starts a turn of its own; a session nobody has open
 // keeps the note on its row until it is resumed. Processes die with this one: on exit every group
 // gets SIGTERM, then SIGKILL, synchronously — an unref'd timer never fires at exit.
+import { trackGroup } from "../shutdown.ts"
 import { spawn, type ChildProcess } from "node:child_process"
 import type { Bus } from "../bus/index.ts"
 import type { Engine } from "../session/engine.ts"
@@ -277,6 +278,7 @@ export class JobRegistry {
     const max = this.runningMax(o.sessionId)
     if (commands.length >= max) throw new Error(`This session already has ${commands.length} background command${commands.length === 1 ? "" : "s"} running (limits.jobs: ${max}). Stop one with job_stop, or wait for one to end.`)
     const child = spawn("bash", ["-c", `exec 2>&1\n${o.command}`], { cwd: o.cwd, detached: true, stdio: ["ignore", "pipe", "pipe"], env: o.env })
+    trackGroup(child.pid)
     return this.adopt({ ...o, child, output: "", read: 0, started: Date.now() })
   }
 

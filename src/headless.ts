@@ -125,12 +125,20 @@ export function renderJson(bus: Bus) {
 /** After the prompt: wait for the jobs it started — their notes start turns of their own, which may
  *  start more — then stop whatever still runs (the spec's lifecycle: nobody is there to ask).
  *  `wait: false` (--no-wait) stops them at once. */
-export async function settleJobs(app: import("./app.ts").App, wait: boolean): Promise<void> {
+export async function settleJobs(app: import("./app.ts").App, wait: boolean, o: { stop?: AbortSignal; say?: (text: string) => void } = {}): Promise<void> {
   const sid = app.jobsSessionId()
-  if (wait) while (app.turns.current || app.registry.running(sid).length) await Bun.sleep(200)
+  if (wait) while (!o.stop?.aborted && (app.turns.current || app.registry.running(sid).length)) await Bun.sleep(200)
+  // Interrupted while a job's own turn runs: that turn is stopped too.
+  if (o.stop?.aborted && app.turns.current) app.engine.cancel()
   // Quietly: a note about a job stopped on the way out would only start a turn nobody reads.
+  const running = app.registry.running(sid)
+  if (running.length && o.stop?.aborted) o.say?.(`stopping ${running.length} background job${running.length === 1 ? "" : "s"}: ${running.map((j) => `${j.id} (${j.description})`).join(", ")}`)
   const left = app.registry.stopAll(sid, true)
-  if (left) await Bun.sleep(100)
+  if (!left) return
+  // TERM was sent; what does not take it within the grace is killed as the program leaves
+  // (shutdown.ts) — the wait here is only for the common case, so the exit is clean.
+  const until = Date.now() + 2500
+  while (Date.now() < until && app.registry.running(sid).length) await Bun.sleep(50)
 }
 
 /** Asks on the terminal when there is one; otherwise follows --yes, or refuses. One question at a

@@ -419,12 +419,26 @@ async function main() {
     }
     if (values.json) renderJson(app.bus)
     else renderPlain(app.bus, { color: process.stderr.isTTY ?? false, showReasoning: values.reasoning ?? false, icons: app.loaded.config.icons, theme: app.loaded.config.theme })
-    process.on("SIGINT", () => app.engine.cancel())
+    // One way out (shutdown.ts): the first Ctrl+C stops the turn and the wait for background
+    // jobs — the run then ends by itself, 130; a second one, or SIGTERM/SIGHUP, ends it now.
+    // Either way nothing the run started is left behind.
+    const interrupted = new AbortController()
+    const { onSignals } = await import("./shutdown.ts")
+    onSignals({
+      gentle: () => {
+        interrupted.abort()
+        app.engine.cancel()
+      },
+      last: (left) => {
+        if (left) process.stderr.write(`lembas: stopping ${left} command${left === 1 ? "" : "s"} still running\n`)
+      },
+    })
     // The transcript's one line for it, not the content.
     if (shown && app.terminal) app.bus.emit({ type: "notice", level: "info", message: app.terminal.accept(shown.context) })
     // One prompt, so the MCP servers' tools must be there before it (each server has its own
     // connect timeout; a failure is a notice, not a stop).
-    await app.mcpReady
+    await Promise.race([app.mcpReady, new Promise((r) => interrupted.signal.addEventListener("abort", r, { once: true }))])
+    if (interrupted.signal.aborted) process.exit(130)
     // A command that only says something (/mcp, /agents, /team — what the TUI shows as a menu):
     // its text, and no model is asked.
     // /reports reads the server, so it is answered here rather than among the commands that only
@@ -465,11 +479,13 @@ async function main() {
     // Through the turns, like every front end: a job's note wakes the session the same way.
     const reason = await app.turns.prompt(prompt, atts.flatMap((a) => (a.image ? [a.text, a.image] : [a.text])))
     // Jobs the prompt started: their notes come back as turns of their own, unless told not to wait.
-    await settleJobs(app, !values["no-wait"])
+    // Not after a prompt that failed or was stopped: the jobs' notes would start turns that fail
+    // the same way, or that nobody asked for, and a job that never ends would hold the run for ever.
+    await settleJobs(app, !values["no-wait"] && reason !== "error" && reason !== "cancelled" && !interrupted.signal.aborted, { stop: interrupted.signal, say: (t) => process.stderr.write(`lembas: ${t}\n`) })
     // Refused before the prompt was written (capacity, a cancel at once): no empty session is left
     // to crowd `lembas sessions`. Never shared, so nobody else is told.
     app.discardIfEmpty()
-    process.exit(reason === "stop" ? 0 : reason === "steps" || reason === "budget" ? 3 : reason === "cancelled" ? 130 : 1)
+    process.exit(interrupted.signal.aborted ? 130 : reason === "stop" ? 0 : reason === "steps" || reason === "budget" ? 3 : reason === "cancelled" ? 130 : 1)
   }
 
   if (cmd === "models") {

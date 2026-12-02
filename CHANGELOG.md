@@ -42,6 +42,20 @@ All notable changes to LLeMbas CLI. The format follows
   `--delete main`), a forced `--all`/`--mirror`, and a bare `git push -f` while on main. The
   push is now read by its refspecs.
 
+### Fixed
+
+- **`lembas run` can be stopped, and leaves nothing behind.** While it waited for a background
+  job, Ctrl+C did nothing — a run whose model had started a server never ended — and SIGTERM or
+  SIGHUP ended the run but not the commands it had started. Now the first Ctrl+C stops the turn
+  and the wait, says which jobs it stops, and exits 130; a second Ctrl+C, or one SIGTERM/SIGHUP,
+  ends it at once (143/129). A run whose prompt failed no longer waits for its jobs.
+- **Nothing a command started outlives lembas.** Every command runs in a process group of its
+  own; whatever is left in one when the program ends — by `/quit`, the end of a run or a signal —
+  gets TERM, then KILL. A foreground command that ends but leaves a program running
+  (`server &`) says so in its result. A program that must outlive lembas has to leave the
+  group (`setsid`); `nohup … &` alone does not.
+- A command that could not be started says why instead of "stopped (SIGTERM)".
+
 ### Terminal — LLeMbas TTY is now LLeMbas TERM
 
 - **The terminal was renamed, and the names it gives the CLI with it (harness spec 3.15.0,

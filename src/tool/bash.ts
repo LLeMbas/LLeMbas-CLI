@@ -4,6 +4,7 @@ import { absPath, defineTool, showPath, ToolError, truncate } from "./tool.ts"
 import { duration } from "../duration.ts"
 import { described } from "../harness.ts"
 import { commandLine } from "../jobs/note.ts"
+import { groupAlive, trackGroup } from "../shutdown.ts"
 
 // git run by the model reads a repository's own config, which can name programs to run (an external
 // diff, an fsmonitor, a pager) — and "git diff", "git show", "git status" are allowed unasked. These
@@ -32,6 +33,10 @@ export const ENV = {
   GIT_CONFIG_COUNT: String(GIT_SAFE.length),
   ...Object.fromEntries(GIT_SAFE.flatMap(([k, v], i) => [[`GIT_CONFIG_KEY_${i}`, k], [`GIT_CONFIG_VALUE_${i}`, v]])),
 }
+
+/** Said when a command ended and left a program running (harness loop.json has no text for it:
+ *  the CLI's own). */
+export const LEFT_BEHIND = "the command ended but left a program running; it is not followed as a job and is stopped when lembas exits — start a long-running program with background: true, or with setsid if it must outlive lembas"
 
 /** How long a background start waits for a first line before returning. */
 const FIRST_OUTPUT_MS = 100
@@ -86,6 +91,7 @@ export const bashTool = defineTool({
       stdio: ["ignore", "pipe", "pipe"],
       env: ENV,
     })
+    trackGroup(child.pid)
     let out = ""
     const onData = (d: Buffer) => {
       out += d.toString()
@@ -93,6 +99,7 @@ export const bashTool = defineTool({
     }
     child.stdout!.on("data", onData)
     let killed = ""
+    let spawnError = ""
     const kill = (why: string) => {
       killed = why
       try {
@@ -132,7 +139,10 @@ export const bashTool = defineTool({
         exited = true
         setTimeout(() => settle({ kind: "exit", code: signal ? null : code }), 300).unref()
       })
-      child.on("error", () => settle({ kind: "exit", code: null }))
+      child.on("error", (e) => {
+        spawnError = `could not start: ${e.message}`
+        settle({ kind: "exit", code: null })
+      })
       const timer = setTimeout(() => {
         if (timeline) settle({ kind: "timeout", why: "timeout" })
         else kill(`timed out after ${duration(timeout, true)}`)
@@ -158,10 +168,14 @@ export const bashTool = defineTool({
         meta: { job: job.id, cwd: showPath(cwd, ctx) },
       }
     }
+    // The call is over: nothing more is read from whatever still holds the pipe.
+    child.stdout!.off("data", onData)
     const code = outcome.code
-    const status = killed ? killed : code === null ? "stopped (SIGTERM)" : `exit ${code}`
+    const status = killed ? killed : spawnError ? spawnError : code === null ? "stopped (SIGTERM)" : `exit ${code}`
+    // The shell is gone, but something it started is not (`server &`): it is in no job list.
+    const left = !killed && child.pid && groupAlive(child.pid) ? `\n[${LEFT_BEHIND}]` : ""
     return {
-      output: `${truncate(out.trimEnd()) || "(no output)"}\n\n[${status}]`,
+      output: `${truncate(out.trimEnd()) || "(no output)"}\n\n[${status}]${left}`,
       title: `${line} · ${status}`,
       isError: killed !== "" || code !== 0,
       meta: { exit: code, cwd: showPath(cwd, ctx) },
