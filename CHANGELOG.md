@@ -28,6 +28,15 @@ All notable changes to LLeMbas CLI. The format follows
   directory was judged for the directory only, so the lines of a `.env` in it came back unasked
   — in plan mode too. Such files are now left out of the result, which says how many and which,
   so the model can ask to `read` one. Names are not content: `glob` and `list` still show them.
+- **A custom command's `` !`…` `` is a `bash` call of the session, and its arguments are data.**
+  The shell line in a command file ran with only the floor checked, with the arguments pasted
+  into it — also for a prompt that arrived over the link from the web, whatever the remote
+  limits said. It now runs only when the session would run that line as a `bash` call without
+  asking (its mode, its rules, the remote limits); otherwise the model is told it was not run.
+  The arguments reach the line as `$1…` and `$ARGUMENTS` of the shell, never as part of it, and
+  a `$` typed in the arguments is no longer rewritten. A substitution is stopped after ten
+  seconds. **A command of yours whose `` !`…` `` is not on the allowed list no longer runs by
+  itself in manual mode** — allow it with a rule, or let the model run it.
 - **The force-push floor reads the push.** It refused any forced push with "main" somewhere in
   it (`feature/main-menu`) and missed deleting the branch (`git push origin :main`,
   `--delete main`), a forced `--all`/`--mirror`, and a bare `git push -f` while on main. The

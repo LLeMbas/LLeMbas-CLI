@@ -364,6 +364,12 @@ export class Engine {
   }
 
   /** What is met now, for a call: the mode for plan, the display as it is; the rest are fixed. */
+  /** What a `bash` call of this line would be answered right now, by the rules and the mode. */
+  judgeCommand(line: string, cwd?: string): { action: "allow" | "ask" | "deny"; reason: string } {
+    const ctx: PermContext = { ...this.o.perm, mode: this.mode, rules: [...this.o.perm.rules, ...this.sessionRules] }
+    return evaluate({ permission: "bash", class: "execute", patterns: [line], command: line, paths: [cwd ?? ctx.root] }, ctx)
+  }
+
   /** Whether the read tool would read this file unasked right now (ToolContext.mayRead). */
   mayRead(abs: string): boolean {
     const ctx: PermContext = { ...this.o.perm, mode: this.mode, rules: [...this.o.perm.rules, ...this.sessionRules] }

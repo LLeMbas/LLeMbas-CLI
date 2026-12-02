@@ -2,7 +2,8 @@
 // project) .agent/commands/. The file name is the command; YAML frontmatter may give a
 // description, a model and a mode; the body is the prompt. In the body:
 //   $ARGUMENTS   everything after the command     $1 … $9   the arguments one by one
-//   !`command`   replaced by that command's output (run in the project, the hardline applies)
+//   !`command`   replaced by that command's output — run in the project only when the session
+//                would run it as a bash call without asking; the arguments are its $1 … $9
 //   @path        attached like any @reference
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { basename, join } from "node:path"
@@ -10,6 +11,7 @@ import { parse } from "yaml"
 import { paths } from "../config/paths.ts"
 import { hardlineCommand, type HardlineRule } from "../permission/hardline.ts"
 import { words } from "../permission/bash.ts"
+import { ENV } from "../tool/bash.ts"
 
 export interface CustomCommand {
   name: string
@@ -55,15 +57,37 @@ export function customCommands(projectDir: string | undefined): CustomCommand[] 
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
 
-/** The prompt a command sends. */
-export function expandCommand(cmd: CustomCommand, args: string, root: string, hardline: HardlineRule[]): string {
+/** What is decided for one `` !`…` `` before it runs: the session's own answer for a `bash` call
+ *  of that line (harness permission/rules.md §6). */
+export type SubstitutionJudge = (command: string) => { action: "allow" | "ask" | "deny"; reason: string }
+
+/** How long a substitution may take: it is a quick look, read before the prompt is sent. */
+export const SUBSTITUTION_TIMEOUT_MS = 10_000
+
+/** The prompt a command sends (rules.md §6). `$ARGUMENTS` and `$1…$9` are filled in the text —
+ *  in one pass, so nothing in the arguments is read as a placeholder again. Inside a
+ *  `` !`…` `` nothing is filled in: the line is run as written, with the arguments as the
+ *  shell's own positional parameters and `$ARGUMENTS` in its environment — data, never part of
+ *  the command line — and only when `judge` allows a `bash` call of it without asking. */
+export function expandCommand(cmd: CustomCommand, args: string, root: string, hardline: HardlineRule[], judge: SubstitutionJudge): string {
   const list = words(args)
-  let text = cmd.body.replaceAll("$ARGUMENTS", args).replace(/\$(\d)/g, (_, n: string) => list[Number(n) - 1] ?? "")
-  text = text.replace(/!`([^`]+)`/g, (_, command: string) => {
-    const hit = hardlineCommand(command, hardline)
+  const fill = (text: string) => text.replace(/\$(ARGUMENTS|\d)/g, (_, n: string) => (n === "ARGUMENTS" ? args : (list[Number(n) - 1] ?? "")))
+  const run = (command: string): string => {
+    // The floor, on the line as written and as it reads with the arguments in place.
+    const hit = hardlineCommand(command, hardline) ?? hardlineCommand(fill(command), hardline)
     if (hit) return `[not run — ${hit.description}]`
-    const r = Bun.spawnSync(["bash", "-c", command], { cwd: root, stdout: "pipe", stderr: "pipe" })
-    return (r.stdout.toString() + r.stderr.toString()).trim()
-  })
-  return text.trim()
+    const d = judge(command)
+    if (d.action === "deny") return `[not run — ${d.reason}]`
+    if (d.action === "ask") return `[not run — \`${command}\` needs the person's approval here; run it with bash if its output is needed]`
+    const r = Bun.spawnSync(["bash", "-c", command, "lembas", ...list], { cwd: root, stdout: "pipe", stderr: "pipe", stdin: "ignore", timeout: SUBSTITUTION_TIMEOUT_MS, env: { ...ENV, ARGUMENTS: args } })
+    const out = (r.stdout.toString() + r.stderr.toString()).trim()
+    return r.exitedDueToTimeout ? `${out}\n[stopped after ${SUBSTITUTION_TIMEOUT_MS / 1000} s]`.trim() : out
+  }
+  let out = ""
+  let at = 0
+  for (const m of cmd.body.matchAll(/!`([^`]+)`/g)) {
+    out += fill(cmd.body.slice(at, m.index)) + run(m[1]!)
+    at = m.index + m[0].length
+  }
+  return (out + fill(cmd.body.slice(at))).trim()
 }

@@ -317,7 +317,7 @@ export function expandSlash(app: App, text: string, o: { plain?: boolean } = {})
     // A project's command may make the mode stricter for its prompt, never looser; your own may.
     const own = cc.mode && (MODES as readonly string[]).includes(cc.mode) ? (cc.mode as Mode) : undefined
     const mode = own && cc.source === "project" ? stricter(own, app.engine.mode) : own
-    return { kind: "prompt", name, prompt: expandCommand(cc, arg, app.project.root, app.engine.o.perm.hardline), shown: t, attachFrom: arg, model: cc.model, ...(mode ? { mode } : {}) }
+    return { kind: "prompt", name, prompt: expandCommand(cc, arg, app.project.root, app.engine.o.perm.hardline, (line) => app.engine.judgeCommand(line, app.project.root)), shown: t, attachFrom: arg, model: cc.model, ...(mode ? { mode } : {}) }
   }
   const sk = src.skills().find((s) => slug(s.name) === wanted)
   if (sk) return { kind: "prompt", name, prompt: skillMessage(sk, words), shown: t, attachFrom: words }

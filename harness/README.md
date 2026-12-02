@@ -117,6 +117,8 @@ page *Harness-parity* in LLeMbas CLI's wiki.
 - **A search does not read what `read` would ask about** (`filesystem.md`): `grep` returns no
   line of a file whose `read` is not allowed at that moment, and names the files left out;
   `glob` and `list` are names, not content, and unchanged. **Both implementations.**
+- **A custom command's `` !`…` `` is a `bash` call of the session** (`permission/rules.md` §6;
+  the CLI's alone): judged in the session's mode, run only on `allow`, the arguments positional.
 - Conformance: every case of `conformance/terminal.json` is in the new names; cases of `env`,
   `status`, `status_dir` and `prompt` in the old ones; `errors.json` for the product `term`.
 

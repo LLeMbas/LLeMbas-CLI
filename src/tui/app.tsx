@@ -633,7 +633,7 @@ export function Root(p: { app: Runtime; view: View; theme: Theme; onQuit: () => 
   /** A custom command: its expanded body is the prompt; its frontmatter's model and mode hold for
    *  this one prompt. */
   const runCustom = (cc: CustomCommand, arg: string, typed: string) =>
-    sendAs(expandCommand(cc, arg, app.project.root, app.engine.o.perm.hardline), typed, {
+    sendAs(expandCommand(cc, arg, app.project.root, app.engine.o.perm.hardline, (line) => app.engine.judgeCommand(line, app.project.root)), typed, {
       // @files come from what was typed, not from the command's own text.
       attachFrom: arg,
       model: cc.model,

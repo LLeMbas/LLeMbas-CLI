@@ -1,8 +1,9 @@
 import { afterAll, describe, expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { paths } from "../src/config/paths.ts"
+import { DEFAULT_RULES, evaluate, toRules } from "../src/permission/evaluate.ts"
 import { hardlineRules } from "../src/permission/hardline.ts"
 import { attachmentsFor } from "../src/project/attach.ts"
 import { customCommands, expandCommand } from "../src/project/commands.ts"
@@ -35,6 +36,54 @@ describe("@ attachments", () => {
   })
 })
 
+describe("a custom command's !`…` is a bash call of the session (rules.md §6)", () => {
+  const cmd = (body: string) => ({ name: "x", description: "", body, source: "project" as const, file: "/x.md" })
+  const judgeIn = (mode: "manual" | "plan" | "auto", root: string) => (line: string) =>
+    evaluate({ permission: "bash", class: "execute", patterns: [line], command: line, paths: [root] }, { mode, rules: toRules(DEFAULT_RULES, "default"), hardline: hardlineRules(), root, branch: () => undefined })
+
+  test("the arguments are never part of the command line", () => {
+    const root = tree()
+    const marker = join(root, "ran")
+    const body = "Log: !`printf '%s|' $ARGUMENTS \"$1\" \"$2\"`"
+    const out = expandCommand(cmd(body), `a; touch ${marker}`, root, hardlineRules(), judgeIn("auto", root))
+    expect(existsSync(marker)).toBe(false)
+    expect(out).toBe(`Log: a;|touch|${marker}|a;|touch|`)
+  })
+
+  test("manual mode: what bash would ask about is not run, and the model is told", () => {
+    const root = tree()
+    const marker = join(root, "ran")
+    const out = expandCommand(cmd(`A: !\`touch ${marker}\` B: !\`pwd\``), "", root, hardlineRules(), judgeIn("manual", root))
+    expect(existsSync(marker)).toBe(false)
+    expect(out).toContain("needs the person's approval here")
+    expect(out).toContain(`B: ${root}`)
+  })
+
+  test("an allowed command with an argument in it is not known safe: not run in manual mode", () => {
+    const root = tree()
+    const out = expandCommand(cmd("!`cat $1`"), ".env", root, hardlineRules(), judgeIn("manual", root))
+    expect(out).toContain("needs the person's approval here")
+  })
+
+  test("plan mode (a remote session limited to it) runs nothing but what the rules allow", () => {
+    const root = tree()
+    const marker = join(root, "ran")
+    const out = expandCommand(cmd(`!\`touch ${marker}\``), "", root, hardlineRules(), judgeIn("plan", root))
+    expect(existsSync(marker)).toBe(false)
+    expect(out).toContain("[not run — plan mode")
+  })
+
+  test("the floor is checked with the arguments in place too", () => {
+    const root = tree()
+    expect(expandCommand(cmd("!`rm -rf $1`"), "/", root, hardlineRules(), judgeIn("auto", root))).toContain("[not run — recursive delete of the root filesystem]")
+  })
+
+  test("a $ in the arguments is text: one pass", () => {
+    const root = tree()
+    expect(expandCommand(cmd("Say: $ARGUMENTS (first: $1)"), "costs $$5 and $& and $1", root, hardlineRules(), judgeIn("manual", root))).toBe("Say: costs $$5 and $& and $1 (first: costs)")
+  })
+})
+
 describe("custom commands", () => {
   test("global and project, the project overriding; $ARGUMENTS, $1, !`cmd`, and the hardline", () => {
     const root = tree()
@@ -48,9 +97,9 @@ describe("custom commands", () => {
     const review = cmds.find((c) => c.name === "review")!
     expect(review.description).toBe("review a file")
     expect(cmds.find((c) => c.name === "danger")!.source).toBe("project")
-    expect(expandCommand(review, "src/app.ts quickly", root, hardlineRules())).toBe("Review src/app.ts carefully. All: src/app.ts quickly\nBranch: main")
+    expect(expandCommand(review, "src/app.ts quickly", root, hardlineRules(), () => ({ action: "allow", reason: "" }))).toBe("Review src/app.ts carefully. All: src/app.ts quickly\nBranch: main")
     const globalDanger = customCommands(undefined).find((c) => c.name === "danger")!
-    expect(expandCommand(globalDanger, "", root, hardlineRules())).toContain("[not run — recursive delete of the root filesystem]")
+    expect(expandCommand(globalDanger, "", root, hardlineRules(), () => ({ action: "allow", reason: "" }))).toContain("[not run — recursive delete of the root filesystem]")
   })
 })
 

@@ -210,3 +210,29 @@ not given (`grep -r x .` reads every file under `.`; the search *tools* leave pr
 out — `filesystem.md`), what a script does once it runs, and in auto mode an unresolved word (a
 variable holding a protected path is not known to be one).
 
+## 6. A custom command's shell substitution (spec 3.15.0; the CLI's alone)
+
+A custom command (a markdown file of the person's, or of a trusted project — an untrusted
+project's commands do not exist) may hold `` !`line` ``, replaced by the line's output before
+the prompt is sent. That line is the command file's code run with the person's rights, and the
+prompt that triggers it may come from anywhere a prompt comes from — the keyboard, `lembas run`,
+the link. So:
+
+1. **It is judged as a `bash` call of that line, in the session's mode, by the session's rules**
+   — the floor, the rules (§2), what the line touches (§5), the mode, and with them the device's
+   remote limits, which clamp a remote session's mode (`acp.md`). **Only `allow` runs it.** A
+   `deny` puts `[not run — {reason}]` in its place; an `ask` puts
+   ``[not run — `{line}` needs the person's approval here; run it with bash if its output is needed]``
+   — nothing is asked while a prompt is being put together; the model may make the call itself,
+   which is then asked about as any call is.
+2. **The arguments are never part of the line.** `$ARGUMENTS` and `$1`…`$9` are filled in the
+   command's *text* (in one pass: a `$` inside the arguments is text). Inside a `` !`…` `` nothing
+   is filled in: the line runs as written, with the arguments as the shell's positional
+   parameters (`$1`…, `"$@"`) and `ARGUMENTS` in its environment — data the shell expands, not
+   text it parses. By §5 a line with `$1` in it is unresolved, so outside auto mode it is not
+   run.
+3. **The floor is checked twice**: on the line as written and on the line with the arguments
+   filled in as text.
+4. It runs in the project root with the environment `bash` calls get, and is stopped after ten
+   seconds.
+
