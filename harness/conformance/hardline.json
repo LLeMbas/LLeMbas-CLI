@@ -1,5 +1,5 @@
 {
-  "about": "A command line → the id of the hardline rule it trips, or null. Checked raw and in its plain spelling (../permission/hardline.json).",
+  "about": "A command line → the id of the hardline rule it trips, or null. Checked raw and in its plain spelling (../permission/hardline.json). `branch`: the branch checked out where the command runs, when the implementation knows it (force-push-main reads a push by its refspecs, spec 3.15.0).",
   "cases": [
     {
       "line": "rm -rf /",
@@ -176,6 +176,111 @@
     {
       "line": "xargs rm -rf / < list",
       "expect": "rm-root"
+    },
+    {
+      "line": "git push --force origin feature/main-menu",
+      "expect": null
+    },
+    {
+      "line": "git push -f origin my-main-fix",
+      "expect": null
+    },
+    {
+      "line": "git push --force-with-lease=main origin feature",
+      "expect": null
+    },
+    {
+      "line": "git push origin feature:main",
+      "expect": null
+    },
+    {
+      "line": "git push origin :main",
+      "expect": "force-push-main"
+    },
+    {
+      "line": "git push origin :refs/heads/master",
+      "expect": "force-push-main"
+    },
+    {
+      "line": "git push --delete origin main",
+      "expect": "force-push-main"
+    },
+    {
+      "line": "git push -d origin master",
+      "expect": "force-push-main"
+    },
+    {
+      "line": "git push origin --delete feature",
+      "expect": null
+    },
+    {
+      "line": "git push -f origin feature:main",
+      "expect": "force-push-main"
+    },
+    {
+      "line": "git push origin +refs/heads/master",
+      "expect": "force-push-main"
+    },
+    {
+      "line": "git push origin +feature",
+      "expect": null
+    },
+    {
+      "line": "git push -uf origin main",
+      "expect": "force-push-main"
+    },
+    {
+      "line": "git push origin main --force",
+      "expect": "force-push-main"
+    },
+    {
+      "line": "git push --force --all origin",
+      "expect": "force-push-main"
+    },
+    {
+      "line": "git push --mirror backup",
+      "expect": "force-push-main"
+    },
+    {
+      "line": "git push --all origin",
+      "expect": null
+    },
+    {
+      "line": "sudo git -C repo push -f origin main",
+      "expect": "force-push-main"
+    },
+    {
+      "line": "git push -o ci.skip -f origin main",
+      "expect": "force-push-main"
+    },
+    {
+      "line": "git push -f",
+      "expect": null
+    },
+    {
+      "line": "git push -f",
+      "branch": "main",
+      "expect": "force-push-main"
+    },
+    {
+      "line": "git push --force-with-lease origin HEAD",
+      "branch": "master",
+      "expect": "force-push-main"
+    },
+    {
+      "line": "git push -f",
+      "branch": "feature",
+      "expect": null
+    },
+    {
+      "line": "git push",
+      "branch": "main",
+      "expect": null
+    },
+    {
+      "line": "git push -f origin feature",
+      "branch": "main",
+      "expect": null
     }
   ]
 }

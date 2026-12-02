@@ -8,6 +8,7 @@ import { renamePermissionKeys, type Action, type Mode, type PermissionConfig } f
 import { prefix } from "./arity.ts"
 import { splitCommand, words } from "./bash.ts"
 import { hardlineCommand, plainCommands, protectedPath, type HardlineRule } from "./hardline.ts"
+import { MAX_COMMAND_BYTES, touched } from "./touch.ts"
 import { match } from "./wildcard.ts"
 import DEFAULTS from "../../harness/permission/defaults.json"
 import ARITY from "../../harness/permission/arity.json"
@@ -157,6 +158,20 @@ export interface Context {
   planDir?: string
   /** The project directory (.agent): its config, agents, commands and skills are not edits. */
   projectDir?: string
+  /** The branch checked out in a directory, for the floor's reading of a bare forced push
+   *  (default: asked of git). */
+  branch?: (cwd: string) => string | undefined
+}
+
+/** The branch checked out in `cwd`; undefined when there is none or git does not say. */
+export function currentBranch(cwd: string): string | undefined {
+  try {
+    const r = Bun.spawnSync(["git", "-C", cwd, "symbolic-ref", "--short", "-q", "HEAD"], { stdout: "pipe", stderr: "ignore", stdin: "ignore", timeout: 2000 })
+    const out = r.exitCode === 0 ? r.stdout.toString().trim() : ""
+    return out || undefined
+  } catch {
+    return undefined
+  }
 }
 
 const inside = (p: string, dir: string) => p === dir || p.startsWith(dir.endsWith("/") ? dir : dir + "/")
@@ -192,79 +207,6 @@ function guardedEdit(p: string, projectDir?: string): boolean {
   return rel.endsWith("config.yaml") || /^(agents|commands|skills)(\/|$)/.test(rel)
 }
 
-const DEVICES = /^\/dev\/(null|zero|stdin|stdout|stderr|tty|u?random)$/
-const PATTERN_FIRST = new Set(["grep", "egrep", "fgrep", "rg", "ag", "ack"])
-
-const MAX_GLOB = 500
-
-/** What a glob names, as the shell would expand it — dotfiles included, to be safe. Undefined
- *  when it names too many to judge one by one. */
-function expandGlob(abs: string): string[] | undefined {
-  const parts = abs.split("/")
-  const at = parts.findIndex((x) => /[*?[]/.test(x))
-  const base = parts.slice(0, at).join("/") || "/"
-  const out: string[] = []
-  try {
-    for (const f of new Bun.Glob(parts.slice(at).join("/")).scanSync({ cwd: base, dot: true, onlyFiles: false, followSymlinks: false })) {
-      out.push(join(base, f))
-      if (out.length > MAX_GLOB) return undefined
-    }
-  } catch {}
-  return out.length ? out : [abs]
-}
-
-/** The files a command names, absolute: its arguments that are not options (a search tool's
- *  pattern excepted), what an input redirection reads, and what a glob expands to. A word that is
- *  not really a path resolves inside the directory, harmlessly. `unsure`: a glob too wide to judge. */
-function commandPaths(commands: string[], cwd: string): { paths: string[]; unsure: boolean } {
-  const out: string[] = []
-  let unsure = false
-  const add = (a: string) => {
-    const home = a === "~" || a.startsWith("~/") ? join(homedir(), a.slice(1)) : a.replace(/^\$\{?HOME\}?(?=\/|$)/, homedir())
-    const abs = resolve(cwd, home)
-    if (!/[*?[]/.test(abs)) return void out.push(abs)
-    const all = expandGlob(abs)
-    if (all) out.push(...all)
-    else unsure = true
-  }
-  for (const c of commands) {
-    const w = words(c)
-    // rg --files lists files: there is no pattern to skip, the first word is a path.
-    let skipPattern = PATTERN_FIRST.has(basename(w[0] ?? "")) && !w.some((x) => x === "-e" || x.startsWith("--regexp") || x === "-f" || x === "--files")
-    let afterRedirect = false
-    let readNext = false
-    for (const a of w.slice(1)) {
-      // An input redirection reads a file just as an argument does: `cat < f`, `cat 0<f`.
-      const input = /^\d*<(?![<>(])(.*)$/.exec(a)
-      if (input) {
-        if (input[1]) add(input[1])
-        else readNext = true
-        continue
-      }
-      if (readNext) {
-        readNext = false
-        add(a)
-        continue
-      }
-      if (/^\d*>/.test(a) || a === "&>" || a === "&>>") {
-        afterRedirect = true
-        continue
-      }
-      if (afterRedirect) {
-        afterRedirect = false
-        continue
-      }
-      if (!a || a.startsWith("-") || DEVICES.test(a)) continue
-      if (skipPattern) {
-        skipPattern = false
-        continue
-      }
-      add(a)
-    }
-  }
-  return { paths: out, unsure }
-}
-
 export function evaluate(req: PermissionRequest, ctx: Context): Decision {
   if (req.typed !== undefined && req.command !== undefined) return evaluateTyped(req, ctx)
   const d = evaluateRules(req, ctx)
@@ -275,6 +217,8 @@ export function evaluate(req: PermissionRequest, ctx: Context): Decision {
 /** rules.md §4: a command typed into the person's terminal. */
 function evaluateTyped(req: PermissionRequest, ctx: Context): Decision {
   const line = req.command!
+  // A line too long to read is never typed unasked, and never placed (rules.md §5).
+  if (tooLong(line)) return { action: ctx.mode === "plan" ? "deny" : "ask", reason: TOO_LONG, always: [] }
   // 1. As bash would judge it: the hardline, bash's rules, the files it names, plan mode.
   const { typed: _typed, placed: _placed, ...rest } = req
   const asBash = evaluateRules({ ...rest, permission: "bash" }, ctx)
@@ -291,10 +235,17 @@ function evaluateTyped(req: PermissionRequest, ctx: Context): Decision {
   return { action: "ask", reason: req.typed!, always: [] }
 }
 
+const TOO_LONG = `the command is longer than ${MAX_COMMAND_BYTES / 1024} KiB: too long to check, so it is asked about in every mode`
+const tooLong = (line: string) => Buffer.byteLength(line, "utf8") > MAX_COMMAND_BYTES
+
 function evaluateRules(req: PermissionRequest, ctx: Context): Decision {
+  // 0. A line too long to read is not read (rules.md §5): neither the floor nor the rules could
+  // be trusted on it in bounded time, so it is asked about — in auto mode too — and refused
+  // where a mode refuses what it cannot allow.
+  if (req.command !== undefined && tooLong(req.command)) return { action: ctx.mode === "plan" ? "deny" : "ask", reason: TOO_LONG, always: [] }
   // 1. The floor.
   if (req.command) {
-    const hit = hardlineCommand(req.command, ctx.hardline)
+    const hit = hardlineCommand(req.command, ctx.hardline, () => ({ branch: ctx.branch ? ctx.branch(req.paths?.[0] ?? ctx.root) : currentBranch(req.paths?.[0] ?? ctx.root) }))
     if (hit) return { action: "deny", reason: `refused: ${hit.description} (hardline rule ${hit.id})`, always: [] }
   }
   // Where each path really is: a symlink is judged by what it points to.
@@ -334,8 +285,15 @@ function evaluateRules(req: PermissionRequest, ctx: Context): Decision {
   // outside the project, whatever the allow rule for `cat *` says.
   let named: string[] = []
   if (req.command !== undefined) {
-    const c = commandPaths(patterns, real[0] ?? root)
+    const c = touched(req.command, real[0] ?? root)
+    // The protected paths hold for a command as for a tool (modes.json `floor`): what a line
+    // may write there is refused in every mode. Reading is not: that is asked, as outside.
+    for (const p of c.writes) {
+      const guarded = protectedPath(p) ?? protectedPath(realPath(p))
+      if (guarded) return { action: "deny", reason: `refused: ${guarded} is never written by a tool, and this command names it without being one that only reads`, always: [] }
+    }
     named = c.paths.map(realPath)
+    // A word that could not be read as a definite path or a definite non-path: not known safe.
     if (c.unsure && ruled === "allow") ruled = "ask"
   }
   // Reading a file by another tool (grep, glob, list) or a command follows the read rules too.

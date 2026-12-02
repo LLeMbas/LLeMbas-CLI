@@ -10,14 +10,76 @@ import SPEC from "../../harness/permission/hardline.json"
 export interface HardlineRule {
   id: string
   description: string
-  re: RegExp
+  /** A pattern over the raw line and each plain spelling… */
+  re?: RegExp
+  /** …or a reader of one plain spelling (the spec's `check`). */
+  check?: (plain: string, known: HardlineKnown) => boolean
+}
+
+/** What the caller knows that a line does not say. */
+export interface HardlineKnown {
+  /** The branch checked out where the command runs, when it is known. */
+  branch?: string
 }
 
 const rule = (id: string, description: string, src: string): HardlineRule => ({ id, description, re: new RegExp(src, SPEC.flags) })
 
+interface PushSpec {
+  branches: string[]
+  value_options: string[]
+  force_options: string[]
+  delete_options: string[]
+  all_options: string[]
+}
+
+/** The spec's `git_push` check: a push read by its refspecs (hardline.json, force-push-main). */
+export function pushRefused(plain: string, spec: PushSpec, known: HardlineKnown = {}): boolean {
+  const w = words(plain)
+  if (basename(w[0] ?? "") !== "git" || w[1] !== "push") return false
+  const has = (a: string, list: string[]) => list.some((o) => (o.startsWith("--") ? a === o || a.startsWith(o + "=") : /^-[A-Za-z]+$/.test(a) && a.includes(o.slice(1))))
+  let forced = false
+  let deletes = false
+  let all = false
+  const rest: string[] = []
+  for (let i = 2; i < w.length; i++) {
+    const a = w[i]!
+    if (a === "--") {
+      rest.push(...w.slice(i + 1))
+      break
+    }
+    if (!a.startsWith("-") || a === "-") {
+      rest.push(a)
+      continue
+    }
+    if (has(a, spec.force_options)) forced = true
+    if (has(a, spec.delete_options)) deletes = true
+    if (has(a, spec.all_options)) all = true
+    if (spec.value_options.includes(a)) i++
+  }
+  const refspecs = rest.slice(1)
+  const guarded = (name: string) => spec.branches.includes(name.replace(/^refs\/heads\//, ""))
+  let named = false
+  for (const r of refspecs) {
+    const plus = r.startsWith("+")
+    const body = plus ? r.slice(1) : r
+    const colon = body.indexOf(":")
+    const src = colon < 0 ? body : body.slice(0, colon)
+    const dst = colon < 0 ? body : body.slice(colon + 1)
+    if (dst !== "HEAD" && dst !== "") named = true
+    if (!guarded(dst)) continue
+    if (deletes || (colon >= 0 && src === "")) return true
+    if (forced || plus) return true
+  }
+  if (forced && all) return true
+  if (forced && !named && known.branch !== undefined && spec.branches.includes(known.branch)) return true
+  return false
+}
+
 // The rules themselves are the harness spec's (harness/permission/hardline.json), which LLeMbas
 // checks commands against too.
-export const BUILTIN_HARDLINE: HardlineRule[] = SPEC.rules.map((r) => rule(r.id, r.description, r.pattern))
+export const BUILTIN_HARDLINE: HardlineRule[] = (SPEC.rules as ({ id: string; description: string; pattern?: string; check?: string } & Partial<PushSpec>)[]).map((r) =>
+  r.check === "git_push" ? { id: r.id, description: r.description, check: (plain, known) => pushRefused(plain, r as unknown as PushSpec, known) } : rule(r.id, r.description, r.pattern!),
+)
 
 export interface HardlineOptions {
   extra?: string[]
@@ -33,9 +95,17 @@ export function hardlineRules(opts: HardlineOptions = {}): HardlineRule[] {
 
 /** The rule a command line trips, if any. Checked on the raw line, so splitting cannot hide one,
  *  and on each command in a plain spelling, so writing it differently cannot hide one either. */
-export function hardlineCommand(line: string, rules: HardlineRule[]): HardlineRule | undefined {
-  for (const l of [line, ...plainCommands(line)]) {
-    const hit = rules.find((r) => r.re.test(l))
+export function hardlineCommand(line: string, rules: HardlineRule[], known: HardlineKnown | (() => HardlineKnown) = {}): HardlineRule | undefined {
+  const plain = plainCommands(line)
+  for (const l of [line, ...plain]) {
+    const hit = rules.find((r) => r.re?.test(l))
+    if (hit) return hit
+  }
+  const readers = rules.filter((r) => r.check)
+  if (!readers.length || !plain.some((l) => /^git push( |$)/.test(l))) return undefined
+  const k = typeof known === "function" ? known() : known
+  for (const l of plain) {
+    const hit = readers.find((r) => r.check!(l, k))
     if (hit) return hit
   }
   return undefined
@@ -59,6 +129,49 @@ function plainPath(a: string): string {
   return p
 }
 
+/** A command's words without what merely runs it: shell keywords, VAR= assignments and wrapper
+ *  programs with their options (`sudo -u x`, `env A=1`, `timeout 5`…). `inner` is given the
+ *  command line `env -S` carries. */
+export function unwrap(words: string[], inner?: (line: string) => void): string[] {
+  let w = words
+  for (;;) {
+    while (w.length && (KEYWORDS.has(w[0]!) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0]!))) w = w.slice(1)
+    const prog = basename(w[0] ?? "")
+    const takes = WRAPPERS[prog]
+    if (!takes) return w
+    let i = 1
+    while (i < w.length) {
+      const a = w[i]!
+      if (a === "--") {
+        i++
+        break
+      }
+      if (prog === "env" && /^[A-Za-z_][A-Za-z0-9_]*=/.test(a)) {
+        i++
+        continue
+      }
+      if (prog === "env" && (a === "-S" || a.startsWith("--split-string"))) {
+        const line = a.includes("=") ? a.slice(a.indexOf("=") + 1) : w[i + 1]
+        if (line) inner?.(line)
+        i = w.length
+        break
+      }
+      if (!a.startsWith("-")) break
+      i += takes.includes(a) ? 2 : 1
+    }
+    // timeout's first word after its options is the duration.
+    if (prog === "timeout" && i < w.length) i++
+    w = w.slice(i)
+  }
+}
+
+/** The command line a shell's -c carries, if these words are such a call. */
+export function shellInner(w: string[]): string | undefined {
+  if (!SHELLS.has(basename(w[0] ?? ""))) return undefined
+  const flag = w.findIndex((a, i) => i > 0 && /^-[a-zA-Z]*c[a-zA-Z]*$/.test(a))
+  return flag >= 0 ? w[flag + 1] : undefined
+}
+
 /** Each simple command of a line, rewritten plainly: no VAR= prefixes, wrappers (sudo -u x, env
  *  -i, timeout 5, xargs…), quotes, escapes or program paths; paths normalised (`/etc/` is /etc,
  *  the home directory is ~); `sh -c "…"` read as the line it runs. */
@@ -71,35 +184,7 @@ export function plainCommands(line: string, depth = 0): string[] {
   for (const inner of substitutions(line)) out.push(...plainCommands(inner, depth + 1))
   for (const c of splitCommand(line).commands) {
     let w = words(c).map((x) => x.replace(/^\(+/, "").replace(/\)+$/, "")).filter((x) => x !== "")
-    for (;;) {
-      while (w.length && (KEYWORDS.has(w[0]!) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0]!))) w = w.slice(1)
-      const prog = basename(w[0] ?? "")
-      const takes = WRAPPERS[prog]
-      if (!takes) break
-      let i = 1
-      while (i < w.length) {
-        const a = w[i]!
-        if (a === "--") {
-          i++
-          break
-        }
-        if (prog === "env" && /^[A-Za-z_][A-Za-z0-9_]*=/.test(a)) {
-          i++
-          continue
-        }
-        if (prog === "env" && (a === "-S" || a.startsWith("--split-string"))) {
-          const inner = a.includes("=") ? a.slice(a.indexOf("=") + 1) : w[i + 1]
-          if (inner) out.push(...plainCommands(inner, depth + 1))
-          i = w.length
-          break
-        }
-        if (!a.startsWith("-")) break
-        i += takes.includes(a) ? 2 : 1
-      }
-      // timeout's first word after its options is the duration.
-      if (prog === "timeout" && i < w.length) i++
-      w = w.slice(i)
-    }
+    w = unwrap(w, (inner) => out.push(...plainCommands(inner, depth + 1)))
     if (!w.length) continue
     const prog = basename(w[0]!)
     let args = w.slice(1)

@@ -144,3 +144,62 @@ export function words(command: string): string[] {
   while (out.length > 1 && /^[A-Za-z_][A-Za-z0-9_]*=/.test(out[0]!)) out.shift()
   return out
 }
+
+/** A shell word with its quoting kept: `mask[i]` says how `text[i]` was written — `u` unquoted,
+ *  `d` inside double quotes (a `$` still expands there), `s` inside single quotes or after a
+ *  backslash (nothing expands). What `words` reads, for a reader that must know whether a `~`,
+ *  `$`, `{` or `>` is the shell's or the text's own. */
+export interface Word {
+  text: string
+  mask: string
+}
+
+/** Every word of a simple command, quoting kept (leading VAR=value assignments included). */
+export function shellWords(command: string): Word[] {
+  const out: Word[] = []
+  let text = ""
+  let mask = ""
+  let quote: string | null = null
+  let started = false
+  const end = () => {
+    if (started) out.push({ text, mask })
+    text = ""
+    mask = ""
+    started = false
+  }
+  for (let i = 0; i < command.length; i++) {
+    const ch = command[i]!
+    if (quote) {
+      if (ch === quote) quote = null
+      // Inside double quotes a backslash makes the next of $ ` " \\ literal, and is text otherwise.
+      else if (quote === '"' && ch === "\\" && i + 1 < command.length && '$`"\\'.includes(command[i + 1]!)) {
+        text += command[++i]
+        mask += "s"
+      } else {
+        text += ch
+        mask += quote === "'" ? "s" : "d"
+      }
+      continue
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch
+      started = true
+      continue
+    }
+    if (ch === "\\" && i + 1 < command.length) {
+      text += command[++i]
+      mask += "s"
+      started = true
+      continue
+    }
+    if (/\s/.test(ch)) {
+      end()
+      continue
+    }
+    text += ch
+    mask += "u"
+    started = true
+  }
+  end()
+  return out
+}

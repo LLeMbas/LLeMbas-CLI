@@ -291,7 +291,7 @@ export const AREAS: Record<string, (c: Case) => unknown> = {
     const r = judgeCase(c.line as string, c.mode as Mode, c.rules as PermissionConfig | undefined)
     return "run" in r ? "run" : { refused: r.refused }
   },
-  hardline: (c) => hardlineCommand(c.line as string, BUILTIN_HARDLINE)?.id ?? null,
+  hardline: (c) => hardlineCommand(c.line as string, BUILTIN_HARDLINE, { branch: c.branch as string | undefined })?.id ?? null,
   split: (c) => splitCommand(c.line as string),
   plain: (c) => plainCommands(c.line as string),
   arity: (c) => prefix(words(c.command as string)).join(" "),
@@ -303,10 +303,11 @@ export const AREAS: Record<string, (c: Case) => unknown> = {
     return alwaysPatterns({ permission: "bash", class: "execute", patterns: [line], command: line }, split.commands.length ? split.commands : [line])
   },
   permission: (c) => {
-    const line = c.line as string
+    const [text, times] = (c.repeat ?? ["", 0]) as [string, number]
+    const line = (c.line as string) + text.repeat(times)
     const req: PermissionRequest = { permission: "bash", class: "execute", patterns: [line], command: line, paths: ["/project"] }
     const rules = [...toRules(DEFAULT_RULES, "default"), ...toRules((c.rules ?? {}) as PermissionConfig, "global")]
-    return evaluate(req, { mode: c.mode as Mode, rules, hardline: BUILTIN_HARDLINE, root: "/project", planDir: "/project/.agent/plans", projectDir: "/project/.agent" }).action
+    return evaluate(req, { mode: c.mode as Mode, rules, hardline: BUILTIN_HARDLINE, root: "/project", planDir: "/project/.agent/plans", projectDir: "/project/.agent", branch: () => undefined }).action
   },
   chunk: (c) => split(c.text as string, c.size as number, c.overlap as number),
   think: (c) => {

@@ -122,3 +122,91 @@ command runs unless the call says the pane is at a prompt (`kind: ready`) — bo
 person allowed the call, so an allowed command can still be not typed, in words. A command to
 be placed has one check more: **only at an empty prompt** (`kind: prompt`) — nothing is ever
 added to what the person typed.
+
+## 5. What a command touches (spec 3.15.0)
+
+A command line is text; what runs is what the shell makes of it. A reader that judged a line by
+its spelling let `cat .en{v,}`, `cat ~name/.ssh/key`, `cat $DIR/token`, `wc --files0-from=.env`
+and `rg -f.env x` read what `cat .env` is asked about. So the reading is a rule, not a list
+(`hardline.json` `commands` holds its data; `conformance/permission.json`):
+
+**The rule: a command is known to be safe only when every word of it is known.** Each word
+after the program's name resolves to *a definite path*, *a definite non-path*, or it is
+**unresolved** — and a line with an unresolved word is never "allowed by rules": where the
+rules would allow it, it is asked about (plan mode, which refuses what it cannot allow, refuses
+it; auto mode asks nothing and runs it). The reader fails closed: what it does not model is
+unresolved, never ignored.
+
+**1. Words.** The line is split into simple commands (`conformance/split.json`), each into
+shell words with their quoting kept: a character is *unquoted*, *double-quoted* (a `$` or a
+backquote still expands) or *literal* (single-quoted, or after a backslash — inside double
+quotes a backslash makes literal only `$`, a backquote, `"` and `\`). A subshell's own
+parentheses are not part of a word. What a `$( … )` or backquote substitution runs, what a
+shell's `-c` carries and what `env -S` carries are lines too, read the same way (four deep at
+most; deeper is unresolved).
+
+**2. Expansion, as far as it is modelled** — in the shell's order:
+
+| In a word | Read as |
+|---|---|
+| an unquoted `{a,b}` (a comma at its own depth; nesting allowed) | each alternative, up to `brace_max` words — more is unresolved |
+| an unquoted `{x..y}` | unresolved |
+| any other brace (`HEAD@{1}`, quoted braces) | text |
+| a leading unquoted `~` alone or before `/` | the home directory |
+| a leading unquoted `~` before anything else (`~name`, `~+`) | unresolved |
+| `$NAME` / `${NAME}`, not literal, `NAME` one of `known_variables` | its value: `HOME` the home directory, `PWD` the directory the command runs in |
+| `$NAME` / `${NAME}` of any other name; `$(`, `${…}` of another shape, a backquote, `$?` `$$` `$!` `$@` `$*` `$#` `$-` `$0`–`$9`, not literal | unresolved |
+| a `$` followed by anything else (`"foo$"`) | text |
+| `*`, `?`, `[` — quoted or not | a glob over what exists, dotfiles included; over `glob_max` names is unresolved; no match is the word itself |
+
+An implementation may expand a variable beyond `known_variables` only when it knows the value
+the shell will have for certain; the cases use none.
+
+**3. Which words name a path.** Every word after the program's name is a candidate — a word
+that is not really a path resolves inside the working directory, harmlessly — with these
+readings:
+
+- **A redirection** whose operator is unquoted: `<file` and `N<file` are read; `>file`,
+  `>>file`, `N>file`, `&>file`, `>|file`, `<>file` are **written**, the file glued to the
+  operator or the next word. `>&N`, `N>&M`, `>&-` name no file; the word after `<<`/`<<<` is
+  data.
+- **An option** (a word beginning `-`; `-` and `--` alone name nothing): the text after its
+  first `=` is a candidate (`--files0-from=PATH`), and for a short option every tail of it
+  that begins after a run of letters and digits from its second character (`-fPATH`, `-rfPATH`:
+  the tails `PATH`, `fPATH`…; in `-Lname:src/a.ts` nothing after the `:` begins a tail); a
+  short option longer than 256 characters is unresolved. The option's own name is not a path.
+- **An operand with `=`** (`if=PATH`): the whole word and the text after the first `=`.
+- **A pattern-first program** (`pattern_first`): its first operand is the pattern, not a file —
+  unless a `pattern_options` option, or any short option with `e` or `f` in it, gave the
+  pattern. The pattern is still a word: an unresolved expansion in it is unresolved.
+- The devices `/dev/null`, `zero`, `stdin`, `stdout`, `stderr`, `tty`, `random`, `urandom` are
+  no file.
+
+**4. Where.** A relative path is taken in the directory the command runs in. After a `cd` (the
+programs in `cd`) to a resolved directory, later commands of the line are read there — when the
+line is a plain sequence (`;`, `&&`, new lines). When it has a subshell, a group, a pipe, `||`
+or a background job, the `cd` may not hold for what follows, and later paths are read in
+**both** directories. `cd` with no operand goes home; a `cd` whose target is unresolved (`cd -`)
+makes the line unresolved.
+
+**5. What each path means.** Every path named, resolved through symbolic links:
+
+- inside the project, is a **read** of it: the `read` rules apply (`*.env` asks);
+- outside the project, falls under `external_directory`;
+- **and a path the line may write that is a protected path is refused in every mode**, auto
+  included (`modes.json` `floor`) — as the write tools are. A line *may write* a path when it
+  is a redirection's target, or when it is named by a command whose program — after its
+  wrappers (`hardline.json` `plain.wrappers`) — is not one of `readers`: programs that only
+  read what they name. Reading a protected path is not refused by the floor; it is asked as
+  everything outside the project is.
+
+**6. Too long to read.** A line longer than `max_bytes` is not analysed: not by the floor, not
+by the rules. It is asked about **in every mode, auto included** (plan mode refuses it; with
+nobody to answer it is refused), with no "always". The floor's patterns and this reader are
+then never run on unbounded input.
+
+**What this does not see**, so that nobody takes it for more: a program that reads files it was
+not given (`grep -r x .` reads every file under `.`; the search *tools* leave protected files
+out — `filesystem.md`), what a script does once it runs, and in auto mode an unresolved word (a
+variable holding a protected path is not known to be one).
+

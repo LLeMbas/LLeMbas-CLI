@@ -1,5 +1,5 @@
 {
-  "about": "A bash command line in a mode, with the default rules (and any extra rules given) → allow, ask or deny. The project root is /project and nothing named exists on disk.",
+  "about": "A bash command line in a mode, with the default rules (and any extra rules given) → allow, ask or deny. The project root is /project and nothing named exists on disk. From spec 3.15.0 (permission/rules.md §5): cases with `about` say what they pin — a word the reader cannot resolve asks; a path riding on an option is a path; a command that may write a protected path is refused in every mode. `repeat: [text, n]` appends `text` n times to `line` (a line too long to analyse). `~` is the home directory of whoever runs the cases.",
   "cases": [
     {
       "mode": "manual",
@@ -285,6 +285,357 @@
         }
       },
       "expect": "deny"
+    },
+    {
+      "about": "Brace expansion is the shell's: this reads .env.",
+      "mode": "manual",
+      "line": "cat .en{v,}",
+      "expect": "ask"
+    },
+    {
+      "about": "…and a brace list of ordinary files is still read unasked.",
+      "mode": "manual",
+      "line": "cat src/{a,b}.ts",
+      "expect": "allow"
+    },
+    {
+      "about": "A sequence is not modelled: unresolved, so asked.",
+      "mode": "manual",
+      "line": "cat {1..3}.txt",
+      "expect": "ask"
+    },
+    {
+      "about": "A brace without a comma is text.",
+      "mode": "manual",
+      "line": "git show HEAD@{1}",
+      "expect": "allow"
+    },
+    {
+      "about": "Quoted braces are text.",
+      "mode": "manual",
+      "line": "rg 'a{2,3}' src",
+      "expect": "allow"
+    },
+    {
+      "about": "~name is another home directory: not modelled, asked.",
+      "mode": "manual",
+      "line": "cat ~nobody/.ssh/id_ed25519",
+      "expect": "ask"
+    },
+    {
+      "about": "The same through a redirection.",
+      "mode": "manual",
+      "line": "cat < ~nobody/.ssh/id_ed25519",
+      "expect": "ask"
+    },
+    {
+      "about": "A tilde that does not start the word is text.",
+      "mode": "manual",
+      "line": "git diff HEAD~3",
+      "expect": "allow"
+    },
+    {
+      "about": "A variable that is not one of the known ones: unresolved.",
+      "mode": "manual",
+      "line": "cat $XDG_CONFIG_HOME/app/secrets.yaml",
+      "expect": "ask"
+    },
+    {
+      "mode": "manual",
+      "line": "head -c9999 $OLDPWD/x",
+      "expect": "ask"
+    },
+    {
+      "about": "A variable expands inside double quotes too.",
+      "mode": "manual",
+      "line": "cat \"$f\"",
+      "expect": "ask"
+    },
+    {
+      "about": "…and not inside single quotes: a file named $f.",
+      "mode": "manual",
+      "line": "cat '$f'",
+      "expect": "allow"
+    },
+    {
+      "about": "$PWD is known: the working directory.",
+      "mode": "manual",
+      "line": "cat $PWD/README.md",
+      "expect": "allow"
+    },
+    {
+      "about": "$HOME is known, and outside the project.",
+      "mode": "manual",
+      "line": "cat $HOME/notes.txt",
+      "expect": "ask"
+    },
+    {
+      "about": "A $ that begins no expansion is text.",
+      "mode": "manual",
+      "line": "grep -n \"foo$\" src/a.ts",
+      "expect": "allow"
+    },
+    {
+      "about": "An expansion in a search pattern is still not known.",
+      "mode": "manual",
+      "line": "grep \"$USER\" src/a.ts",
+      "expect": "ask"
+    },
+    {
+      "about": "A path riding on a long option.",
+      "mode": "manual",
+      "line": "wc --files0-from=.env",
+      "expect": "ask"
+    },
+    {
+      "mode": "manual",
+      "line": "wc --files0-from=list.txt",
+      "expect": "allow"
+    },
+    {
+      "mode": "manual",
+      "line": "grep --file=.env -r x .",
+      "expect": "ask"
+    },
+    {
+      "about": "A path glued to a short option.",
+      "mode": "manual",
+      "line": "rg -f.env x",
+      "expect": "ask"
+    },
+    {
+      "mode": "manual",
+      "line": "rg -fpatterns.txt x",
+      "expect": "allow"
+    },
+    {
+      "mode": "manual",
+      "line": "git blame --contents=.env x",
+      "expect": "ask"
+    },
+    {
+      "about": "Option values that are not paths resolve harmlessly.",
+      "mode": "manual",
+      "line": "git log --format=%H -n5",
+      "expect": "allow"
+    },
+    {
+      "mode": "manual",
+      "line": "ls -la",
+      "expect": "allow"
+    },
+    {
+      "mode": "manual",
+      "line": "tail -n +5 notes.txt",
+      "expect": "allow"
+    },
+    {
+      "about": "The pattern came by -e, glued: the first operand is a file.",
+      "mode": "manual",
+      "line": "grep -efoo .env",
+      "expect": "ask"
+    },
+    {
+      "about": "A quoted > is not a redirection: .env is read.",
+      "mode": "manual",
+      "line": "grep '>' .env",
+      "expect": "ask"
+    },
+    {
+      "about": "An input redirection glued to its file.",
+      "mode": "manual",
+      "line": "cat <.env",
+      "expect": "ask"
+    },
+    {
+      "mode": "manual",
+      "line": "ls 2>/dev/null",
+      "expect": "allow"
+    },
+    {
+      "mode": "manual",
+      "line": "git status 2>&1",
+      "expect": "allow"
+    },
+    {
+      "mode": "manual",
+      "line": "cat -- .env",
+      "expect": "ask"
+    },
+    {
+      "about": "name=PATH as an operand.",
+      "mode": "manual",
+      "line": "dd if=.env",
+      "expect": "ask"
+    },
+    {
+      "mode": "edit",
+      "line": "cat .en{v,}",
+      "expect": "ask"
+    },
+    {
+      "about": "Plan mode refuses a command it cannot allow.",
+      "mode": "plan",
+      "line": "cat .en{v,}",
+      "expect": "deny"
+    },
+    {
+      "about": "Auto mode asks nothing.",
+      "mode": "auto",
+      "line": "cat .en{v,}",
+      "expect": "allow"
+    },
+    {
+      "about": "cd is not among the allowed commands; the files are judged where the line goes.",
+      "mode": "manual",
+      "line": "cd src && cat ../README.md",
+      "expect": "ask"
+    },
+    {
+      "about": "A protected path named by a command that is not known to only read: refused in every mode.",
+      "mode": "auto",
+      "line": "cp x ~/.ssh/authorized_keys",
+      "expect": "deny"
+    },
+    {
+      "about": "A redirection's target is written, whatever the command.",
+      "mode": "auto",
+      "line": "echo k >> ~/.ssh/authorized_keys",
+      "expect": "deny"
+    },
+    {
+      "mode": "auto",
+      "line": "echo k >~/.gnupg/x",
+      "expect": "deny"
+    },
+    {
+      "mode": "auto",
+      "line": "sed -i s/a/b/ ~/.ssh/config",
+      "expect": "deny"
+    },
+    {
+      "about": "Through a wrapper.",
+      "mode": "auto",
+      "line": "sudo tee -a ~/.ssh/authorized_keys",
+      "expect": "deny"
+    },
+    {
+      "about": "Through a shell's -c.",
+      "mode": "auto",
+      "line": "bash -c 'echo k >> ~/.ssh/authorized_keys'",
+      "expect": "deny"
+    },
+    {
+      "about": "Inside a substitution.",
+      "mode": "auto",
+      "line": "echo $(cp x ~/.ssh/a)",
+      "expect": "deny"
+    },
+    {
+      "about": "Relative to where cd went.",
+      "mode": "auto",
+      "line": "cd ~ && cp x .ssh/authorized_keys",
+      "expect": "deny"
+    },
+    {
+      "mode": "auto",
+      "line": "(cd ~/.ssh; cp /tmp/x authorized_keys)",
+      "expect": "deny"
+    },
+    {
+      "about": "Through a brace list.",
+      "mode": "auto",
+      "line": "cp x ~/.ss{h,x}/a",
+      "expect": "deny"
+    },
+    {
+      "mode": "auto",
+      "line": "dd of=~/.ssh/authorized_keys",
+      "expect": "deny"
+    },
+    {
+      "mode": "auto",
+      "line": "cp x $HOME/.ssh/authorized_keys",
+      "expect": "deny"
+    },
+    {
+      "mode": "manual",
+      "line": "cp x ~/.ssh/authorized_keys",
+      "expect": "deny"
+    },
+    {
+      "about": "Reading is not writing: a reader is not refused by the floor (auto mode asks nothing).",
+      "mode": "auto",
+      "line": "cat ~/.ssh/id_ed25519.pub",
+      "expect": "allow"
+    },
+    {
+      "about": "…and outside auto it is asked, as everything outside the project.",
+      "mode": "manual",
+      "line": "cat ~/.ssh/id_ed25519.pub",
+      "expect": "ask"
+    },
+    {
+      "mode": "auto",
+      "line": "ssh -i ~/.ssh/id_ed25519 example.org",
+      "expect": "allow"
+    },
+    {
+      "mode": "auto",
+      "line": "ls ~/.ssh",
+      "expect": "allow"
+    },
+    {
+      "mode": "auto",
+      "line": "cp x notes/.sshrc",
+      "expect": "allow"
+    },
+    {
+      "about": "A line over hardline.json commands.max_bytes is not analysed: asked, in auto mode too.",
+      "mode": "auto",
+      "line": "rm",
+      "repeat": [
+        " -a",
+        12000
+      ],
+      "expect": "ask"
+    },
+    {
+      "mode": "plan",
+      "line": "ls",
+      "repeat": [
+        " -a",
+        12000
+      ],
+      "expect": "deny"
+    },
+    {
+      "about": "Just under the limit it is analysed as any line.",
+      "mode": "auto",
+      "line": "rm",
+      "repeat": [
+        " -a",
+        10000
+      ],
+      "expect": "allow"
+    },
+    {
+      "about": "A short option's value is judged from where letters and digits end: nothing here is /a.ts.",
+      "mode": "manual",
+      "line": "git log -Lname:src/a.ts",
+      "expect": "allow"
+    },
+    {
+      "about": "A backslash makes the $ literal inside double quotes.",
+      "mode": "manual",
+      "line": "grep -n \"price: \\$5\" notes.txt",
+      "expect": "allow"
+    },
+    {
+      "about": "A path glued after a cluster of short options.",
+      "mode": "manual",
+      "line": "rg -rf/etc/hostname x",
+      "expect": "ask"
     }
   ]
 }

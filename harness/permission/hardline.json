@@ -60,8 +60,36 @@
     },
     {
       "id": "force-push-main",
-      "description": "force-push to main/master",
-      "pattern": "(?:^|[\\n\\`;&|(]|\\$\\()\\s*(?:sudo\\s+(?:-\\S+\\s+)*)?(?:env\\s+(?:\\w+=\\S*\\s+)*)?(?:(?:exec|nohup|setsid|time|command)\\s+)*\\s*git\\s+push\\b(?=[^\\n;&|]*(?:\\s--force\\b|\\s-[a-zA-Z]*f[a-zA-Z]*\\b|\\s--force-with-lease\\b|\\s\\+))[^\\n;&|]*\\b(?:main|master)\\b"
+      "description": "force-push to, or deletion of, main/master",
+      "check": "git_push",
+      "branches": [
+        "main",
+        "master"
+      ],
+      "about": "Not a pattern (spec 3.15.0; a pattern refused `feature/main-menu` and missed `:main`): each simple command in its plain spelling that is `git push` is read as git reads it. Options first: `value_options` take the next word; the first other word is the remote, the rest are refspecs. A refspec's destination is what follows its `:`, or the whole of it, without a leading `+` and without `refs/heads/`. The push is forced when an option is one of `force_options` (a long one also with `=value`; a short one anywhere in a cluster: `-uf`) or a refspec begins with `+`, and for those refspecs only when the `+` is all that forces. It deletes when an option is one of `delete_options` (every refspec is then a deletion) or a refspec's source is empty (`:main`). Refused: a deletion whose destination is one of `branches`; a forced push with a refspec whose destination is one of `branches`; a forced push with one of `all_options` (it takes every branch); and a forced push that names no branch (no refspec, or only `HEAD`) when the implementation knows the current branch and it is one of `branches` — where it cannot know, the floor does not speak and the rules and the mode decide.",
+      "value_options": [
+        "-o",
+        "--push-option",
+        "--receive-pack",
+        "--exec",
+        "--repo"
+      ],
+      "force_options": [
+        "-f",
+        "--force",
+        "--force-with-lease",
+        "--force-if-includes",
+        "--mirror"
+      ],
+      "delete_options": [
+        "-d",
+        "--delete"
+      ],
+      "all_options": [
+        "--all",
+        "--branches",
+        "--mirror"
+      ]
     },
     {
       "id": "find-delete-system",
@@ -84,6 +112,75 @@
       "scope": "cli"
     }
   ],
+  "commands": {
+    "about": "How a command line is read for the files it touches (rules.md §5, spec 3.15.0). `max_bytes`: a line longer than this (UTF-8) is not analysed at all — it is asked about in every mode, auto included, and refused where nobody can answer. `known_variables`: the only variables a reader expands ($NAME and ${NAME}); any other expansion leaves the word unresolved. `pattern_first`: programs whose first operand is a pattern, not a file, unless an option gives the pattern (`pattern_options`). `readers`: programs that only read the files they name — a command of any other program that names a protected path is taken to write it, and is refused. `brace_max`: the most words one brace expansion may give before the word counts as unresolved; `glob_max` the same for a glob; `cd`: the programs that change the directory later commands of the line work in.",
+    "max_bytes": 32768,
+    "known_variables": [
+      "HOME",
+      "PWD"
+    ],
+    "brace_max": 64,
+    "glob_max": 500,
+    "cd": [
+      "cd",
+      "pushd"
+    ],
+    "pattern_first": [
+      "grep",
+      "egrep",
+      "fgrep",
+      "rg",
+      "ag",
+      "ack"
+    ],
+    "pattern_options": [
+      "-e",
+      "--regexp",
+      "-f",
+      "--file",
+      "--files"
+    ],
+    "readers": [
+      "cat",
+      "head",
+      "tail",
+      "wc",
+      "grep",
+      "egrep",
+      "fgrep",
+      "rg",
+      "ag",
+      "ack",
+      "ls",
+      "file",
+      "tree",
+      "which",
+      "stat",
+      "du",
+      "less",
+      "more",
+      "diff",
+      "cmp",
+      "sha256sum",
+      "sha1sum",
+      "md5sum",
+      "od",
+      "xxd",
+      "strings",
+      "basename",
+      "dirname",
+      "realpath",
+      "readlink",
+      "test",
+      "[",
+      "echo",
+      "printf",
+      "cd",
+      "pushd",
+      "ssh",
+      "ssh-add"
+    ]
+  },
   "plain": {
     "about": "How a simple command is spelled plainly before the rules are checked again: leading keywords and VAR= assignments dropped; wrapper programs and their options taken off (an option listed for a wrapper takes a value); `timeout` also drops its duration; a shell's -c argument read as its own line; git's global options dropped; quotes, escapes and program paths removed; paths normalised (~ for the home directory).",
     "wrappers": {

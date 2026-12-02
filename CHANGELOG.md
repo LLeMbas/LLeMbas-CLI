@@ -6,6 +6,29 @@ All notable changes to LLeMbas CLI. The format follows
 
 ## Unreleased
 
+### Security
+
+- **A shell command is judged by what it will touch, not by how it is spelled (harness spec
+  3.15.0, `permission/rules.md` §5).** In manual mode a command the default rules allow — `cat`,
+  `head`, `wc`, `grep`, `rg`, `git blame` — could read a file the `read` rules ask about, or one
+  outside the project, when the file was written through a brace list, another user's `~name`,
+  a variable, or inside an option. Now the words are read as the shell expands them, a path
+  riding on an option is a path, and **a word that cannot be resolved makes the command ask**:
+  it is never "allowed by rules". Ordinary commands are unchanged; one with a variable of your
+  own in it (`cat "$f"`) now asks.
+- **The protected paths hold for commands in every mode.** In auto mode a command could write
+  under `~/.ssh` or `~/.gnupg`, which the write tools always refused. A redirection into a
+  protected path, or a command naming one that is not known to only read (`cp`, `tee`, `sed -i`,
+  through `sudo`, `bash -c` or a `cd` too), is refused in every mode. Reading there is asked as
+  before.
+- **A command longer than 32 KiB is asked about in every mode, auto included**, without being
+  analysed: a very long line could keep the permission check — and with it the whole program —
+  busy for many seconds.
+- **The force-push floor reads the push.** It refused any forced push with "main" somewhere in
+  it (`feature/main-menu`) and missed deleting the branch (`git push origin :main`,
+  `--delete main`), a forced `--all`/`--mirror`, and a bare `git push -f` while on main. The
+  push is now read by its refspecs.
+
 ### Terminal — LLeMbas TTY is now LLeMbas TERM
 
 - **The terminal was renamed, and the names it gives the CLI with it (harness spec 3.15.0,

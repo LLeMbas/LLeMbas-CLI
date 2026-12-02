@@ -96,6 +96,24 @@ page *Harness-parity* in LLeMbas CLI's wiki.
   terminal that exports only the new names checks first.
 - `connection.json` `products`: `term` — `llembas-term/<version>`, "LLeMbas TERM"; `tty` stays
   known for the terminal's releases before the rename.
+- **What a command touches is a rule, and it fails closed** (`permission/rules.md` §5;
+  `permission/hardline.json` `commands`). A command's words are read as the shell will expand
+  them — brace lists, `~`, `$HOME`/`$PWD`, globs — and a word that cannot be resolved (`~name`,
+  any other variable, a sequence, a substitution) makes the line *unresolved*: never allowed by
+  a rule, asked instead. A path riding on an option (`--opt=PATH`, `-fPATH`) or behind `name=`
+  is a path; a quoted `>` is not a redirection; a `cd` moves where later paths are read.
+  **Both implementations must change**: before, `cat .en{v,}`, `cat ~name/.ssh/key`,
+  `wc --files0-from=.env` and `rg -f.env x` were allowed where `cat .env` asks.
+- **The protected paths hold for commands** (`rules.md` §5.5; `hardline.json`
+  `commands.readers`): a redirection into one, or a command naming one whose program is not
+  known to only read, is refused in every mode — `cp x ~/.ssh/authorized_keys` in auto mode
+  was allowed.
+- **A line over `commands.max_bytes` (32 KiB) is not analysed and is asked about in every
+  mode** (`rules.md` §5.6): the floor's patterns are quadratic on hostile input.
+- **`force-push-main` reads a push by its refspecs** (`hardline.json`: `check: git_push`, no
+  pattern). No longer refused: a forced push to `feature/main-menu`. Now refused: `:main`,
+  `--delete main`, `-d`, a forced `--all`/`--mirror`, and a forced push naming no branch when
+  the current branch is known to be main or master. `conformance/hardline.json` has `branch`.
 - Conformance: every case of `conformance/terminal.json` is in the new names; cases of `env`,
   `status`, `status_dir` and `prompt` in the old ones; `errors.json` for the product `term`.
 
