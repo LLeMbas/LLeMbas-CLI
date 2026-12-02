@@ -153,6 +153,22 @@ test("placed, and the person does nothing: the call ends as left, the line stays
   expect(t.app.terminal!.placed).toBeUndefined()
 })
 
+test("terminal_read with wait waits for the person to run a command left at their prompt, and says what became of it", async () => {
+  P.wait_seconds = 1
+  const read = toolCall(0, "c2", "terminal_read", JSON.stringify({ wait: 20, lines: 10 }))
+  const dir = setup([{ chunks: [run("c1", "make deploy")] }, { chunks: [read] }, { chunks: [delta({ content: "deployed" }, "stop")] }])
+  const p = pane()
+  const t = manual(dir, p)
+  // The person takes their time: Enter only after the call that placed it gave up waiting.
+  t.bus.on((e) => e.type === "tool_start" && e.name === "terminal_read" && setTimeout(() => p.enter({ exit: 0 }), 500))
+  await t.app.turns.prompt("deploy")
+  expect(toolResult(fake!.requests[1], "c1")).toContain("It is still at their prompt after 1 seconds, not run.")
+  const r = toolResult(fake!.requests[2], "c2")
+  expect(r).toContain("[The command placed at the prompt of pane 7 has been run by the person, exit status 0.]")
+  expect(r).toContain("~ $ make deploy\noutput of the command")
+  expect(t.app.terminal!.placed).toBeUndefined()
+})
+
 test("placed and cleared without Enter: found gone when the wait is up — dismissed", async () => {
   P.wait_seconds = 1
   const dir = setup([{ chunks: [run("c1", "make deploy")] }, { chunks: [delta({ content: "ok" }, "stop")] }])

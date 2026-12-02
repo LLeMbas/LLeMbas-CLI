@@ -6,6 +6,60 @@ All notable changes to LLeMbas CLI. The format follows
 
 ## Unreleased
 
+### Terminal — you run the command, and the terminal remembers what you chose
+
+- **Manual mode places the command at your prompt; you run it (harness spec 3.14.0, terminal
+  contract 3).** In the terminal's display, manual mode no longer opens an approval card for a
+  command — which meant leaving your shell to answer it. The agent's command is typed at your own
+  prompt **without Enter**: press Enter and it runs, change it first if you like, Ctrl+C
+  dismisses it. That is the approval, and there is no other. The agent is told which it was —
+  the exit status and the end of the output when it ran, **the line as you actually ran it when
+  you changed it**, that you declined when you dismissed it (it must not put the same command
+  back unasked) — and after two minutes of nothing it stops waiting, says so, and leaves the
+  line where it is. Auto mode is as before: typed and entered at once. Written into the spec
+  first (`harness/acp.md`, *A command placed at the prompt*).
+- **Only at an empty prompt, and one at a time.** Nothing is ever added to something you have
+  typed: when your prompt is not empty, or a command is running, the agent gives you the command
+  in its answer instead. While a command it placed still stands at your prompt it places no
+  other. `/stop`, or closing the display, never touches your prompt line — the display says the
+  command is still there, and a display opened again still knows.
+- **What must never be handed to you ready to run is still refused outright**: the hardline, a
+  written deny for `bash` or `terminal_run`, the protected paths — before anything is typed.
+  Nothing is typed at a password prompt, placed or entered.
+- **The display says where the command is**: its row reads `at your prompt`, then `ran, exit 0`,
+  `ran, edited, exit 0`, `dismissed` or `left at your prompt`; while the agent waits, a line
+  under the conversation says what stands at your prompt and what Enter and Ctrl+C do. For the
+  terminal: `lembas_ask` is `placed <command>` (a kind with no keys) and `lembas_state` is
+  `asking`. Approval cards and their keys remain for everything else that asks.
+- **The terminal's settings are remembered — for everywhere, and per working directory.** One
+  store on this machine, `terminal.json` in the configuration directory (never inside a
+  project): a global level and one entry per directory, **the nearest directory's entry
+  overriding the global one key by key**, so what you chose for a project holds in its
+  subdirectories. Keys: `main_model`, `autocomplete_model`, `mode`, `ai`, `autocomplete`,
+  `suggestions`, `highlight`, `display_width`; a key a newer terminal adds is kept. The file of
+  2.0.0-beta.19 (the two models) is read as the global level and nothing is lost.
+  - `lembas terminal settings [--cwd <dir>] [--json]` — what holds in a directory, and where
+    each value comes from.
+  - `lembas terminal settings set (--global | --cwd <dir>) <key>=<value> …` — `default` removes
+    a key; a model must be one your server offers unless `--force`.
+  - `lembas terminal settings forget --cwd <dir>`.
+  - `lembas terminal models` and `models set` keep working, on the global level; `models --json
+    --cwd <dir>` adds what holds there.
+- **A display starts with its directory's model and mode**, unless `-m` or `--mode` say
+  otherwise. `/model` and `/mode` inside it change the running session only, and now say so.
+- **`lembas complete --shell` uses the directory's autocomplete model**, and answers nothing
+  (status 0, one line on standard error) where `ai` or `autocomplete` was set to `false`.
+
+### Fixed
+
+- **`lembas complete --shell` without `--cwd` was refused with status 2** — so a terminal that
+  did not know a pane's directory got no suggestion and, with standard error discarded, no
+  reason. `--cwd` may now be left out.
+- **`lembas complete --debug`** (or `LEMBAS_COMPLETE_DEBUG=1`) writes one line per decision to
+  standard error — the arguments, the settings and where each came from, the model, the request
+  and how long the answer took — so a terminal can show why nothing came. Lengths and names
+  only: never the line, the history or the suggestion.
+
 ## [2.0.0-beta.19] — 2026-12-02
 
 ### Terminal — LLeMbas in the terminal, not a terminal that opens LLeMbas

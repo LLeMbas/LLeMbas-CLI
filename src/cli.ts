@@ -24,7 +24,7 @@ Usage:
   lembas [-l] [-m model] [--mode M] [-c | -s id]
                                   the TUI (-c continues the last session here, -s resumes one)
   lembas run [options] "…"        one prompt, headless
-  … | lembas complete --shell <bash|zsh|fish> --cwd <dir> [--history <file>] [--timeout-ms n] [--model id]
+  … | lembas complete --shell <bash|zsh|fish> [--cwd <dir>] [--history <file>] [--timeout-ms n] [--model id] [--debug]
                                   the rest of a shell command line (the line so far on stdin),
                                   from your autocomplete model; printed, never run
   lembas models                   list the server's models
@@ -34,6 +34,12 @@ Usage:
                                   terminal; it takes its input from the terminal, not from a box)
   lembas terminal models [--json] | models set [--main <model>|default] [--autocomplete <model>|default]
                                   the terminal's own chat model and autocomplete model
+  lembas terminal settings [--cwd <dir>] [--json]
+  lembas terminal settings set (--global | --cwd <dir>) <key>=<value>…  ·  settings forget --cwd <dir>
+                                  the terminal's settings, kept on this machine for everywhere
+                                  and per working directory (the nearest directory's win):
+                                  main_model, autocomplete_model, mode, ai, autocomplete,
+                                  suggestions, highlight, display_width; the value "default" removes a key
   lembas sessions [--json]        list recent sessions (--json: one array of {id, title, model,
                                   root, updated}, newest first)
   lembas sessions delete <id>…    delete sessions, here and in the web UI
