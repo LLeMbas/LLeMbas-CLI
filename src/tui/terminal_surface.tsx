@@ -19,7 +19,7 @@ import { Store } from "../session/store.ts"
 import type { TerminalContext } from "../terminal/context.ts"
 import type { TerminalEnv } from "../terminal/env.ts"
 import type { Scroll } from "../terminal/input.ts"
-import { displayModel, terminalModels } from "../terminal/models.ts"
+import { displayModel, terminalModelsFor } from "../terminal/models.ts"
 import { createSurface, headerLine, MODEL_META, rowText, toolRow, type Surface } from "../terminal/surface.ts"
 import { publishState } from "../terminal/tui.ts"
 import { contextPercent, stateOf } from "../terminal/uservars.ts"
@@ -33,6 +33,7 @@ import { loadTheme, markdownStyle, paintBackground, reasoningStyle, type Theme }
 import { undrawn } from "./transcript.ts"
 
 const X = LOOP.terminal.surface.texts
+const PX = LOOP.terminal.place.texts
 
 export interface SurfaceOptions {
   cwd: string
@@ -68,7 +69,7 @@ export function openSurface(o: SurfaceOptions, view: View, bus: Bus): { app: App
   try {
     served = loadConfig().refs.map((r) => r.ref)
   } catch {}
-  const pick = displayModel({ quick, choice: terminalModels().main_model, served })
+  const pick = displayModel({ quick, choice: terminalModelsFor(o.cwd).main_model, served })
   try {
     app = make(pick.model)
   } catch (e) {
@@ -85,10 +86,10 @@ export function openSurface(o: SurfaceOptions, view: View, bus: Bus): { app: App
   return { app, resumed: existing !== undefined }
 }
 
-function ToolRow(p: { item: Extract<Item, { kind: "tool" }>; width: () => number }) {
+function ToolRow(p: { item: Extract<Item, { kind: "tool" }>; width: () => number; placed: () => string | undefined }) {
   const { theme } = useTui()
   const c = () => theme().colors
-  const row = createMemo(() => toolRow(p.item, p.width()))
+  const row = createMemo(() => toolRow(p.item, p.width(), p.placed() !== undefined && p.placed() === String((p.item.args as { command?: unknown } | undefined)?.command ?? "").trim()))
   const text = createMemo(() => rowText(row(), p.width()))
   const tone = () => (row().tone === "bad" ? c().error : row().tone === "warn" ? c().warn : row().tone === "run" ? c().accent : c().dim)
   return (
@@ -167,6 +168,26 @@ function AskCard(p: { surface: Surface; view: View; width: () => number; rev: ()
   )
 }
 
+/** A command at the person's prompt, while a call waits for them: what stands there and what
+ *  they can do with it. Two lines of the card's own width; nothing to answer here. */
+function PlacedCard(p: { command: () => string | undefined; width: () => number }) {
+  const { theme } = useTui()
+  const c = () => theme().colors
+  const inner = () => Math.max(8, p.width() - 2)
+  return (
+    <Show when={p.command() !== undefined}>
+      <box flexDirection="column" flexShrink={0} border={["left"]} borderColor={c().accent} paddingLeft={1} width={p.width()}>
+        <text fg={c().text} wrapMode="none" height={1}>
+          {clipEnd(PX.card.replace("{{command}}", p.command() ?? ""), inner())}
+        </text>
+        <text fg={c().accent} wrapMode="word">
+          {PX.hint}
+        </text>
+      </box>
+    </Show>
+  )
+}
+
 export function SurfaceRoot(p: { app: App; view: View; theme: Theme; window: string; onQuit: () => void; onSurface?: (s: Surface) => void }) {
   const renderer = useRenderer()
   const { app, view } = p
@@ -178,6 +199,11 @@ export function SurfaceRoot(p: { app: App; view: View; theme: Theme; window: str
   const [rev, setRev] = createSignal(0)
   const refresh = () => setRev((n) => n + 1)
   app.bus.on((e) => (e.type === "mode" || e.type === "done" || e.type === "session" || e.type === "setting" || e.type === "model") && refresh())
+  // A command placed at the prompt, or settled: the row, the card and the header say so.
+  if (app.terminal) {
+    const before = app.terminal.onPlaced
+    app.terminal.onPlaced = () => (before?.(), refresh())
+  }
   let scroll: ScrollBoxRenderable | undefined
   const page = () => Math.max(1, dims().height - 4)
   const scrollBy = (how: Scroll) => {
@@ -195,7 +221,7 @@ export function SurfaceRoot(p: { app: App; view: View; theme: Theme; window: str
   const header = () => {
     rev()
     const now = view.state.now
-    const asking = view.state.pending || view.state.question
+    const asking = view.state.pending || view.state.question || surface.placedWaiting() !== undefined
     return headerLine(
       {
         model: app.engine.model.ref,
@@ -236,7 +262,7 @@ export function SurfaceRoot(p: { app: App; view: View; theme: Theme; window: str
             {(item) => (
               <box id={`row-${item.id}`} flexDirection="column" flexShrink={0} width={width()}>
                 <Show when={item.kind === "tool"} fallback={<ItemRow item={item} compact />}>
-                  <ToolRow item={item as Extract<Item, { kind: "tool" }>} width={width} />
+                  <ToolRow item={item as Extract<Item, { kind: "tool" }>} width={width} placed={() => (rev(), surface.placedWaiting())} />
                 </Show>
               </box>
             )}
@@ -244,6 +270,7 @@ export function SurfaceRoot(p: { app: App; view: View; theme: Theme; window: str
         </scrollbox>
         <box flexShrink={0} flexDirection="column" width={dims().width}>
           <PlanPanel />
+          <PlacedCard command={() => (rev(), view.state.pending || view.state.question ? undefined : surface.placedWaiting())} width={() => dims().width} />
           <AskCard surface={surface} view={view} width={() => dims().width} rev={rev} />
         </box>
       </box>
@@ -275,9 +302,11 @@ export async function runSurface(o: SurfaceOptions, hold: { release(): void }): 
   let surface: Surface | undefined
   let published: { stop(): void; poke(): void } | undefined
   let closing = false
+  let placedTimer: ReturnType<typeof setInterval> | undefined
   const quit = () => {
     if (closing) return
     closing = true
+    if (placedTimer) clearInterval(placedTimer)
     // The turn ends cleanly: the request is closed, a waiting call is given up. What was typed
     // into the person's pane runs on there.
     try {
@@ -319,7 +348,10 @@ export async function runSurface(o: SurfaceOptions, hold: { release(): void }): 
           onQuit={quit}
           onSurface={(s) => {
             surface = s
-            published = publishState(app, renderer, process.stdout, { ask: () => s.ask() })
+            published = publishState(app, renderer, process.stdout, { ask: () => s.ask(), asking: () => s.placedWaiting() !== undefined })
+            // What became of a command left at the person's prompt is looked for once a second.
+            placedTimer = setInterval(() => !closing && s.tick(), 1000)
+            placedTimer.unref?.()
             // What is asked changes with the cards, not with a bus event.
             createEffect(() => (view.state.pending, view.state.question, published?.poke()))
           }}

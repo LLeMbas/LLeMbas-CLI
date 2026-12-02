@@ -16,6 +16,10 @@ import { setWindowSession } from "./windows.ts"
 const S = LOOP.terminal.surface
 const X = S.texts
 const RX = LOOP.terminal.run.texts
+const PX = LOOP.terminal.place.texts
+/** What a placed command's row says came of it: said as it is, without the call's own time —
+ *  that is how long the person took, not the command. */
+const PLACE_FACTS = [PX.fact_ran, PX.fact_edited, PX.fact_dismissed, PX.fact_left, PX.fact_unknown, PX.fact_not_free]
 const cols = (s: string) => Bun.stringWidth(s)
 
 /** session_meta: the model a display's conversation was switched to (a quick switch stays with it). */
@@ -42,13 +46,20 @@ type ToolItem = Extract<Item, { kind: "tool" }>
 /** One call as one row of exactly known parts: a mark of two columns, the body cut to what is
  *  left, and what came of it at the right. A command typed into the pane is `$` and the command,
  *  then how it ended — never its output. */
-export function toolRow(t: ToolItem, width: number): { mark: string; body: string; after: string; tone: "run" | "ok" | "bad" | "warn" } {
+export function toolRow(t: ToolItem, width: number, placed = false): { mark: string; body: string; after: string; tone: "run" | "ok" | "bad" | "warn" } {
   const typed = t.name === "terminal_run"
   const args = (t.args ?? {}) as { command?: unknown }
   const mark = typed ? "$ " : "· "
   let after: string
   let tone: "run" | "ok" | "bad" | "warn" = "ok"
-  if (t.status === "running") (after = "…"), (tone = "run")
+  const fact = (t.facts ?? [])[0] ?? ""
+  // Placed and waiting for the person: the row says where the command is.
+  if (t.status === "running" && typed && placed) (after = PX.fact_placed), (tone = "warn")
+  else if (t.status === "running") (after = "…"), (tone = "run")
+  else if (typed && t.status === "done" && PLACE_FACTS.some((f) => fact.startsWith(f))) {
+    after = fact
+    tone = /exit [1-9]/.test(fact) ? "bad" : fact.startsWith(PX.fact_ran) || fact.startsWith(PX.fact_edited) ? "ok" : "warn"
+  }
   else if (t.status === "denied") (after = RX.fact_denied), (tone = "warn")
   else if (t.status === "error") (after = RX.fact_failed), (tone = "bad")
   else {
@@ -110,7 +121,24 @@ export function createSurface(app: App, view: View, hooks: SurfaceHooks) {
     if (p) return plainValue(`approval ${askKeys(e)} ${p.tool}: ${p.request.command ?? p.request.patterns.join(" ")}`)
     const q = question()
     if (q) return plainValue(`question ${askKeys(e)} ${q.q.question}`)
+    // A command stands at the person's prompt: nothing to answer, a kind of its own.
+    const placed = app.terminal?.placed
+    if (placed) return plainValue(fillPrompt(PX.ask, { command: placed.command }))
     return ""
+  }
+  /** The command a call is waiting for the person to run or dismiss, if any. */
+  const placedWaiting = (): string | undefined => {
+    const p = app.terminal?.placed
+    return p?.waiting ? p.command : undefined
+  }
+  /** Once a second: what became of a command left at the prompt, said when it is seen. */
+  const tick = () => {
+    const was = app.terminal?.settlePlaced()
+    if (!was || was.result.state === "still") return
+    const command = was.placement.command
+    if (was.result.state === "ran") view.info(fillPrompt(PX.seen_ran, { command, exit: was.result.exit !== undefined ? fillPrompt(PX.seen_exit, { exit: String(was.result.exit) }) : "" }))
+    else if (was.result.state === "dismissed") view.info(fillPrompt(PX.seen_dismissed, { command }))
+    bump()
   }
   const say = (text: string) => {
     const q = question()
@@ -139,6 +167,8 @@ export function createSurface(app: App, view: View, hooks: SurfaceHooks) {
     const p = view.state.pending
     if (!p) {
       if (kind === "deny" && view.state.question) return view.state.question.resolve({ dismissed: true })
+      // A terminal that knows the card, not the placing: the decision is at the prompt.
+      if (app.terminal?.placed) return view.info(PX.no_card)
       return view.info(X.nothing_asked)
     }
     if (kind === "session" && !p.decision.always.length) return view.info(fillPrompt(X.no_always, { allow: S.keys.allow, deny: S.keys.deny }), "warn")
@@ -161,7 +191,8 @@ export function createSurface(app: App, view: View, hooks: SurfaceHooks) {
       const m = surfaceMode(arg)
       if ("refused" in m) return view.info(m.refused, "warn")
       app.settings.set("mode", m.mode)
-      return view.info(fillPrompt(X.mode, { mode: m.mode }))
+      // The running display only: what a display starts with is the terminal's settings.
+      return view.info(fillPrompt(X.mode_session, { mode: m.mode }))
     }
     // What changes the conversation under a turn waits for the turn.
     if (busy()) return view.info(X.busy, "warn")
@@ -174,7 +205,7 @@ export function createSurface(app: App, view: View, hooks: SurfaceHooks) {
         return view.info((e as Error).message, "warn")
       }
       if (app.store && app.engine.sessionId) app.store.setMeta(app.engine.sessionId, MODEL_META, ref)
-      return view.info(fillPrompt(X.model, { model: ref }))
+      return view.info(fillPrompt(X.model_session, { model: ref }))
     }
     if (name === "new") {
       app.newSession()
@@ -221,6 +252,8 @@ export function createSurface(app: App, view: View, hooks: SurfaceHooks) {
     question,
     hint,
     ask,
+    placedWaiting,
+    tick,
     busy,
     onChange(fn: () => void) {
       bump = fn

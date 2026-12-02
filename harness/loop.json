@@ -1518,7 +1518,9 @@
         "fact_left": "left at your prompt",
         "fact_unknown": "placed",
         "fact_not_free": "prompt not free",
-        "approval_placed": "- In manual mode you do not run the command: it is placed at the person's prompt, not entered. Their Enter runs it — they may change it first — and Ctrl+C dismisses it. The call waits up to {{place_wait}} seconds and answers which it was: ran (with the exit status, and the line as they ran it when they changed it), dismissed (do not place it again unasked), or still at their prompt (stop and tell them). Nothing is placed unless their prompt is empty, and never a second command while one waits there. Place one command at a time, say in your answer what it does, and never a chain they cannot take in at a glance. In auto mode the command is entered at once."
+        "approval_placed": "- In manual mode you do not run the command: it is placed at the person's prompt, not entered. Their Enter runs it — they may change it first — and Ctrl+C dismisses it. The call waits up to {{place_wait}} seconds and answers which it was: ran (with the exit status, and the line as they ran it when they changed it), dismissed (do not place it again unasked), or still at their prompt (stop and tell them). Nothing is placed unless their prompt is empty, and never a second command while one waits there. Place one command at a time, say in your answer what it does, and never a chain they cannot take in at a glance. In auto mode the command is entered at once.",
+        "later_gone": "[The command you placed at the person's prompt — {{command}} — is no longer there: other commands have run in the pane since, and whether it was among them is not known here. Read the pane with terminal_read before relying on it.]",
+        "read_gone": "[The command placed at the prompt of pane {{pane}} is no longer there; other commands have run since, and whether it was among them is not known here.]"
       }
     },
     "settings": {

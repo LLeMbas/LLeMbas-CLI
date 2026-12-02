@@ -11,9 +11,10 @@ const T = LOOP.terminal.tools
 const TX = T.texts
 
 /** What is run to type into a pane, and what it is given on standard input (`kind: argv`). */
-export function sendArgv(executable: string, pane: number, command: string): { argv: string[]; stdin: string } {
-  // A carriage return is what the Enter key sends.
-  return { argv: [executable, "cli", "send-text", "--pane-id", String(pane), "--no-paste"], stdin: `${command}\r` }
+export function sendArgv(executable: string, pane: number, command: string, enter = true): { argv: string[]; stdin: string } {
+  // A carriage return is what the Enter key sends. Placed (acp.md, *A command placed at the
+  // prompt*): the command alone — the Enter is the person's.
+  return { argv: [executable, "cli", "send-text", "--pane-id", String(pane), "--no-paste"], stdin: enter ? `${command}\r` : command }
 }
 
 /** What is run to read a pane: the screen and `lines` of scrollback above it. */

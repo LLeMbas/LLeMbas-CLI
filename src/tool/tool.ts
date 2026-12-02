@@ -106,6 +106,19 @@ export interface ToolContext {
     typed?(command: string): void
     /** A command was typed and is being waited for; `done` once the call has its answer. */
     pending?(command: string, pane: number, done: boolean): void
+    /** The terminal's display in manual mode (acp.md, *A command placed at the prompt*): a
+     *  command is placed at the person's prompt, not entered. */
+    places?(): boolean
+    /** The terminal's input mark for the pane, where the terminal writes one. */
+    input?(): import("../terminal/place.ts").InputMark | undefined
+    /** The command the agent placed that has not been seen run or dismissed. `waiting`: a call
+     *  is waiting for the person now. `set(undefined)`: it is settled. */
+    placement?: {
+      get(): import("../terminal/place.ts").Placement | undefined
+      set(p: import("../terminal/place.ts").Placement | undefined, waiting?: boolean): void
+      /** Said in the display (the wait was stopped, the line stays). */
+      say(text: string): void
+    }
   }
   /** The scope sent on every call to the server's memory (`_meta.lembas.scope`, harness/acp.md
    *  *Memory*): the id of a session the client opened; none for a session of this device's own. */

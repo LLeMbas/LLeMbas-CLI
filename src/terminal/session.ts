@@ -5,7 +5,12 @@ import { chip, parseContext, takeFile, terminalBlock, TerminalContextError, type
 import { LOOP } from "../harness.ts"
 import type { TerminalEnv } from "./env.ts"
 import { increment, typedByAgent, type Seen } from "./increment.ts"
+import { fillPrompt } from "../prompt/fill.ts"
+import { inputFile, readInputMark, settle, type InputMark, type Placement } from "./place.ts"
 import { readStatus, statusDir, statusFile, type StatusRecord } from "./status.ts"
+
+const PX = LOOP.terminal.place.texts
+const r = <S extends string>(x: { state: string }, state: S): x is { state: S; exit?: number } => x.state === state
 
 export class TerminalSession {
   private waiting: { block: string; context: TerminalContext } | undefined
@@ -19,6 +24,14 @@ export class TerminalSession {
   /** Notes that go with the person's next message beside a context (a command that had not been
    *  seen to end when the display was closed). */
   private notes: string[] = []
+  /** A command the agent placed at the person's prompt that has not been seen run or dismissed
+   *  (acp.md, *A command placed at the prompt*), and whether a call waits for the person now. */
+  private placement: Placement | undefined
+  private placedWaiting = false
+  /** Where the placement is kept with the session, so a display opened again still knows. */
+  placedStore?: { load(): Placement | undefined; save(p: Placement | undefined): void }
+  /** Called when the placement, or whether a call waits for it, changes (the state publisher). */
+  onPlaced?: () => void
 
   constructor(
     readonly env: TerminalEnv,
@@ -68,8 +81,52 @@ export class TerminalSession {
     return w?.block
   }
 
+  /** The command that stands placed at the prompt, as far as is known. */
+  get placed(): (Placement & { waiting: boolean }) | undefined {
+    return this.placement ? { ...this.placement, waiting: this.placedWaiting } : undefined
+  }
+
+  /** Placed (`waiting`: a call waits for the person), or settled (undefined). */
+  setPlaced(p: Placement | undefined, waiting = false) {
+    this.placement = p
+    this.placedWaiting = p !== undefined && waiting
+    this.placedStore?.save(p)
+    this.onPlaced?.()
+  }
+
+  /** The placement kept with the session that is opened now. */
+  loadPlaced() {
+    this.placement = this.placedStore?.load()
+    this.placedWaiting = false
+    this.onPlaced?.()
+  }
+
+  /** What became of the placed command since, by the pane's record now; settled ones are
+   *  forgotten. Undefined: nothing stands placed, or a call is waiting for it. */
+  settlePlaced(): { placement: Placement; result: ReturnType<typeof settle> } | undefined {
+    const p = this.placement
+    if (!p || this.placedWaiting) return undefined
+    const result = settle(p, readStatus(statusFile(statusDir(), p.pane)))
+    if (result.state === "still") return { placement: p, result }
+    this.setPlaced(undefined)
+    // The model is told with the person's next message, whoever saw it first.
+    const command = p.command
+    if (r(result, "ran")) this.notes.push(fillPrompt(PX.later_ran, { command, exit: result.exit !== undefined ? fillPrompt(PX.later_exit, { exit: String(result.exit) }) : "" }))
+    else if (result.state === "dismissed") this.notes.push(fillPrompt(PX.later_dismissed, { command }))
+    else if (result.state === "gone") this.notes.push(fillPrompt(PX.later_gone, { command }))
+    return { placement: p, result }
+  }
+
+  /** The terminal's input mark for the pane the tools act on, where the terminal writes one. */
+  input(): InputMark | undefined {
+    return this.shown ? readInputMark(inputFile(statusDir(), this.shown.pane)) : undefined
+  }
+
   /** What goes with the person's next message: the context that waits, and any note. */
   takeAll(): string[] {
+    // What became of a command left at their prompt: the model is told with this question.
+    const was = this.settlePlaced()
+    if (was?.result.state === "still") this.notes.push(fillPrompt(PX.later_still, { command: was.placement.command }))
     const notes = this.notes
     this.notes = []
     return [this.take(), ...notes].filter((b): b is string => b !== undefined)
@@ -115,6 +172,8 @@ export class TerminalSession {
   reset() {
     this.waiting = undefined
     this.notes = []
+    this.placement = undefined
+    this.placedWaiting = false
     // The display's pane is the window's, whatever the conversation: it stays.
     if (!this.seen) this.shown = undefined
   }

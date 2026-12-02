@@ -1389,7 +1389,7 @@ show here. Everything in it is the session's own events drawn again — no secon
 |---|---|
 | The header, one line | the model · the mode · the state · how full the window is, in percent — each cut to what the width leaves, never wrapped |
 | The conversation | the person's questions and the agent's answers, the answers as Markdown |
-| A command typed into the pane | one row: `$` and the command, then how it ended — `exit 0 · 1.2s`, `exit 2 · 4.0s`, `still running`, `waiting for you`, `typed`; for one placed in manual mode its state: `at your prompt`, then `ran · exit 0`, `ran, edited · exit 0`, `dismissed`, `left at your prompt` or `placed` — **never its output**, which is in the person's pane |
+| A command typed into the pane | one row: `$` and the command, then how it ended — `exit 0 · 1.2s`, `exit 2 · 4.0s`, `still running`, `waiting for you`, `typed`; for one placed in manual mode its state: `at your prompt`, then `ran, exit 0`, `ran, edited, exit 0`, `dismissed`, `left at your prompt` or `placed` — **never its output**, which is in the person's pane |
 | A command at the prompt, waiting | under the conversation, while the call waits: `at your prompt: <command>` and `Enter runs it · Ctrl+C dismisses · edit it first if you like` |
 | Any other tool | one row: its name, its title, its facts (`display.md` §1, §2) |
 | A plan | the plan's card, as the session keeps it |

@@ -457,7 +457,7 @@ test("user vars are written only in a LLeMbas terminal, to a terminal, with no m
 test("--version --json says the contract and its parts on one line", () => {
   const line = versionJson()
   expect(line).not.toContain("\n")
-  expect(JSON.parse(line)).toEqual({ name: "lembas", version: expect.any(String), harness_spec: "3.13.0", terminal_contract: 2, capabilities: ["terminal_state", "terminal_context", "terminal_tools", "complete_shell", "terminal_surface", "terminal_await", "terminal_context_2", "terminal_models"] })
+  expect(JSON.parse(line)).toEqual({ name: "lembas", version: expect.any(String), harness_spec: "3.14.0", terminal_contract: 3, capabilities: ["terminal_state", "terminal_context", "terminal_tools", "complete_shell", "terminal_surface", "terminal_await", "terminal_context_2", "terminal_models", "terminal_settings", "terminal_placed"] })
 })
 
 // ── lembas complete --shell ─────────────────────────────────────────────────────────────────
@@ -553,7 +553,7 @@ test("complete --shell: the timeout closes the request and is not an error", asy
 
 test("complete --shell: arguments it cannot read are status 2, and nothing is asked", async () => {
   server(() => Response.json({ text: "x", model: "f/m", finish: "stop" }))
-  for (const args of [["--shell", "powershell", "--cwd", "/srv/app"], ["--shell", "zsh"], ["--shell", "zsh", "--cwd", "relative/dir"], ["--shell", "zsh", "--cwd", "/srv/app", "--timeout-ms", "soon"], ["--shell", "zsh", "--cwd", "/srv/app", "--execute"]]) {
+  for (const args of [["--shell", "powershell", "--cwd", "/srv/app"], ["--cwd", "/srv/app"], ["--shell", "zsh", "--cwd", "relative/dir"], ["--shell", "zsh", "--cwd", "/srv/app", "--timeout-ms", "soon"], ["--shell", "zsh", "--cwd", "/srv/app", "--execute"]]) {
     const r = await complete(args, "git ")
     expect(r.status).toBe(2)
     expect(r.out).toBe("")
@@ -575,7 +575,7 @@ test("lembas --version is unchanged; --version --json is one object; run --termi
   expect(plain.out).toMatch(/^\d+\.\d+\.\d+\S*\n$/)
   const json = cli(["--version", "--json"], {})
   expect(json.status).toBe(0)
-  expect(JSON.parse(json.out)).toMatchObject({ name: "lembas", version: plain.out.trim(), terminal_contract: 2 })
+  expect(JSON.parse(json.out)).toMatchObject({ name: "lembas", version: plain.out.trim(), terminal_contract: 3 })
   expect(json.out.trimEnd()).not.toContain("\n")
   // Outside a LLeMbas terminal: refused in words before anything starts, the file left alone.
   const f = contextFile()

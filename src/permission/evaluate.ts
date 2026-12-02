@@ -44,6 +44,10 @@ export interface PermissionRequest {
    *  §4): judged as a `bash` call of the line first — what bash would refuse is refused — then,
    *  outside auto mode, asked every time with this reason and no "always" answer. */
   typed?: string
+  /** With `typed`, in the terminal's display (rules.md §4 step 4): outside auto mode the command
+   *  is not asked on a card but placed at the person's prompt without Enter — allowed to be
+   *  placed, with this reason. What bash would refuse is still refused. */
+  placed?: string
 }
 
 export interface Decision {
@@ -272,7 +276,7 @@ export function evaluate(req: PermissionRequest, ctx: Context): Decision {
 function evaluateTyped(req: PermissionRequest, ctx: Context): Decision {
   const line = req.command!
   // 1. As bash would judge it: the hardline, bash's rules, the files it names, plan mode.
-  const { typed: _typed, ...rest } = req
+  const { typed: _typed, placed: _placed, ...rest } = req
   const asBash = evaluateRules({ ...rest, permission: "bash" }, ctx)
   if (asBash.action === "deny") return { ...asBash, always: [] }
   // 2. A deny written for this permission itself, by each command and its plain spellings.
@@ -281,7 +285,9 @@ function evaluateTyped(req: PermissionRequest, ctx: Context): Decision {
     if (lookupRule(req.permission, p, ctx.rules)?.action === "deny") return { action: "deny", reason: "denied by permission rules", always: [] }
   // 3. Auto mode: bash's answer.
   if (ctx.mode === "auto") return { action: "allow", reason: asBash.reason, always: [] }
-  // 4. Asked every time, once: no rule allows it and nothing is remembered.
+  // 4. The terminal's display: placed at the person's prompt, not entered — their Enter approves.
+  if (req.placed !== undefined) return { action: "allow", reason: req.placed, always: [] }
+  // 5. Asked every time, once: no rule allows it and nothing is remembered.
   return { action: "ask", reason: req.typed!, always: [] }
 }
 

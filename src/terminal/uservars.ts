@@ -64,6 +64,9 @@ export interface StateSource {
   /** The terminal's display (acp.md, *What the display publishes*): what is asked of the person
    *  now, one line, "" when nothing is. Present: the two vars of the display are published too. */
   ask?(): string
+  /** The display waits for the person without a card — a command placed at their prompt
+   *  (acp.md, *A command placed at the prompt*): the state is `asking`. */
+  asking?(): boolean
 }
 
 /** The vars a publisher writes: the display's two only from the display. */
@@ -143,7 +146,7 @@ export class StatePublisher {
       lembas_model: s.model(),
       lembas_mode: s.mode(),
       lembas_effort: s.effort(),
-      lembas_state: s.atPrompt && !s.atPrompt() ? "" : stateOf(this.phase),
+      lembas_state: s.atPrompt && !s.atPrompt() ? "" : s.asking?.() ? "asking" : stateOf(this.phase),
       lembas_context: contextPercent(this.used, this.total),
       lembas_tokens: this.used === undefined ? "" : String(Math.max(0, Math.round(this.used))),
       lembas_spend: this.spend,

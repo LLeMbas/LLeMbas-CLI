@@ -23,6 +23,8 @@ export interface StatusRecord {
   seq: number
   state: "prompt" | "running"
   exit?: number
+  /** At a prompt: a command line actually ran since the prompt before (contract 3). */
+  ran?: true
   time?: number
   cwd?: string
   shell?: string
@@ -78,6 +80,7 @@ export function parseStatus(text: string): StatusRecord | undefined {
     seq,
     state,
     ...(exit !== undefined ? { exit } : {}),
+    ...(f.ran === "1" && state === "prompt" ? { ran: true as const } : {}),
     ...(time !== undefined ? { time } : {}),
     ...(cwd ? { cwd } : {}),
     ...(shell ? { shell } : {}),

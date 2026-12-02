@@ -16,6 +16,7 @@ import { StatePublisher } from "../../src/terminal/uservars.ts"
 import { createView } from "../../src/tui/state.ts"
 import { openSurface, SurfaceRoot } from "../../src/tui/terminal_surface.tsx"
 import { DEFAULT_THEME } from "../../src/tui/theme.ts"
+import { fakePane } from "../fake-pane.ts"
 import { delta, fakeProvider, toolCall, usage, type Fake, type Scripted } from "../fake-provider.ts"
 
 let stop: (() => void) | undefined
@@ -32,28 +33,13 @@ const tmp = (name: string) => {
   return d
 }
 
-/** A pane played by a script: what is typed is "run" — the status record moves one prompt on. */
+/** A pane played by a script (tests/fake-pane.ts): what is typed with its Enter is "run"; what
+ *  is placed without one waits for the person, whom the test plays. */
+let shown: ReturnType<typeof fakePane>
 function pane(exit: number) {
-  const dir = tmp("lembas-tty-pane-")
-  const status = join(dir, "status")
-  mkdirSync(status)
-  process.env.LLEMBAS_TTY_STATUS_DIR = status
-  const file = statusFile(status, 7)
-  writeFileSync(file, "llembas-tty-status=1\nid=sh.1\nseq=1\nstate=prompt\n", { mode: 0o600 })
-  writeFileSync(join(dir, "screen.txt"), "~ $ ")
-  const exe = join(dir, "lembas-tty")
-  writeFileSync(
-    exe,
-    `#!/bin/sh
-if [ "$2" = get-text ]; then cat "${dir}/screen.txt"; exit 0; fi
-cmd=$(cat | tr -d '\\r')
-printf '~ $ %s\\nSECRET-OUTPUT-OF-THE-COMMAND\\n~ $ ' "$cmd" > "${dir}/screen.txt"
-umask 077
-printf 'llembas-tty-status=1\\nid=sh.1\\nseq=2\\nstate=prompt\\nexit=${exit}\\n' > "${file}.tmp" && mv "${file}.tmp" "${file}"
-`,
-    { mode: 0o755 },
-  )
-  return exe
+  shown = fakePane(tmp("lembas-tty-pane-"), { exit, output: "SECRET-OUTPUT-OF-THE-COMMAND" })
+  process.env.LLEMBAS_TTY_STATUS_DIR = shown.statusDir
+  return shown.exe
 }
 
 async function display(script: Scripted[], width: number, height = 30) {
@@ -81,6 +67,7 @@ async function display(script: Scripted[], width: number, height = 30) {
       await settle(40)
       if (frame().includes(text)) return true
     }
+    console.error(`never drawn: ${text}\n${frame()}`)
     return false
   }
   await settle()
@@ -91,6 +78,7 @@ async function display(script: Scripted[], width: number, height = 30) {
 const QUESTION = "\x1b[200~why does the build fail, and can you run it again for me?\x1b[201~\r"
 const script = (): Scripted[] => [
   { chunks: [toolCall(0, "c1", "terminal_run", JSON.stringify({ command: "make test --keep-going --jobs=4 2>&1 | tail -n 40", why: "to see the failure again" }))] },
+  { chunks: [toolCall(0, "c4", "web_fetch", JSON.stringify({ url: "http://localhost:9/oven", purpose: "to read what the oven test expects" }))] },
   { chunks: [toolCall(0, "c2", "skills_list", JSON.stringify({ purpose: "to see whether a saved procedure covers this build" }))] },
   { chunks: [toolCall(0, "c3", "ask_user", JSON.stringify({ questions: [{ header: "Next step", question: "The oven test fails. What should I do about it?", options: [{ label: "Show the failing lines" }, { label: "Run only that test", recommended: true }, { label: "Nothing" }] }] }))] },
   { chunks: [delta({ content: "The **oven** test fails: it expects 220 and gets 200.\n\n- `src/oven.test.ts` line 14\n- run `make test` again after the fix" }), usage(4000, 20), delta({}, "stop")] },
@@ -112,23 +100,40 @@ for (const width of [30, 45, 60]) {
     expect(t.view.state.items).toHaveLength(0)
     // The question, as the terminal sends it: one write.
     t.surface.feed(QUESTION)
-    // Manual mode: the command is asked about, whole, with its reason and the keys.
-    expect(await t.until("allow terminal_run?")).toBe(true)
-    expect(t.surface.ask()).toBe("approval yn terminal_run: make test --keep-going --jobs=4 2>&1 | tail -n 40")
-    const card = t.frame()
-    expect(card).toContain("y allow · n deny")
-    expect(card).toContain("to see the failure")
-    expect(card.replace(/\s+/g, " ").replace(/┃ /g, "")).toContain("$ make test --keep-going --jobs=4 2>&1 | tail -n 40".slice(0, width - 4))
-    expect(lines()[0]).toContain("asking")
-    // "Always" is not offered for a command typed into the pane.
-    t.surface.feed("a")
+    // Manual mode: no card for a command — it is placed at the person's prompt, not entered,
+    // and the display says where it is and what they can do with it.
+    expect(await t.until("at your prompt:")).toBe(true)
+    await Bun.sleep(350)
+    expect(shown.placed()).toBe("make test --keep-going --jobs=4 2>&1 | tail -n 40\n")
+    expect(shown.typed()).toBe("")
+    expect(t.view.state.pending).toBeUndefined()
+    expect(t.surface.ask()).toBe("placed make test --keep-going --jobs=4 2>&1 | tail -n 40")
     await t.settle()
-    expect(t.view.state.pending).toBeDefined()
+    const waiting = t.frame()
+    expect(waiting.replace(/[│┃]/g, "").replace(/\s+/g, " ")).toContain("Enter runs it · Ctrl+C dismisses")
+    expect(lines()[0]).toContain("asking")
+    const placedRow = lines().find((l) => l.startsWith("$ make test"))!
+    expect(placedRow.trimEnd()).toMatch(/ at your prompt$| at your prom…$/)
+    for (const l of lines()) expect(l.length).toBeLessThanOrEqual(width)
+    // A terminal that knows the card, not the placing, sends /approve: it decides nothing.
+    t.surface.feed("/approve\r")
+    await t.settle()
+    expect(t.view.state.items.filter((i) => i.kind === "notice").map((i) => (i as { text: string }).text)).toContain(LOOP.terminal.place.texts.no_card)
+    expect(shown.typed()).toBe("")
+    // The person presses Enter in their own pane.
+    shown.enter({ exit: 2 })
+    // Anything else that needs a yes is still a card, with its keys.
+    expect(await t.until("allow web_fetch?")).toBe(true)
+    expect(t.surface.ask()).toStartWith("approval y")
+    expect(t.surface.ask()).toContain("web_fetch: ")
+    expect(t.frame()).toContain("y allow")
+    expect(t.frame()).toContain("n deny")
+    expect(lines()[0]).toContain("asking")
     // A question meanwhile is not sent.
     t.surface.feed("\x1b[200~another thing\x1b[201~\r")
     await t.settle()
     expect(t.view.state.items.filter((i) => i.kind === "user")).toHaveLength(1)
-    t.surface.feed("y")
+    t.surface.feed("n")
     // The question card: the options numbered, one line each.
     expect(await t.until("3 Nothing")).toBe(true)
     // (The recommended option is the first, as everywhere.)
@@ -137,7 +142,7 @@ for (const width of [30, 45, 60]) {
     // The command's row: the command and how it ended — never its output.
     const row = lines().find((l) => l.startsWith("$ make test"))!
     expect(row).toBeDefined()
-    expect(row.trimEnd()).toMatch(/ exit 2 · \d+\.\ds$/)
+    expect(row.trimEnd()).toMatch(width >= 45 ? / ran, exit 2$/ : / ran, e…$|ran, exit 2$/)
     expect(row.trimEnd().length).toBeLessThanOrEqual(width - 2)
     expect(t.frame()).not.toContain("SECRET-OUTPUT")
     // Another tool is a row too: a mark, its name.
@@ -167,17 +172,20 @@ test("the display publishes its state, what it asks, and that it is the display"
   const t = await display([{ chunks: [toolCall(0, "c1", "terminal_run", JSON.stringify({ command: "uptime", why: "to see" }))] }, { chunks: [delta({ content: "up." }, "stop")] }], 45)
   const written: string[] = []
   const decode = () => Object.fromEntries(written.join("").split("\x1b\\").filter(Boolean).map((s) => s.replace("\x1b]1337;SetUserVar=", "").split("=")).map(([k, ...v]) => [k, Buffer.from(v.join("="), "base64").toString()]))
-  const pub = new StatePublisher({ session: () => t.app.engine.sessionId, title: () => undefined, model: () => t.app.engine.model.ref, mode: () => t.app.engine.mode, effort: () => "", atPrompt: () => true, ask: () => t.surface.ask() }, (b) => void written.push(b), { debounceMs: 5, pollMs: 20 })
+  const pub = new StatePublisher({ session: () => t.app.engine.sessionId, title: () => undefined, model: () => t.app.engine.model.ref, mode: () => t.app.engine.mode, effort: () => "", atPrompt: () => true, ask: () => t.surface.ask(), asking: () => t.surface.placedWaiting() !== undefined }, (b) => void written.push(b), { debounceMs: 5, pollMs: 20 })
   pub.start(t.app.bus)
   expect(decode()).toMatchObject({ lembas_state: "idle", lembas_surface: "display", lembas_ask: "", lembas_mode: "manual" })
   t.surface.feed("\x1b[200~how long is it up?\x1b[201~\r")
-  expect(await t.until("allow terminal_run?")).toBe(true)
-  await Bun.sleep(80)
-  expect(decode()).toMatchObject({ lembas_state: "asking", lembas_ask: "approval yn terminal_run: uptime" })
-  t.surface.feed("/deny\r")
+  // Placed at the prompt: a kind of its own, with no keys — and the agent waits for the person.
+  expect(await t.until("at your prompt:")).toBe(true)
+  await Bun.sleep(120)
+  expect(decode()).toMatchObject({ lembas_state: "asking", lembas_ask: "placed uptime" })
+  await Bun.sleep(300)
+  shown.dismiss()
   expect(await t.until("up.")).toBe(true)
   await Bun.sleep(80)
   expect(decode()).toMatchObject({ lembas_state: "idle", lembas_ask: "" })
+  expect(t.frame()).toContain("dismissed")
   pub.stop()
   expect(decode()).toMatchObject({ lembas_state: "", lembas_surface: "", lembas_ask: "" })
   expect(Object.keys(decode())).toEqual(LOOP.terminal.state.vars)

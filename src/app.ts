@@ -30,6 +30,7 @@ import type { SubagentResult } from "./tool/task.ts"
 import type { Client, ResolvedModel } from "./provider/types.ts"
 import { modelTitle, firstReply, promptTitle } from "./session/title.ts"
 import { Turns } from "./session/turns.ts"
+import type { Placement } from "./terminal/place.ts"
 import { TerminalSession } from "./terminal/session.ts"
 import { emptySeen, type Seen } from "./terminal/increment.ts"
 import { outstanding, type Outstanding } from "./session/outstanding.ts"
@@ -269,6 +270,8 @@ export const MAIN_ONLY_TOOLS = new Set(Object.values(TOOL_SPECS).filter((t) => t
  *  a typed command it was still waiting for. */
 const SEEN_META = "terminal_seen"
 const PENDING_META = "terminal_pending"
+/** session_meta: the command the agent placed at the person's prompt that was not seen run or dismissed. */
+const PLACED_META = "terminal_placed"
 
 const MODE_RANK: Record<Mode, number> = { auto: 0, edit: 1, manual: 2, plan: 3 }
 export function stricterMode(a: Mode | undefined, b: Mode): Mode {
@@ -413,6 +416,11 @@ export function createApp(o: AppOptions): App {
       load: () => (store && engine.sessionId ? (store.meta<Seen>(engine.sessionId, SEEN_META) ?? emptySeen()) : held),
       save: (v) => (store && engine.sessionId ? store.setMeta(engine.sessionId, SEEN_META, v) : void (held = v)),
     }
+    // A command left at the person's prompt is kept with the session too.
+    terminal.placedStore = {
+      load: () => (store && engine.sessionId ? (store.meta<Placement | null>(engine.sessionId, PLACED_META) ?? undefined) : undefined),
+      save: (p) => void (store && engine.sessionId && store.setMeta(engine.sessionId, PLACED_META, p ?? null)),
+    }
   }
   /** A command typed into the pane that this session waits for; cleared when the call has its answer. */
   const pendingRun = (command: string, pane: number, done: boolean) => {
@@ -534,7 +542,7 @@ export function createApp(o: AppOptions): App {
   // model with a literal `{{name}}`.
   const tools: Tool[] = offered.map((t) => {
     // The display has no bash to send the model to: terminal_run's description says nothing of it.
-    if (PROFILE && t.name === "terminal_run") return { ...t, description: fillDescription(TOOL_SPECS.terminal_run!.description, { elsewhere: "", wait: String(LOOP.terminal.run.wait_seconds) }) }
+    if (PROFILE && t.name === "terminal_run") return { ...t, description: fillDescription(TOOL_SPECS.terminal_run!.description, { elsewhere: "", wait: String(LOOP.terminal.run.wait_seconds), approval: fillPrompt(LOOP.terminal.place.texts.approval_placed, { place_wait: String(LOOP.terminal.place.wait_seconds) }) }) }
     if (!TOOL_SPECS[t.name]?.variables || (t.vars && !vars[t.name])) return t
     const v = vars[t.name] ?? {}
     return { ...t, description: fillDescription(t.description, v), vars: { ...t.vars, ...v } }
@@ -817,7 +825,18 @@ export function createApp(o: AppOptions): App {
       jobs: { registry, owner: baseOwner },
       team: { get runtime() { return teamRt }, as: TEAM.names.lead },
       // The main agent's alone (the spec's `offered: main`): a subagent's context has none.
-      ...(terminal ? { terminal: { executable: terminal.executable, pane: () => terminal.pane(), status: () => terminal.status(), typed: (c: string) => terminal.typed(c), pending: (c: string, p: number, done: boolean) => pendingRun(c, p, done) } } : {}),
+      ...(terminal
+        ? {
+            terminal: {
+              executable: terminal.executable,
+              pane: () => terminal.pane(), status: () => terminal.status(), typed: (c: string) => terminal.typed(c), pending: (c: string, p: number, done: boolean) => pendingRun(c, p, done),
+              // The display's manual mode places a command at the prompt (acp.md, *A command placed at the prompt*).
+              places: () => o.surface !== undefined && engine.mode !== "auto",
+              input: () => terminal.input(),
+              placement: { get: () => terminal.placed, set: (p: Placement | undefined, waiting?: boolean) => terminal.setPlaced(p, waiting), say: (text: string) => bus.emit({ type: "notice", level: "warn", message: text }) },
+            },
+          }
+        : {}),
     },
     system: (m, current, plan, ch) => system(m, current, ch, undefined, undefined, plan),
     team: {
@@ -1309,6 +1328,7 @@ export function createApp(o: AppOptions): App {
       // The display was closed while a typed command had not been seen to end (acp.md, *One
       // conversation per terminal window*): said here, and to the model with the next question.
       if (o.surface && terminal) {
+        terminal.loadPlaced()
         const left = store.meta<{ command: string; pane: number } | null>(id, PENDING_META)
         if (left && typeof left.command === "string") {
           const X = LOOP.terminal.surface.texts
