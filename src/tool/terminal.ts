@@ -145,6 +145,8 @@ export const terminalRunTool = defineTool({
             read: () => ctx.terminal?.status?.(),
             look: () => look(R.look_lines),
             free: async () => isFree(ctx.terminal?.status?.(), await look(P.look_lines)).free,
+            // Entered: nothing stands at the prompt any more — the display's state is the tool's again.
+            entered: () => ctx.terminal?.placement?.set(undefined),
             signal: ctx.signal,
           })
           if ((outcome.kind === "ran" || outcome.kind === "running" || outcome.kind === "waiting") && !ctx.signal?.aborted) ranText = await look(P.actual_lines).catch(() => undefined)

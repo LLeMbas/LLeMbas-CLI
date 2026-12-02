@@ -289,8 +289,10 @@ test("the person presses Enter and the command runs long, or stops to ask: still
     return { read: () => at(t).rec, look: async () => at(t).text ?? "", now: () => t, sleep: async (ms: number) => void (t += ms) }
   }
   const running = rec(statusText({ id: "a", seq: 4, state: "running" }))
-  // Entered after 5 s, still running 30 s later.
-  expect(await awaitPlaced({ before, ...world((ms) => ({ rec: ms < 5000 ? before : running, text: "Compiling…" })) })).toMatchObject({ kind: "running" })
+  // Entered after 5 s, still running 30 s later — and the display is told the moment Enter is seen.
+  let entered = 0
+  expect(await awaitPlaced({ before, ...world((ms) => ({ rec: ms < 5000 ? before : running, text: "Compiling…" })), entered: () => entered++ })).toMatchObject({ kind: "running" })
+  expect(entered).toBe(1)
   // Entered, and it asks for a password: the answer is the person's.
   expect(await awaitPlaced({ before, ...world((ms) => ({ rec: ms < 1000 ? before : running, text: "[sudo] password for user: " })) })).toMatchObject({ kind: "waiting", what: "password" })
   // Nobody touches it for the whole wait.

@@ -105,6 +105,8 @@ export async function awaitPlaced(o: {
   read: () => StatusRecord | undefined
   look: () => Promise<string>
   free?: () => Promise<boolean>
+  /** The person pressed Enter: the line no longer stands at the prompt. */
+  entered?: () => void
   atPrompt?: boolean
   signal?: AbortSignal
   waitMs?: number
@@ -130,6 +132,7 @@ export async function awaitPlaced(o: {
       // The person pressed Enter: from here it is a typed command that is waited for.
       ranAt = now()
       nextLook = R.input_first_ms
+      o.entered?.()
     }
     if (o.signal?.aborted) return ranAt !== undefined ? { kind: "running", ms: now() - ranAt } : { kind: "left", ms, stopped: true }
     if (ranAt !== undefined) {

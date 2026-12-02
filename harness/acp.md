@@ -1716,7 +1716,9 @@ record read before placing:
   changed (`texts.unseen`). What the person ran is their own command: it is not judged again.
 - **While the call waits the display says so** — the row `at your prompt`, and under the
   conversation `at your prompt: <command>` with `Enter runs it · Ctrl+C dismisses · edit it
-  first if you like` — `lembas_ask` is `placed <command>` and `lembas_state` is `asking`.
+  first if you like` — `lembas_ask` is `placed <command>` and `lembas_state` is `asking`. From
+  the moment the person's Enter is seen (`state: running`) the line no longer stands at the
+  prompt: `lembas_ask` is empty and `lembas_state` is `tools` while the command is waited for.
 - **A stop does not take the line back.** `/stop`, Ctrl+C in the display, the display closing:
   the wait is given up, **the person's prompt line is not touched**, and the display says the
   command is still at their prompt (`texts.still_there`). So does a call that ends as *left*.
