@@ -1055,9 +1055,9 @@ the server's answer as it is. The server's refusal is `-32602` with its sentence
 `unknown_model`, `not_allowed`, `invalid`); a server before spec 3.11.0 is `unsupported`. The editor's own quick switch is the `model`
 of `_lembas/complete` and is saved nowhere.
 
-## A terminal as the client (spec 3.12.0; contract 2: spec 3.13.0; contract 3: spec 3.14.0)
+## A terminal as the client (spec 3.12.0; contract 2: spec 3.13.0; contract 3: spec 3.14.0; contract 4: spec 3.15.0)
 
-LLeMbas TTY is a terminal emulator with LLeMbas built in. **The agent is the CLI, unchanged in its
+LLeMbas TERM (LLeMbas TTY in its releases 1.0.0-beta.1 to 5, before it was renamed) is a terminal emulator with LLeMbas built in. **The agent is the CLI, unchanged in its
 role**: the terminal draws bars, splits panes and offers a prompt line, and for everything a
 model does it runs `lembas`. Its own layer is a script inside the terminal, which can start
 programs and panes, read a pane's text and type into one — but cannot hold a streaming connection.
@@ -1074,7 +1074,7 @@ file and never publishes user vars. Nothing here changes the hardline, the modes
 tool.
 
 Numbers and texts: `loop.json` `terminal`. Conformance: `conformance/terminal.json`.
-Contract version: **3** (`terminal.contract`). Contract 1 (spec 3.12.0) was: the environment, the
+Contract version: **4** (`terminal.contract`). Contract 1 (spec 3.12.0) was: the environment, the
 user vars, the context file of version 1, the two tools — `terminal_run` typing without waiting
 — and `lembas complete --shell`, with **the CLI's TUI in a split pane** as what the person saw.
 Contract 2 (spec 3.13.0) keeps every part of it working and adds *The terminal's display*,
@@ -1086,7 +1086,12 @@ own Enter is the approval (*A command placed at the prompt*); and **the terminal
 one store on this machine, machine-wide and per working directory** (*The terminal's settings*),
 which the display and `lembas complete --shell` use. **A terminal written for contract 1 or 2 is
 served as before**: every byte it sends still means what it meant; what a contract 2 terminal
-sees differently is said under *A terminal written for contract 2*.
+sees differently is said under *A terminal written for contract 2*. Contract 4 (spec 3.15.0)
+changes no behaviour: **the terminal is renamed LLeMbas TERM, and every name it gives the CLI is
+renamed with it** — the variables, the first line of a status record and of an input mark, the
+default status directory and the remote route's user var. The names in this section are THE
+names; the ones from before the rename are **also read, from terminals before the rename**
+(*The names before the rename*).
 
 ### Recognising the terminal
 
@@ -1094,18 +1099,58 @@ The terminal sets, in the environment of every pane:
 
 | Variable | Value |
 |---|---|
-| `LLEMBAS_TTY` | the terminal's version (`1.0.0`); any non-empty value |
-| `LLEMBAS_TTY_PANE` | the pane's id, decimal (`7`) |
-| `LLEMBAS_TTY_EXECUTABLE` | the absolute path of the terminal's command-line program |
-| `LLEMBAS_TTY_STATUS_DIR` | contract 2, optional: the absolute path of the directory the panes' status records are in (*A command typed, and how it ended*) |
+| `LLEMBAS_TERM` | the terminal's version (`1.0.0`); any non-empty value |
+| `LLEMBAS_TERM_PANE` | the pane's id, decimal (`7`) |
+| `LLEMBAS_TERM_EXECUTABLE` | the absolute path of the terminal's command-line program — the CLI runs this path and never a program by name |
+| `LLEMBAS_TERM_STATUS_DIR` | contract 2, optional: the absolute path of the directory the panes' status records are in (*A command typed, and how it ended*) |
 
-**Without `LLEMBAS_TTY`, nothing in this section applies and the CLI behaves exactly as before,
+**Without `LLEMBAS_TERM`, nothing in this section applies and the CLI behaves exactly as before,
 byte for byte**: no user var is written, the two tools are not in any tool list, and a context
 file named on the command line is refused in words and left where it is. The other two are read
-only with it: a `LLEMBAS_TTY_PANE` that is not a decimal number, or a
-`LLEMBAS_TTY_EXECUTABLE` that is not an absolute path of plain text, is taken as absent
+only with it: a `LLEMBAS_TERM_PANE` that is not a decimal number, or a
+`LLEMBAS_TERM_EXECUTABLE` that is not an absolute path of plain text, is taken as absent
 (`kind: env`). The environment is the person's: a project's configuration cannot set any of
 this.
+
+#### The names before the rename (contract 4, spec 3.15.0)
+
+The terminal's releases 1.0.0-beta.1 to 5 were named LLeMbas TTY and say everything above in
+their own names. **The CLI reads both, the new first**, so those terminals keep working
+unchanged, and a renamed terminal exports only the new names:
+
+| What | The name | Also read, from terminals before the rename |
+|---|---|---|
+| the version variable | `LLEMBAS_TERM` | `LLEMBAS_TTY` |
+| the pane | `LLEMBAS_TERM_PANE` | `LLEMBAS_TTY_PANE` |
+| the program | `LLEMBAS_TERM_EXECUTABLE` | `LLEMBAS_TTY_EXECUTABLE` |
+| the status directory | `LLEMBAS_TERM_STATUS_DIR` | `LLEMBAS_TTY_STATUS_DIR` |
+| the default status directory's name | `llembas-term` | `llembas-tty` |
+| a status record's first line | `llembas-term-status=1` | `llembas-tty-status=1` |
+| an input mark's first line | `llembas-term-input=1` | `llembas-tty-input=1` |
+| the remote route's user var (the terminal reads it) | `llembas_term_status` | `llembas_tty_status` |
+
+(`loop.json` `terminal.env.before`, `status.magic_before`, `status.dir_name_before`,
+`status.uservar_before`, `place.input.magic_before`.) The rules, each with its conformance case:
+
+1. **A whole family, never a mix.** When `LLEMBAS_TERM` is set and not empty, the four variables
+   are read in the new names only. Otherwise, when `LLEMBAS_TTY` is set and not empty, in the old
+   names only. A renamed terminal started from inside an older one inherits the older one's
+   variables: its pane and its program must never be completed from them — a pane id of another
+   terminal is a command typed into the wrong place.
+2. **The default status directory follows the family**: `llembas-term` for the new names,
+   `llembas-tty` in a terminal that spoke the old ones, under the same two parents. A directory
+   the terminal named in its family's variable is taken as before.
+3. **The first line of a status record and of an input mark is read in either spelling**,
+   whichever family the environment spoke: the file says what it is by itself, and nothing else
+   of it differs.
+4. **What the CLI says is said in the new names**: its sentences name `LLEMBAS_TERM`, except the
+   one that names the program's variable, which names the one that was read.
+5. Everything the CLI itself is named by is unchanged — the user vars `lembas_*`, the context
+   file, `lembas terminal`, `lembas complete --shell`.
+
+A terminal that exports only the new names checks **`terminal_names_2`** in `capabilities`
+(below) before it relies on them: a CLI without it reads only the names from before the rename
+and would not know it runs in a terminal at all.
 
 A terminal multiplexer between the CLI and the terminal (`TMUX`, `STY` or `ZELLIJ` set —
 `terminal.env.multiplexers`) keeps escape sequences to itself and hands on the variables of the
@@ -1116,10 +1161,10 @@ names its pane itself).
 exits 0:
 
 ```json
-{ "name": "lembas", "version": "2.0.0", "harness_spec": "3.14.0", "terminal_contract": 3,
+{ "name": "lembas", "version": "2.0.0", "harness_spec": "3.15.0", "terminal_contract": 4,
   "capabilities": ["terminal_state", "terminal_context", "terminal_tools", "complete_shell",
                    "terminal_surface", "terminal_await", "terminal_context_2", "terminal_models",
-                   "terminal_settings", "terminal_placed"] }
+                   "terminal_settings", "terminal_placed", "terminal_names_2"] }
 ```
 
 **A terminal decides by this, not by the version number**: the CLI is new enough when
@@ -1134,7 +1179,8 @@ vars; `terminal_await` — a typed command waited for by the pane's status recor
 `terminal_settings` — the settings store, `lembas terminal settings` and its use by the display
 and by `lembas complete` (with `--debug`); `terminal_placed` — manual mode places a command at
 the prompt, the `placed` kind of `lembas_ask`, the `ran` key of a status record and the input
-mark. A CLI from before this
+mark; and from contract 4 `terminal_names_2` — the names of LLeMbas TERM are read (*The names
+before the rename*). A CLI from before this
 section prints its bare version for the same arguments — one line that is not JSON — which is
 how a terminal tells it is too old. `lembas --version` alone is unchanged.
 
@@ -1155,7 +1201,7 @@ environment to the terminal's program when it runs it.
 
 ### Session state for the terminal's bars: user vars
 
-When `LLEMBAS_TTY` is set, standard output is a terminal and no multiplexer is in between, the
+When `LLEMBAS_TERM` is set, standard output is a terminal and no multiplexer is in between, the
 interactive TUI publishes its state by setting **user vars** on its pane:
 
 ```
@@ -1296,7 +1342,7 @@ Two tools (`tools/terminal_run.json`, `tools/terminal_read.json`), the main agen
 
 - **could ever be met** — so the tools are in the session's list (`context.md` §10 rule 4) — when
   the session is a terminal's own (the TUI or `lembas run`, never one on the link or an
-  editor's), `LLEMBAS_TTY` is set and `LLEMBAS_TTY_EXECUTABLE` names the terminal's program;
+  editor's), `LLEMBAS_TERM` is set and `LLEMBAS_TERM_EXECUTABLE` names the terminal's program;
 - **is met** once a terminal context **naming a pane** has been received in this session. Until
   then a call answers the tool's `unavailable` text. The pane both tools act on is the pane of
   **the context received last** — the one the person showed. (The display is told a pane as it
@@ -1311,8 +1357,8 @@ environment the CLI has, and wait at most `terminal.tools.timeout_seconds` (`kin
 
 | Tool | Runs | Standard input |
 |---|---|---|
-| `terminal_run { command, why }` | `<LLEMBAS_TTY_EXECUTABLE> cli send-text --pane-id <pane> --no-paste` | the command, then one carriage return (U+000D) — what the Enter key sends. **Placed** (contract 3, the display's manual mode): the command alone, no carriage return |
-| `terminal_read { lines? }` | `<LLEMBAS_TTY_EXECUTABLE> cli get-text --pane-id <pane> --start-line -<lines>` | none |
+| `terminal_run { command, why }` | `<LLEMBAS_TERM_EXECUTABLE> cli send-text --pane-id <pane> --no-paste` | the command, then one carriage return (U+000D) — what the Enter key sends. **Placed** (contract 3, the display's manual mode): the command alone, no carriage return |
+| `terminal_read { lines? }` | `<LLEMBAS_TERM_EXECUTABLE> cli get-text --pane-id <pane> --start-line -<lines>` | none |
 
 - **`terminal_run` types.** In contract 1 that was all: the answer said the command was typed
   and entered (`terminal.tools.texts.typed`). From contract 2 it then **waits for the command to
@@ -1399,7 +1445,7 @@ Every row is one line of a known width — the pane's columns less the row's own
 does not fit is cut with `…`: nothing lines up by the length of a text. It is made for a third of
 a terminal, 30 to 60 columns.
 
-- **Only in a LLeMbas terminal** (`LLEMBAS_TTY`), with standard input and output a terminal:
+- **Only in a LLeMbas terminal** (`LLEMBAS_TERM`), with standard input and output a terminal:
   else it ends with status 2 and the sentence (`terminal.surface.texts.not_terminal`, `no_tty`).
 - **`--window <id>`** names the terminal window (or tab) the display belongs to — 1 to 64 of
   `A–Z a–z 0–9 . _ -` (`surface.window_pattern`); needed. **One conversation per id**, below.
@@ -1555,17 +1601,17 @@ small **status record** for its pane.
 **The file route.** The record is the file
 
 ```
-<status directory>/pane-<LLEMBAS_TTY_PANE>.status
+<status directory>/pane-<LLEMBAS_TERM_PANE>.status
 ```
 
-where the status directory is `$LLEMBAS_TTY_STATUS_DIR` when the terminal set it (an absolute
-path), else `$XDG_RUNTIME_DIR/llembas-tty`, else `$XDG_STATE_HOME/llembas-tty`
-(`~/.local/state/llembas-tty`). The file is the person's own, mode `0600`, a regular file and
+where the status directory is `$LLEMBAS_TERM_STATUS_DIR` when the terminal set it (an absolute
+path), else `$XDG_RUNTIME_DIR/llembas-term`, else `$XDG_STATE_HOME/llembas-term`
+(`~/.local/state/llembas-term`). The file is the person's own, mode `0600`, a regular file and
 not a link, at most `status.max_bytes`, written whole (a temporary file in the same directory,
 then renamed over it). It is text, a `key=value` line each, the first line the format:
 
 ```
-llembas-tty-status=1
+llembas-term-status=1
 id=4242.1700000000
 seq=17
 state=prompt
@@ -1578,7 +1624,7 @@ cwd=/home/user/project
 
 | Key | Value |
 |---|---|
-| `llembas-tty-status` | `1`, the first line; a file that starts otherwise, or names another version, is no record |
+| `llembas-term-status` | `1`, the first line (`llembas-tty-status=1` from a terminal before the rename is the same line); a file that starts otherwise, or names another version, is no record |
 | `id` | the shell this record is of: 1 to 64 of `A–Z a–z 0–9 . _ : -`, the same for the life of that shell and different for another (its process id and start time) — needed |
 | `seq` | a whole number that goes **up by one at every prompt** — needed |
 | `state` | `prompt`: the shell stands at its prompt; `running`: a command was started and has not ended (written as a command starts, where the shell can — `seq` unchanged). Absent: `prompt` |
@@ -1595,7 +1641,7 @@ record unreadable, and an unreadable record is no record (`kind: status`). A rec
 
 **The user var route — a pane on another machine.** In a shell reached over SSH the file would
 be on the other machine. There the shell integration publishes the same text as the user var
-**`llembas_tty_status`** (`OSC 1337 ; SetUserVar`, base64, as *Session state*), and **the
+**`llembas_term_status`** (`OSC 1337 ; SetUserVar`, base64, as *Session state*), and **the
 terminal writes it to the pane's status file on this machine**, having dropped any `via` and
 `pid` line it held and added `via=uservar`. So the CLI reads one file, whichever route filled
 it. A record that came by user var is what the pane said of itself — any program printing to
@@ -1666,7 +1712,7 @@ certain first:
    `place.input.max_bytes`, written whole:
 
    ```
-   llembas-tty-input=1
+   llembas-term-input=1
    id=4242.1700000000
    seq=17
    typed=0

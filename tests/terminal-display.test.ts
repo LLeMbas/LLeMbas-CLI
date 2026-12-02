@@ -22,6 +22,7 @@ import { createView } from "../src/tui/state.ts"
 import { openSurface } from "../src/tui/terminal_surface.tsx"
 import { fakePane } from "./fake-pane.ts"
 import { delta, fakeProvider, toolCall, type Fake } from "./fake-provider.ts"
+import { TN } from "./terminal-names.ts"
 
 let fake: Fake | undefined
 const dirs: string[] = []
@@ -33,12 +34,12 @@ const tmp = (name: string) => {
 afterEach(() => {
   fake?.stop()
   fake = undefined
-  delete process.env.LLEMBAS_TTY_STATUS_DIR
+  delete process.env[TN.status_dir]
   rmSync(join(paths.config, LOOP.terminal.models.file), { force: true })
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 
-const record = (o: Record<string, string | number>) => `llembas-tty-status=1\n${Object.entries(o).map(([k, v]) => `${k}=${v}\n`).join("")}`
+const record = (o: Record<string, string | number>) => `${TN.statusMagic}=1\n${Object.entries(o).map(([k, v]) => `${k}=${v}\n`).join("")}`
 
 // ── the status record on disk ───────────────────────────────────────────────────────────────
 
@@ -61,7 +62,7 @@ test("a status record is read only from the person's own regular file that nobod
   // Too large, half written, empty: no record — never an exception.
   writeFileSync(f, record({ id: "a.1", seq: 3 }) + "x".repeat(LOOP.terminal.status.max_bytes))
   expect(readStatus(f)).toBeUndefined()
-  writeFileSync(f, "llembas-tty-status=1\nid=a.1\nse")
+  writeFileSync(f, `${TN.statusMagic}=1\nid=a.1\nse`)
   expect(readStatus(f)).toBeUndefined()
   writeFileSync(f, "")
   expect(readStatus(f)).toBeUndefined()
@@ -116,9 +117,9 @@ test("a typed command is waited for: ended, another shell, still running, waitin
 
 test("the exact bytes a terminal sends are one question with its context; typed keys are nothing", () => {
   const input = new SurfaceInput()
-  const sent = "/terminal-context /run/user/1000/llembas-tty/context-1.json\r\x1b[200~why did it fail?\x1b[201~\r"
+  const sent = "/terminal-context /run/user/1000/llembas-term/context-1.json\r\x1b[200~why did it fail?\x1b[201~\r"
   expect(input.feed(sent)).toEqual([
-    { a: "command", name: "terminal-context", arg: "/run/user/1000/llembas-tty/context-1.json" },
+    { a: "command", name: "terminal-context", arg: "/run/user/1000/llembas-term/context-1.json" },
     { a: "say", text: "why did it fail?" },
   ])
   // The same bytes one at a time — as typing arrives — make neither.
@@ -159,7 +160,7 @@ function setup(script: Parameters<typeof fakeProvider>[0], config = "") {
  *  later, with `exit`; what is placed without Enter lands in `placed` and waits for the person. */
 function pane(o: { exit?: number; screen?: string; record?: boolean; pane?: number } = {}) {
   const p = fakePane(tmp("lembas-tty-pane-"), o)
-  process.env.LLEMBAS_TTY_STATUS_DIR = p.statusDir
+  process.env[TN.status_dir] = p.statusDir
   return p
 }
 
@@ -171,7 +172,7 @@ const lastUser = (req: any): string => {
   const m = [...req.messages].reverse().find((x: any) => x.role === "user")
   return typeof m.content === "string" ? m.content : m.content.map((p: any) => p.text ?? "").join("\n")
 }
-const env = (exe: string) => terminalEnv({ LLEMBAS_TTY: "2.0.0", LLEMBAS_TTY_PANE: "1", LLEMBAS_TTY_EXECUTABLE: exe })!
+const env = (exe: string) => terminalEnv({ [TN.version]: "2.0.0", [TN.pane]: "1", [TN.executable]: exe })!
 
 test("the terminal profile: exactly its tools, its own prompt, no project — and a pane from the start", async () => {
   const dir = setup([{ chunks: [run("c1", "uptime")] }, { chunks: [delta({ content: "up." }, "stop")] }], "mode: edit\n")
@@ -235,7 +236,7 @@ test("never typed at a password prompt; not into a running command unless the pa
     if (e.type !== "tool_end") return
     step++
     // After the first refusal the pane is in a remote shell: the local record says "running".
-    if (step === 1) (p.screen("user@server:~$ "), writeFileSync(statusFile(process.env.LLEMBAS_TTY_STATUS_DIR!, 7), record({ id: "sh.1", seq: 1, state: "running" }), { mode: 0o600 }))
+    if (step === 1) (p.screen("user@server:~$ "), writeFileSync(statusFile(process.env[TN.status_dir]!, 7), record({ id: "sh.1", seq: 1, state: "running" }), { mode: 0o600 }))
     if (step === 3) p.screen("user@server:~$ su\nPassword: ")
   })
   await app.turns.prompt("go")
@@ -334,7 +335,7 @@ test("a display closed while a typed command had not ended says so when it is op
   const dir = setup([{ chunks: [run("c1", "make all")] }, { chunks: [delta({ content: "ok" }, "stop")] }, { chunks: [delta({ content: "I will look." }, "stop")] }])
   // The pane's shell never comes back to its prompt: the record stays as it was.
   const p = pane({ record: false })
-  writeFileSync(statusFile(process.env.LLEMBAS_TTY_STATUS_DIR!, 7), record({ id: "sh.1", seq: 1, state: "prompt" }), { mode: 0o600 })
+  writeFileSync(statusFile(process.env[TN.status_dir]!, 7), record({ id: "sh.1", seq: 1, state: "prompt" }), { mode: 0o600 })
   const store = new Store()
   const bus = new Bus()
   const view = createView(bus)

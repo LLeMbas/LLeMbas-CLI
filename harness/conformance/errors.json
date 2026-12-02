@@ -891,6 +891,21 @@
         "code": "client_too_old"
       },
       "vars": {
+        "product": "term",
+        "stdio": true,
+        "version": "3.0.0"
+      },
+      "expect": {
+        "code": "client_too_old",
+        "text": "LLeMbas CLI 3.0.0 is newer than this LLeMbas TERM can use. Update LLeMbas TERM."
+      }
+    },
+    {
+      "condition": {
+        "kind": "state",
+        "code": "client_too_old"
+      },
+      "vars": {
         "product": "tty",
         "stdio": true,
         "version": "3.0.0"

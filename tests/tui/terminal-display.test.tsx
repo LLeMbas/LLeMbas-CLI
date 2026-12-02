@@ -18,13 +18,14 @@ import { openSurface, SurfaceRoot } from "../../src/tui/terminal_surface.tsx"
 import { DEFAULT_THEME } from "../../src/tui/theme.ts"
 import { fakePane } from "../fake-pane.ts"
 import { delta, fakeProvider, toolCall, usage, type Fake, type Scripted } from "../fake-provider.ts"
+import { TN } from "../terminal-names.ts"
 
 let stop: (() => void) | undefined
 const dirs: string[] = []
 afterEach(() => {
   stop?.()
   stop = undefined
-  delete process.env.LLEMBAS_TTY_STATUS_DIR
+  delete process.env[TN.status_dir]
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 const tmp = (name: string) => {
@@ -38,7 +39,7 @@ const tmp = (name: string) => {
 let shown: ReturnType<typeof fakePane>
 function pane(exit: number) {
   shown = fakePane(tmp("lembas-tty-pane-"), { exit, output: "SECRET-OUTPUT-OF-THE-COMMAND" })
-  process.env.LLEMBAS_TTY_STATUS_DIR = shown.statusDir
+  process.env[TN.status_dir] = shown.statusDir
   return shown.exe
 }
 
@@ -50,7 +51,7 @@ async function display(script: Scripted[], width: number, height = 30) {
   const cwd = tmp("lembas-display-")
   const bus = new Bus()
   const view = createView(bus)
-  const { app } = openSurface({ cwd, window: `w${width}`, pane: 7, terminal: terminalEnv({ LLEMBAS_TTY: "2.0.0", LLEMBAS_TTY_EXECUTABLE: pane(2) })!, store: false }, view, bus)
+  const { app } = openSurface({ cwd, window: `w${width}`, pane: 7, terminal: terminalEnv({ [TN.version]: "2.0.0", [TN.executable]: pane(2) })!, store: false }, view, bus)
   let surface!: Surface
   let quits = 0
   const setup = await testRender(() => <SurfaceRoot app={app} view={view} theme={DEFAULT_THEME} window={`w${width}`} onQuit={() => quits++} onSurface={(s) => (surface = s)} />, { width, height })

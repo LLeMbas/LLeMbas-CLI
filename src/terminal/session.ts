@@ -3,7 +3,7 @@
 // the one pane terminal_run and terminal_read act on.
 import { chip, parseContext, takeFile, terminalBlock, TerminalContextError, type TerminalContext } from "./context.ts"
 import { LOOP } from "../harness.ts"
-import type { TerminalEnv } from "./env.ts"
+import { namesOf, type TerminalEnv } from "./env.ts"
 import { increment, typedByAgent, type Seen } from "./increment.ts"
 import { fillPrompt } from "../prompt/fill.ts"
 import { inputFile, readInputMark, settle, type InputMark, type Placement } from "./place.ts"
@@ -106,7 +106,7 @@ export class TerminalSession {
   settlePlaced(): { placement: Placement; result: ReturnType<typeof settle> } | undefined {
     const p = this.placement
     if (!p || this.placedWaiting) return undefined
-    const result = settle(p, readStatus(statusFile(statusDir(), p.pane)))
+    const result = settle(p, readStatus(statusFile(statusDir(process.env, undefined, namesOf(this.env)), p.pane)))
     if (result.state === "still") return { placement: p, result }
     this.setPlaced(undefined)
     // The model is told with the person's next message, whoever saw it first.
@@ -119,7 +119,7 @@ export class TerminalSession {
 
   /** The terminal's input mark for the pane the tools act on, where the terminal writes one. */
   input(): InputMark | undefined {
-    return this.shown ? readInputMark(inputFile(statusDir(), this.shown.pane)) : undefined
+    return this.shown ? readInputMark(inputFile(statusDir(process.env, undefined, namesOf(this.env)), this.shown.pane)) : undefined
   }
 
   /** What goes with the person's next message: the context that waits, and any note. */
@@ -151,7 +151,7 @@ export class TerminalSession {
 
   /** The status record of the pane the tools act on, as it is now. */
   status(): StatusRecord | undefined {
-    return this.shown ? readStatus(statusFile(statusDir(), this.shown.pane)) : undefined
+    return this.shown ? readStatus(statusFile(statusDir(process.env, undefined, namesOf(this.env)), this.shown.pane)) : undefined
   }
 
   get pending(): boolean {

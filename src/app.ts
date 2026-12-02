@@ -97,7 +97,7 @@ export interface AppOptions {
   automated?: true
   /** The LLeMbas terminal this session runs in (harness acp.md, *A terminal as the client*):
    *  given by the TUI and `lembas run` only — never for a session on the link or an editor's —
-   *  and only when LLEMBAS_TTY is set. Absent: nothing of it applies. */
+   *  and only when the terminal's variable is set (terminal/env.ts). Absent: nothing of it applies. */
   terminal?: import("./terminal/env.ts").TerminalEnv
   /** The terminal's display (harness acp.md, *The terminal's display*): the session is offered
    *  the terminal profile's tools and no other, reads no project, has two modes, and gives its

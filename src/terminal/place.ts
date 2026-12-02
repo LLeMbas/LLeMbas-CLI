@@ -11,6 +11,7 @@ import { LOOP } from "../harness.ts"
 import { fillPrompt } from "../prompt/fill.ts"
 import { plainText } from "./context.ts"
 import { asked, lastLine, outputAfter, wrapped, type StatusRecord } from "./status.ts"
+import { isMagic } from "./env.ts"
 
 const P = LOOP.terminal.place
 const R = LOOP.terminal.run
@@ -29,7 +30,7 @@ export const inputFile = (dir: string, pane: number) => join(dir, fillPrompt(P.i
 /** The terminal's input mark as text, or undefined: unreadable is no mark. */
 export function parseInputMark(text: string): InputMark | undefined {
   const lines = text.replace(/\r\n?/g, "\n").split("\n")
-  if (lines[0] !== `${P.input.magic}=${P.input.version}`) return undefined
+  if (!isMagic(lines[0], "input")) return undefined
   const f: Record<string, string> = {}
   for (const l of lines.slice(1)) {
     const at = l.indexOf("=")

@@ -81,7 +81,9 @@ goes only to the server whose address a person typed.
 ## 3. Identify
 
 Every product names itself the same way, `llembas-<product>/<version>`, with `<product>` one of
-`connection.json` `products`: `cli`, `desktop`, `android`, `nvim`, `vscode`, `tty`, `server`.
+`connection.json` `products`: `cli`, `desktop`, `android`, `nvim`, `vscode`, `term`, `server` —
+and `tty`, what the terminal named itself before it was renamed LLeMbas TERM (its releases
+1.0.0-beta.1 to 5), still known so that such a terminal is told what to update by its own name.
 
 - **HTTP**: `User-Agent: llembas-<product>/<version>` on every request to a LLeMbas server, the
   link's upgrade request included.
@@ -123,7 +125,7 @@ stdio wording, with both versions.
 
 **`min_clients`.** Discovery may carry `"min_clients": { "<product>": "<version>" }`, the lowest
 version of each product the server still serves — products `cli`, `desktop`, `android`, `nvim`,
-`vscode`, `tty`. Absent, or without the product: no minimum. A client **below its minimum** says
+`vscode`, `term` (and `tty`, the terminal before its rename). Absent, or without the product: no minimum. A client **below its minimum** says
 `client_too_old` in the `minimum` wording — both versions, and how to update — **at discovery,
 and does not go on.** Versions are compared as numbers and know a pre-release
 (`2.0.0-beta.10` is newer than `2.0.0-beta.9`, and `2.0.0` newer than `2.0.0-beta.99`); a value

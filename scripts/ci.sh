@@ -45,6 +45,9 @@ bun x tsc --noEmit  # `bun x`: the release zip CI fetches has no bunx link
 step "tests"
 bun test --timeout 20000
 
+step "the terminal's tests in the names from before its rename"
+scripts/test-terminal-names.sh
+
 step "the compiled binary (smoke)"
 bun run smoke
 

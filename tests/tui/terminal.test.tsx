@@ -16,24 +16,25 @@ import { findCommand } from "../../src/tui/commands.ts"
 import { createView } from "../../src/tui/state.ts"
 import { DEFAULT_THEME } from "../../src/tui/theme.ts"
 import { delta, fakeProvider, usage, type Fake } from "../fake-provider.ts"
+import { TN } from "../terminal-names.ts"
 
 let stop: (() => void) | undefined
 let fake: Fake | undefined
 afterEach(() => {
   stop?.()
   stop = undefined
-  delete process.env.LLEMBAS_TTY
+  delete process.env[TN.version]
 })
 
 test("/terminal-context is a command in a LLeMbas terminal only", () => {
   expect(findCommand("terminal-context")).toBeUndefined()
-  process.env.LLEMBAS_TTY = "1.0.0"
+  process.env[TN.version] = "1.0.0"
   expect(findCommand("terminal-context")?.name).toBe("terminal-context")
   expect(findCommand("terminal")?.name).toBe("terminal")
 })
 
 test("one write — the command line, Enter, the question as a bracketed paste, Enter — attaches the context and sends the question", async () => {
-  process.env.LLEMBAS_TTY = "1.0.0"
+  process.env[TN.version] = "1.0.0"
   fake = fakeProvider([{ chunks: [delta({ content: "The oven test failed." }), usage(100, 5)] }])
   mkdirSync(paths.config, { recursive: true })
   writeFileSync(join(paths.config, "connections.yaml"), `connections:\n  fake:\n    type: webui\n    url: ${fake.url}\n    models:\n      fake/coder: { context: 32768 }\n`, { mode: 0o600 })
@@ -44,7 +45,7 @@ test("one write — the command line, Enter, the question as a bracketed paste, 
   writeFileSync(file, JSON.stringify({ version: 1, pane: 7, blocks: [{ command: "make test", exit: null, output: "FAIL src/oven.test.ts" }] }), { mode: 0o600 })
   const bus = new Bus()
   const view = createView(bus)
-  const app = createApp({ cwd, asker: view.asker, bus, store: false, terminal: terminalEnv({ LLEMBAS_TTY: "1.0.0" }) })
+  const app = createApp({ cwd, asker: view.asker, bus, store: false, terminal: terminalEnv({ [TN.version]: "1.0.0" }) })
   // Before the screen is up the prompt box takes nothing: no state is published as idle.
   const states: string[] = []
   const pub = new StatePublisher({ session: () => undefined, title: () => undefined, model: () => "m", mode: () => "manual", effort: () => "", atPrompt: () => app.terminal!.atPrompt }, (b) => {

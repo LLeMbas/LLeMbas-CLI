@@ -6,6 +6,20 @@ All notable changes to LLeMbas CLI. The format follows
 
 ## Unreleased
 
+### Terminal — LLeMbas TTY is now LLeMbas TERM
+
+- **The terminal was renamed, and the names it gives the CLI with it (harness spec 3.15.0,
+  terminal contract 4).** A LLeMbas terminal now sets `LLEMBAS_TERM`, `LLEMBAS_TERM_PANE`,
+  `LLEMBAS_TERM_EXECUTABLE` and `LLEMBAS_TERM_STATUS_DIR`; a pane's status record starts
+  `llembas-term-status=1`, the input mark `llembas-term-input=1`, and the default status
+  directory is `llembas-term`. Nothing else changes.
+- **A terminal from before the rename keeps working unchanged**: `LLEMBAS_TTY…`,
+  `llembas-tty-status=1`, `llembas-tty-input=1` and the `llembas-tty` directory are still read.
+  One family of names at a time, the new one first — a renamed terminal started from inside an
+  older one is never given the older one's pane.
+- `lembas --version --json` says `terminal_contract: 4` and the capability `terminal_names_2`,
+  which a terminal that exports only the new names checks.
+
 ## [2.0.0-beta.20] — 2026-12-02
 
 ### Terminal — you run the command, and the terminal remembers what you chose

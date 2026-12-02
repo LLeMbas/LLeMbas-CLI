@@ -24,6 +24,7 @@ import { createView } from "../src/tui/state.ts"
 import { openSurface } from "../src/tui/terminal_surface.tsx"
 import { fakePane, statusText } from "./fake-pane.ts"
 import { delta, fakeProvider, toolCall, type Fake } from "./fake-provider.ts"
+import { TN } from "./terminal-names.ts"
 
 const P = LOOP.terminal.place
 const PX = P.texts
@@ -43,7 +44,7 @@ beforeEach(clean)
 afterEach(() => {
   fake?.stop()
   fake = undefined
-  delete process.env.LLEMBAS_TTY_STATUS_DIR
+  delete process.env[TN.status_dir]
   P.wait_seconds = waits.place
   LOOP.terminal.run.wait_seconds = waits.run
   clean()
@@ -59,10 +60,10 @@ function setup(script: Parameters<typeof fakeProvider>[0]) {
 }
 function pane(o: Parameters<typeof fakePane>[1] = {}) {
   const p = fakePane(tmp("lembas-tty-pane-"), o)
-  process.env.LLEMBAS_TTY_STATUS_DIR = p.statusDir
+  process.env[TN.status_dir] = p.statusDir
   return p
 }
-const env = (exe: string) => terminalEnv({ LLEMBAS_TTY: "2.0.0", LLEMBAS_TTY_PANE: "1", LLEMBAS_TTY_EXECUTABLE: exe })!
+const env = (exe: string) => terminalEnv({ [TN.version]: "2.0.0", [TN.pane]: "1", [TN.executable]: exe })!
 const run = (id: string, command: string, more: object = {}) => toolCall(0, id, "terminal_run", JSON.stringify({ command, why: "because you asked", ...more }))
 const toolResult = (req: any, id: string): string => req.messages.find((m: any) => m.role === "tool" && m.tool_call_id === id).content
 const lastUser = (req: any): string => {
@@ -193,14 +194,14 @@ test("the terminal's input mark decides before the line does — and stops auto 
   const dir = setup([{ chunks: [run("c1", "make test")] }, { chunks: [delta({ content: "ok" }, "stop")] }])
   const p = pane()
   // The prompt looks empty, but the terminal says something is typed at this very prompt.
-  writeFileSync(inputFile(p.statusDir, 7), "llembas-tty-input=1\nid=sh.1\nseq=1\ntyped=1\n", { mode: 0o600 })
+  writeFileSync(inputFile(p.statusDir, 7), `${TN.inputMagic}=1\nid=sh.1\nseq=1\ntyped=1\n`, { mode: 0o600 })
   expect(readInputMark(inputFile(p.statusDir, 7))).toEqual({ id: "sh.1", seq: 1, typed: true })
   const t = manual(dir, p, { mode: "auto" })
   await t.app.turns.prompt("run the tests")
   expect(toolResult(fake!.requests[1], "c1")).toContain("Not placed: the prompt in pane 7 is not empty")
   expect(p.typed()).toBe("")
   // A mark others may write is no mark.
-  writeFileSync(inputFile(p.statusDir, 7), "llembas-tty-input=1\nid=sh.1\nseq=1\ntyped=1\n", { mode: 0o666 })
+  writeFileSync(inputFile(p.statusDir, 7), `${TN.inputMagic}=1\nid=sh.1\nseq=1\ntyped=1\n`, { mode: 0o666 })
   Bun.spawnSync(["chmod", "666", inputFile(p.statusDir, 7)])
   expect(readInputMark(inputFile(p.statusDir, 7))).toBeUndefined()
 })

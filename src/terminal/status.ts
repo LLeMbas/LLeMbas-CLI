@@ -12,11 +12,11 @@ import { isAbsolute, join } from "node:path"
 import { LOOP } from "../harness.ts"
 import { fillPrompt } from "../prompt/fill.ts"
 import { cannotClose, plainText, tail } from "./context.ts"
+import { isMagic, terminalNames, type TerminalNames } from "./env.ts"
 
 const ST = LOOP.terminal.status
 const R = LOOP.terminal.run
 const T = LOOP.terminal.tools
-const ENV = LOOP.terminal.env
 
 export interface StatusRecord {
   id: string
@@ -35,14 +35,15 @@ export interface StatusRecord {
 }
 
 /** Where the panes' status records are: what the terminal said, else the runtime directory's
- *  `llembas-tty`, else the state directory's. */
-export function statusDir(env: Record<string, string | undefined> = process.env, home = homedir()): string {
+ *  directory of the terminal's name, else the state directory's. The name is the family's that
+ *  holds in `env` (env.ts `terminalNames`): a terminal from before the rename keeps its own. */
+export function statusDir(env: Record<string, string | undefined> = process.env, home = homedir(), N: TerminalNames = terminalNames(env)): string {
   const abs = (v: string | undefined) => (v && isAbsolute(v) && !/[\u0000-\u001f\u007f]/.test(v) ? v : undefined)
-  const said = abs(env[ENV.status_dir])
+  const said = abs(env[N.status_dir])
   if (said) return said
   const run = abs(env.XDG_RUNTIME_DIR)
-  if (run) return join(run, ST.dir_name)
-  return join(abs(env.XDG_STATE_HOME) ?? join(home, ".local", "state"), ST.dir_name)
+  if (run) return join(run, N.dir_name)
+  return join(abs(env.XDG_STATE_HOME) ?? join(home, ".local", "state"), N.dir_name)
 }
 
 export const statusFile = (dir: string, pane: number) => join(dir, fillPrompt(ST.file, { pane: String(pane) }))
@@ -54,7 +55,7 @@ export function parseStatus(text: string): StatusRecord | undefined {
   if (Buffer.byteLength(text, "utf8") > ST.max_bytes) return undefined
   const lines = text.replace(/\r\n?/g, "\n").split("\n")
   while (lines.length && lines[lines.length - 1] === "") lines.pop()
-  if (lines[0] !== `${ST.magic}=${ST.version}`) return undefined
+  if (!isMagic(lines[0], "status")) return undefined
   const f: Record<string, string> = {}
   for (const l of lines.slice(1)) {
     const at = l.indexOf("=")

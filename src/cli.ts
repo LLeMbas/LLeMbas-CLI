@@ -117,7 +117,7 @@ Options for run:
       --no-store            do not record the session
       --no-wait             do not wait for background jobs the prompt started; stop them
 
-In a LLeMbas terminal (LLEMBAS_TTY set), for the TUI and for run:
+In a LLeMbas terminal (LLEMBAS_TERM set), for the TUI and for run:
       --terminal-context FILE
                             what the terminal showed (a file it wrote; read once and removed),
                             attached to your next message; in the TUI also /terminal-context FILE

@@ -14,11 +14,12 @@ import { LOOP, TOOL_SPECS } from "../src/harness.ts"
 import { completeCommand } from "../src/terminal/complete.ts"
 import { contextRoots, parseContext, takeFile, TerminalContextError } from "../src/terminal/context.ts"
 import { terminalCommands, receiveContext } from "../src/terminal/command.ts"
-import { terminalEnv, versionJson } from "../src/terminal/env.ts"
+import { TERMINAL_VARIABLES, terminalEnv, terminalNames, versionJson } from "../src/terminal/env.ts"
 import { contextFromFlag, TerminalSession } from "../src/terminal/session.ts"
 import { publishState } from "../src/terminal/tui.ts"
 import { clearVars, StatePublisher } from "../src/terminal/uservars.ts"
 import { delta, fakeProvider, toolCall, usage, type Fake } from "./fake-provider.ts"
+import { TN } from "./terminal-names.ts"
 
 let fake: Fake | undefined
 let stopServer: (() => void) | undefined
@@ -123,14 +124,14 @@ test("--terminal-context outside a LLeMbas terminal is refused in words and the 
   const f = contextFile()
   expect(contextFromFlag(f, terminalEnv({}))).toEqual({ refused: LOOP.terminal.context.refusals.not_terminal })
   expect(existsSync(f)).toBe(true)
-  const inside = contextFromFlag(f, terminalEnv({ LLEMBAS_TTY: "1.0.0" }))
+  const inside = contextFromFlag(f, terminalEnv({ [TN.version]: "1.0.0" }))
   expect("context" in inside && inside.context.pane).toBe(7)
   expect(existsSync(f)).toBe(false)
-  expect(contextFromFlag(f, terminalEnv({ LLEMBAS_TTY: "1.0.0" }))).toEqual({ refused: expect.stringContaining("there is no file") })
+  expect(contextFromFlag(f, terminalEnv({ [TN.version]: "1.0.0" }))).toEqual({ refused: expect.stringContaining("there is no file") })
 })
 
 test("a session keeps the context for one message and the pane for the tools", () => {
-  const s = new TerminalSession(terminalEnv({ LLEMBAS_TTY: "1.0.0", LLEMBAS_TTY_EXECUTABLE: "/opt/tty/bin/tty" })!, "/srv/app")
+  const s = new TerminalSession(terminalEnv({ [TN.version]: "1.0.0", [TN.executable]: "/opt/tty/bin/tty" })!, "/srv/app")
   expect(s.pane()).toBeUndefined()
   expect(s.receive(contextFile(), { next: true })).toBe("terminal context: 1 command from pane 7 — it goes with your next message")
   expect(s.pane()).toEqual({ pane: 7, cwd: "/srv/app" })
@@ -197,7 +198,7 @@ test("outside a LLeMbas terminal the tool list is as it was, and nothing is atta
 
 test("a terminal that named no program: the context is attached, the tools are never offered", async () => {
   const dir = setup([{ chunks: [delta({ content: "ok" }, "stop")] }])
-  const app = createApp({ cwd: dir, asker: noAsk, store: false, terminal: terminalEnv({ LLEMBAS_TTY: "1.0.0", LLEMBAS_TTY_PANE: "7" }) })
+  const app = createApp({ cwd: dir, asker: noAsk, store: false, terminal: terminalEnv({ [TN.version]: "1.0.0", [TN.pane]: "7" }) })
   app.terminal!.receive(contextFile())
   await app.turns.prompt("why did it fail?")
   expect(names(fake!.requests[0])).not.toContain("terminal_run")
@@ -208,7 +209,7 @@ test("the context goes with the person's next message, once, after their text �
   const dir = setup([{ chunks: [delta({ content: "a" }, "stop")] }, { chunks: [delta({ content: "b" }, "stop")] }, { chunks: [delta({ content: "c" }, "stop")] }])
   const p = program()
   const store = new (await import("../src/session/store.ts")).Store()
-  const app = createApp({ cwd: dir, asker: noAsk, store, modelTitles: false, terminal: terminalEnv({ LLEMBAS_TTY: "1.0.0", LLEMBAS_TTY_PANE: "3", LLEMBAS_TTY_EXECUTABLE: p.exe }) })
+  const app = createApp({ cwd: dir, asker: noAsk, store, modelTitles: false, terminal: terminalEnv({ [TN.version]: "1.0.0", [TN.pane]: "3", [TN.executable]: p.exe }) })
   app.terminal!.receive(contextFile({ ...CONTEXT, cwd: join(dir, "src") }))
   // A job's note wakes the session first: the block waits for the person.
   await app.turns.prompt("[job j1 ended]", [], "note", { machine: true })
@@ -239,7 +240,7 @@ test("before the person has shown a pane the tools answer their unavailable text
     { chunks: [delta({ content: "ok" }, "stop")] },
   ])
   const p = program()
-  const app = createApp({ cwd: dir, mode: "auto", asker: noAsk, store: false, terminal: terminalEnv({ LLEMBAS_TTY: "1.0.0", LLEMBAS_TTY_EXECUTABLE: p.exe }) })
+  const app = createApp({ cwd: dir, mode: "auto", asker: noAsk, store: false, terminal: terminalEnv({ [TN.version]: "1.0.0", [TN.executable]: p.exe }) })
   await app.turns.prompt("go")
   expect(toolResult(fake!.requests[1], "c1")).toContain(TOOL_SPECS.terminal_run!.unavailable!)
   expect(toolResult(fake!.requests[1], "c2")).toContain(TOOL_SPECS.terminal_read!.unavailable!)
@@ -257,7 +258,7 @@ test("terminal_run asks every time — once, never always — and types into the
   const asked: Parameters<Asker["ask"]>[0][] = []
   // "Always, this session" is answered: nothing may be remembered for it.
   const asker: Asker = { ask: async (req) => (asked.push(req), { kind: "session" }) }
-  const app = createApp({ cwd: dir, mode: "manual", asker, store: false, terminal: terminalEnv({ LLEMBAS_TTY: "1.0.0", LLEMBAS_TTY_PANE: "1", LLEMBAS_TTY_EXECUTABLE: p.exe }) })
+  const app = createApp({ cwd: dir, mode: "manual", asker, store: false, terminal: terminalEnv({ [TN.version]: "1.0.0", [TN.pane]: "1", [TN.executable]: p.exe }) })
   // The pane is the context's, not the one this process runs in.
   app.terminal!.receive(contextFile({ ...CONTEXT, pane: 7 }))
   const events: Event[] = []
@@ -286,7 +287,7 @@ test("terminal_run asks every time — once, never always — and types into the
 
 test("what bash would refuse is refused: the hardline in auto mode, a written deny, plan mode — and nothing is typed", async () => {
   const p = program()
-  const env = () => terminalEnv({ LLEMBAS_TTY: "1.0.0", LLEMBAS_TTY_EXECUTABLE: p.exe })
+  const env = () => terminalEnv({ [TN.version]: "1.0.0", [TN.executable]: p.exe })
   const call = (id: string, command: string) => toolCall(0, id, "terminal_run", JSON.stringify({ command, why: "because" }))
   let dir = setup([{ chunks: [call("c1", "rm -rf /")] }, { chunks: [call("c2", "npm test")] }, { chunks: [delta({ content: "ok" }, "stop")] }])
   let app = createApp({ cwd: dir, mode: "auto", asker: noAsk, store: false, terminal: env() })
@@ -310,7 +311,7 @@ test("a command that is not one plain line is not typed; a program that fails or
   const call = (id: string, command: string) => toolCall(0, id, "terminal_run", JSON.stringify({ command, why: "because" }))
   const bad = program({ exit: 1, stderr: "pane 7 not found" })
   let dir = setup([{ chunks: [call("c1", "echo one\nrm -rf build")] }, { chunks: [call("c2", "ls")] }, { chunks: [delta({ content: "ok" }, "stop")] }])
-  let app = createApp({ cwd: dir, mode: "auto", asker: noAsk, store: false, terminal: terminalEnv({ LLEMBAS_TTY: "1.0.0", LLEMBAS_TTY_EXECUTABLE: bad.exe }) })
+  let app = createApp({ cwd: dir, mode: "auto", asker: noAsk, store: false, terminal: terminalEnv({ [TN.version]: "1.0.0", [TN.executable]: bad.exe }) })
   app.terminal!.receive(contextFile())
   await app.turns.prompt("go")
   expect(toolResult(fake!.requests[1], "c1")).toContain(LOOP.terminal.tools.texts.control)
@@ -320,7 +321,7 @@ test("a command that is not one plain line is not typed; a program that fails or
   fake!.stop()
 
   dir = setup([{ chunks: [toolCall(0, "c1", "terminal_read", "{}")] }, { chunks: [delta({ content: "ok" }, "stop")] }])
-  app = createApp({ cwd: dir, mode: "auto", asker: noAsk, store: false, terminal: terminalEnv({ LLEMBAS_TTY: "1.0.0", LLEMBAS_TTY_EXECUTABLE: "/nonexistent/lembas-tty" }) })
+  app = createApp({ cwd: dir, mode: "auto", asker: noAsk, store: false, terminal: terminalEnv({ [TN.version]: "1.0.0", [TN.executable]: "/nonexistent/lembas-tty" }) })
   app.terminal!.receive(contextFile())
   await app.turns.prompt("go")
   expect(toolResult(fake!.requests[1], "c1")).toContain("The terminal's command-line program is not at /nonexistent/lembas-tty")
@@ -331,7 +332,7 @@ test("a session begun in a LLeMbas terminal and carried on outside one has the t
   const p = program()
   const { Store } = await import("../src/session/store.ts")
   const store = new Store()
-  const inside = createApp({ cwd: dir, asker: noAsk, store, modelTitles: false, terminal: terminalEnv({ LLEMBAS_TTY: "1.0.0", LLEMBAS_TTY_EXECUTABLE: p.exe }) })
+  const inside = createApp({ cwd: dir, asker: noAsk, store, modelTitles: false, terminal: terminalEnv({ [TN.version]: "1.0.0", [TN.executable]: p.exe }) })
   await inside.turns.prompt("hello")
   expect(names(fake!.requests[0])).toContain("terminal_run")
   const id = inside.engine.sessionId!
@@ -354,7 +355,7 @@ test("a subagent is never given the terminal tools", async () => {
     return first ? { chunks: [toolCall(0, "c1", "task", JSON.stringify({ agent: "general", prompt: "look", description: "look" }))] } : { chunks: [delta({ content: "ok" }, "stop")] }
   })
   const p = program()
-  const app = createApp({ cwd: dir, mode: "auto", asker: noAsk, store: false, terminal: terminalEnv({ LLEMBAS_TTY: "1.0.0", LLEMBAS_TTY_EXECUTABLE: p.exe }) })
+  const app = createApp({ cwd: dir, mode: "auto", asker: noAsk, store: false, terminal: terminalEnv({ [TN.version]: "1.0.0", [TN.executable]: p.exe }) })
   app.terminal!.receive(contextFile())
   await app.turns.prompt("go")
   const child = seenTools.find((t) => !t.includes("task"))
@@ -368,10 +369,10 @@ test("a subagent is never given the terminal tools", async () => {
 
 test("/terminal-context exists in a LLeMbas terminal only, says the chip, and warns in words", () => {
   expect(terminalCommands({})).toEqual([])
-  const [cmd] = terminalCommands({ LLEMBAS_TTY: "1.0.0" })
+  const [cmd] = terminalCommands({ [TN.version]: "1.0.0" })
   expect(cmd!.name).toBe("terminal-context")
   const dir = setup([])
-  const app = createApp({ cwd: dir, asker: noAsk, store: false, terminal: terminalEnv({ LLEMBAS_TTY: "1.0.0" }) })
+  const app = createApp({ cwd: dir, asker: noAsk, store: false, terminal: terminalEnv({ [TN.version]: "1.0.0" }) })
   const said: [string, string | undefined][] = []
   const c = { app, view: { info: (t: string, l?: string) => void said.push([t, l]) } }
   cmd!.run(c, contextFile())
@@ -437,14 +438,14 @@ test("user vars are written only in a LLeMbas terminal, to a terminal, with no m
   const app = (env?: Record<string, string>) => createApp({ cwd: dir, asker: noAsk, store: false, ...(env ? { terminal: terminalEnv(env) } : {}) })
   const plain = out(true)
   expect(publishState(app(), {}, plain)).toBeUndefined()
-  expect(publishState(app({ LLEMBAS_TTY: "1.0.0", TMUX: "/tmp/tmux-1000/default,1,0" }), {}, plain)).toBeUndefined()
-  expect(publishState(app({ LLEMBAS_TTY: "1.0.0" }), {}, out(false))).toBeUndefined()
+  expect(publishState(app({ [TN.version]: "1.0.0", TMUX: "/tmp/tmux-1000/default,1,0" }), {}, plain)).toBeUndefined()
+  expect(publishState(app({ [TN.version]: "1.0.0" }), {}, out(false))).toBeUndefined()
   expect(plain.written).toEqual([])
   // In one: through the renderer while it lives, straight to the terminal once it is gone.
   const viaRenderer: string[] = []
   const renderer = { isDestroyed: false, writeOut: (s: string) => void viaRenderer.push(s) }
   const tty = out(true)
-  const pub = publishState(app({ LLEMBAS_TTY: "1.0.0" }), renderer, tty)!
+  const pub = publishState(app({ [TN.version]: "1.0.0" }), renderer, tty)!
   // No state yet: the prompt box is not up, and a terminal waiting for `idle` must not type.
   expect(decode(viaRenderer[0]!)).toMatchObject({ lembas_model: "fake/m", lembas_mode: "manual", lembas_state: "" })
   renderer.isDestroyed = true
@@ -457,7 +458,7 @@ test("user vars are written only in a LLeMbas terminal, to a terminal, with no m
 test("--version --json says the contract and its parts on one line", () => {
   const line = versionJson()
   expect(line).not.toContain("\n")
-  expect(JSON.parse(line)).toEqual({ name: "lembas", version: expect.any(String), harness_spec: "3.14.0", terminal_contract: 3, capabilities: ["terminal_state", "terminal_context", "terminal_tools", "complete_shell", "terminal_surface", "terminal_await", "terminal_context_2", "terminal_models", "terminal_settings", "terminal_placed"] })
+  expect(JSON.parse(line)).toEqual({ name: "lembas", version: expect.any(String), harness_spec: "3.15.0", terminal_contract: 4, capabilities: ["terminal_state", "terminal_context", "terminal_tools", "complete_shell", "terminal_surface", "terminal_await", "terminal_context_2", "terminal_models", "terminal_settings", "terminal_placed", "terminal_names_2"] })
 })
 
 // ── lembas complete --shell ─────────────────────────────────────────────────────────────────
@@ -565,7 +566,7 @@ test("complete --shell: arguments it cannot read are status 2, and nothing is as
 // ── the command line itself ─────────────────────────────────────────────────────────────────
 
 const cli = (args: string[], env: Record<string, string | undefined>, stdin = "") => {
-  const { LLEMBAS_TTY: _a, LLEMBAS_TTY_PANE: _b, LLEMBAS_TTY_EXECUTABLE: _c, ...rest } = process.env
+  const rest = Object.fromEntries(Object.entries(process.env).filter(([k]) => !TERMINAL_VARIABLES.includes(k)))
   const p = Bun.spawnSync(["bun", join(import.meta.dir, "..", "src", "cli.ts"), ...args], { env: { ...rest, ...env } as Record<string, string>, stdin: Buffer.from(stdin), stdout: "pipe", stderr: "pipe" })
   return { status: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() }
 }
@@ -575,7 +576,7 @@ test("lembas --version is unchanged; --version --json is one object; run --termi
   expect(plain.out).toMatch(/^\d+\.\d+\.\d+\S*\n$/)
   const json = cli(["--version", "--json"], {})
   expect(json.status).toBe(0)
-  expect(JSON.parse(json.out)).toMatchObject({ name: "lembas", version: plain.out.trim(), terminal_contract: 3 })
+  expect(JSON.parse(json.out)).toMatchObject({ name: "lembas", version: plain.out.trim(), terminal_contract: 4 })
   expect(json.out.trimEnd()).not.toContain("\n")
   // Outside a LLeMbas terminal: refused in words before anything starts, the file left alone.
   const f = contextFile()
@@ -585,7 +586,7 @@ test("lembas --version is unchanged; --version --json is one object; run --termi
   expect(existsSync(f)).toBe(true)
   // In one, a file that is not a context: refused in words, and removed (it was read).
   writeFileSync(f, JSON.stringify({ version: 9, blocks: [] }))
-  const bad = cli(["run", "--terminal-context", f, "why did it fail?"], { LLEMBAS_TTY: "1.0.0" })
+  const bad = cli(["run", "--terminal-context", f, "why did it fail?"], { [TN.version]: "1.0.0" })
   expect(bad.status).toBe(2)
   expect(bad.err).toContain("the file is version 9 of the format, and this LLeMbas CLI reads versions 1 and 2")
   expect(existsSync(f)).toBe(false)
@@ -606,8 +607,8 @@ test("lembas --version is unchanged; --version --json is one object; run --termi
 test("lembas run --terminal-context: the chip on the screen, the block in the message, the file gone", async () => {
   const dir = setup([{ chunks: [delta({ content: "It failed in the oven test." }, "stop"), usage(50, 5)] }])
   const f = contextFile()
-  const { LLEMBAS_TTY_PANE: _b, LLEMBAS_TTY_EXECUTABLE: _c, TMUX: _t, ...rest } = process.env
-  const p = Bun.spawn(["bun", join(import.meta.dir, "..", "src", "cli.ts"), "run", "--no-store", "--terminal-context", f, "why did it fail?"], { cwd: dir, env: { ...rest, LLEMBAS_TTY: "1.0.0" } as Record<string, string>, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+  const rest = Object.fromEntries(Object.entries(process.env).filter(([k]) => !TERMINAL_VARIABLES.includes(k) && k !== "TMUX"))
+  const p = Bun.spawn(["bun", join(import.meta.dir, "..", "src", "cli.ts"), "run", "--no-store", "--terminal-context", f, "why did it fail?"], { cwd: dir, env: { ...rest, [TN.version]: "1.0.0" } as Record<string, string>, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
   const [out, err, status] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited])
   expect({ status, err: err.includes("terminal context: 1 command from pane 7") }).toEqual({ status: 0, err: true })
   expect(out + err).toContain("It failed in the oven test.")
@@ -619,4 +620,18 @@ test("lembas run --terminal-context: the chip on the screen, the block in the me
   // No program was named: the tools are in no list.
   expect(names(sent)).not.toContain("terminal_run")
   expect(existsSync(f)).toBe(false)
+})
+
+// ── the names before the rename (contract 4) ────────────────────────────────────────────────
+
+test("both spellings are read, a whole family at a time, the new one first", () => {
+  const E = LOOP.terminal.env
+  expect(terminalNames({})).toMatchObject({ version: E.version, dir_name: LOOP.terminal.status.dir_name, before: false })
+  expect(terminalNames({ [E.before.version]: "1.0.0-beta.5" })).toMatchObject({ ...E.before, dir_name: LOOP.terminal.status.dir_name_before, before: true })
+  expect(terminalNames({ [E.version]: "1.0.0", [E.before.version]: "1.0.0-beta.5" }).before).toBe(false)
+  // The old pane is not read into a renamed terminal's environment.
+  expect(terminalEnv({ [E.version]: "1.0.0", [E.before.pane]: "9" })).toEqual({ version: "1.0.0", multiplexed: false })
+  expect(terminalEnv({ [E.before.version]: "1.0.0-beta.5", [E.before.pane]: "9" })).toEqual({ version: "1.0.0-beta.5", before: true, pane: 9, multiplexed: false })
+  expect([...TERMINAL_VARIABLES].sort()).toEqual([E.version, E.pane, E.executable, E.status_dir, ...Object.values(E.before)].sort())
+  expect(JSON.parse(versionJson())).toMatchObject({ terminal_contract: 4, capabilities: expect.arrayContaining(["terminal_names_2"]) })
 })

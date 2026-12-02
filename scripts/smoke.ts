@@ -408,7 +408,7 @@ for (const [cols, rows] of [
   ])
   const tty = mkdtempSync(join(tmpdir(), "lembas-smoke-tty-"))
   const pane = fakePane(tty, { output: "SMOKE-PANE-OUTPUT 1 failed" })
-  const ttyEnv = { LLEMBAS_TTY: "2.0.0", LLEMBAS_TTY_PANE: "3", LLEMBAS_TTY_EXECUTABLE: pane.exe, LLEMBAS_TTY_STATUS_DIR: pane.statusDir }
+  const ttyEnv = { LLEMBAS_TERM: "2.0.0", LLEMBAS_TERM_PANE: "3", LLEMBAS_TERM_EXECUTABLE: pane.exe, LLEMBAS_TERM_STATUS_DIR: pane.statusDir }
   const context = join(tty, "context-1.json")
   writeFileSync(context, JSON.stringify({ version: 2, pane: 7, cwd, shell: "zsh", blocks: [{ seq: 1, command: "make test", exit: 2, output: "FAIL src/oven.test.ts\n1 failed" }] }), { mode: 0o600 })
   const args = ["terminal", "--window", "smoke-1", "--pane", "7"]
@@ -508,10 +508,11 @@ for (const [cols, rows] of [
   check("display: opened again, the model is told the command it placed is still at the prompt", last.includes("make clean") && last.includes("is still there, not run"), last)
   // Outside a LLeMbas terminal there is no display; the version says the contract.
   const outside = run(["terminal", "--window", "x"])
-  check("lembas terminal outside a LLeMbas terminal: status 2, in words", outside.code === 2 && outside.err.includes("LLEMBAS_TTY is not set"), JSON.stringify(outside))
+  check("lembas terminal outside a LLeMbas terminal: status 2, in words", outside.code === 2 && outside.err.includes("LLEMBAS_TERM is not set"), JSON.stringify(outside))
   const v = JSON.parse(run(["--version", "--json"]).out || "{}")
-  check("--version --json: terminal contract 3 with the display's, the settings' and the placing's capabilities", v.terminal_contract === 3 && ["terminal_surface", "terminal_await", "terminal_context_2", "terminal_models", "terminal_settings", "terminal_placed"].every((c) => (v.capabilities ?? []).includes(c)), JSON.stringify(v))
+  check("--version --json: terminal contract 4 with the display's, the settings', the placing's and the renamed names' capabilities", v.terminal_contract === 4 && ["terminal_surface", "terminal_await", "terminal_context_2", "terminal_models", "terminal_settings", "terminal_placed", "terminal_names_2"].every((c) => (v.capabilities ?? []).includes(c)), JSON.stringify(v))
   // The terminal's settings and its two models, from the compiled binary, with a GUI's bare environment.
+  // In the names of a terminal released before the rename (LLEMBAS_TTY): read as before.
   const bare = (a: string[], stdin = "") => {
     const p = Bun.spawnSync([bin, ...a], { cwd: "/", env: { LEMBAS_HOME: h, PATH: "/usr/bin:/bin", HOME: h, LLEMBAS_TTY: "2.0.0" }, stdin: Buffer.from(stdin), stdout: "pipe", stderr: "pipe" })
     return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() }

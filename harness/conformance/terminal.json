@@ -1,5 +1,5 @@
 {
-  "about": "Spec 3.12.0 (acp.md, *A terminal as the client*; context.md §12; permission/rules.md §4) — the CLI's area: a server offers none of it. `kind: env` — what the environment says: `null` for no LLeMbas terminal, else its version, pane, program and whether a multiplexer is in between. `kind: uservar` — a value as published (`value`) and the bytes that set it (`sequence`), `max` overriding `terminal.state.max_bytes`. `kind: state` — the `lembas_state` of a progress phase. `kind: percent` — `lembas_context`. `kind: file` — whether a context file may be read and then removed: `files` are the entries that exist (by their real path: kind, owner, mode), `links` the directories that are links, `roots` the allowed directories, `uid` the person; `open` the path opened, or `refused` the reason — the file is then left where it is. `kind: context` — what a context file's content (`file`, or `raw` text) becomes: `refused` with its sentence, or the `<terminal>` block and the transcript's chip; `root` the project, `home` the person's home, `limits` overriding `terminal.context`. `kind: command` — a `terminal_run` command as typed, or the text it is refused with (`refused`: the key in `terminal.tools.texts`). `kind: argv` — what a tool runs, and its standard input. `kind: read` — what `terminal_read` answers from what the terminal's program printed. `kind: permission` — a `terminal_run` line in a mode with the default rules (and any given): the action, and that no always is offered; the project is /project and nothing named exists. `kind: shell_prompt` — the `prefix` `lembas complete --shell` sends. `kind: history` — the commands of a history file that are sent. `kind: line` — the line read from standard input (`null`: nothing to complete). `kind: suggestion` — what is printed of what the model answered. CLI: src/terminal/, src/tool/terminal.ts, src/permission/evaluate.ts. Spec 3.13.0, contract 2: `input` — what the display takes on its terminal, read by read; `mode`; `status`, `status_dir`, `ready`, `await`, `asked`, `answer` — a pane's status record and a typed command waited for; `increment` — what of a context is new; `profile`; `model`; `header`. Spec 3.14.0, contract 3: `permission` with `placed` — the display's manual mode; `argv` with `enter: false` — a command placed; `placed` — what a record read after placing says against `before` (`saw_running`: the command was seen running on the way), `settle` — the same later, for a placement kept; `prompt` — whether the prompt is free, from the record, the terminal's input mark (`input`, its text) and the pane's last line; `actual` — the line the person ran, from the pane right after placing and once it ran; `placed_answer` — what the model is told (`expect_contains`: parts of the output); `settings` — what holds in a directory (`cwd` already resolved); `migrate` — a settings file's JSON as the store; `set` — `<key>=<value>` pairs applied at a level (`where`: `global` or a directory), or refused; `gate` — whether `lembas complete` is turned off there. CLI: src/terminal/place.ts, src/terminal/settings.ts.",
+  "about": "Spec 3.12.0 (acp.md, *A terminal as the client*; context.md §12; permission/rules.md §4) — the CLI's area: a server offers none of it. `kind: env` — what the environment says: `null` for no LLeMbas terminal, else its version, pane, program and whether a multiplexer is in between. `kind: uservar` — a value as published (`value`) and the bytes that set it (`sequence`), `max` overriding `terminal.state.max_bytes`. `kind: state` — the `lembas_state` of a progress phase. `kind: percent` — `lembas_context`. `kind: file` — whether a context file may be read and then removed: `files` are the entries that exist (by their real path: kind, owner, mode), `links` the directories that are links, `roots` the allowed directories, `uid` the person; `open` the path opened, or `refused` the reason — the file is then left where it is. `kind: context` — what a context file's content (`file`, or `raw` text) becomes: `refused` with its sentence, or the `<terminal>` block and the transcript's chip; `root` the project, `home` the person's home, `limits` overriding `terminal.context`. `kind: command` — a `terminal_run` command as typed, or the text it is refused with (`refused`: the key in `terminal.tools.texts`). `kind: argv` — what a tool runs, and its standard input. `kind: read` — what `terminal_read` answers from what the terminal's program printed. `kind: permission` — a `terminal_run` line in a mode with the default rules (and any given): the action, and that no always is offered; the project is /project and nothing named exists. `kind: shell_prompt` — the `prefix` `lembas complete --shell` sends. `kind: history` — the commands of a history file that are sent. `kind: line` — the line read from standard input (`null`: nothing to complete). `kind: suggestion` — what is printed of what the model answered. CLI: src/terminal/, src/tool/terminal.ts, src/permission/evaluate.ts. Spec 3.13.0, contract 2: `input` — what the display takes on its terminal, read by read; `mode`; `status`, `status_dir`, `ready`, `await`, `asked`, `answer` — a pane's status record and a typed command waited for; `increment` — what of a context is new; `profile`; `model`; `header`. Spec 3.14.0, contract 3: `permission` with `placed` — the display's manual mode; `argv` with `enter: false` — a command placed; `placed` — what a record read after placing says against `before` (`saw_running`: the command was seen running on the way), `settle` — the same later, for a placement kept; `prompt` — whether the prompt is free, from the record, the terminal's input mark (`input`, its text) and the pane's last line; `actual` — the line the person ran, from the pane right after placing and once it ran; `placed_answer` — what the model is told (`expect_contains`: parts of the output); `settings` — what holds in a directory (`cwd` already resolved); `migrate` — a settings file's JSON as the store; `set` — `<key>=<value>` pairs applied at a level (`where`: `global` or a directory), or refused; `gate` — whether `lembas complete` is turned off there. CLI: src/terminal/place.ts, src/terminal/settings.ts. Spec 3.15.0, contract 4: every case names the terminal as LLeMbas TERM does; the last cases of `env`, `status`, `status_dir` and `prompt` give the names from before the rename, read as a whole family and marked `before`. CLI: src/terminal/env.ts.",
   "cases": [
     {
       "about": "Not a LLeMbas terminal: nothing applies.",
@@ -13,14 +13,14 @@
       "about": "All three said.",
       "kind": "env",
       "env": {
-        "LLEMBAS_TTY": "1.0.0",
-        "LLEMBAS_TTY_PANE": "7",
-        "LLEMBAS_TTY_EXECUTABLE": "/opt/lembas-tty/bin/lembas-tty"
+        "LLEMBAS_TERM": "1.0.0",
+        "LLEMBAS_TERM_PANE": "7",
+        "LLEMBAS_TERM_EXECUTABLE": "/opt/lembas-term/bin/lembas-term"
       },
       "expect": {
         "version": "1.0.0",
         "pane": 7,
-        "executable": "/opt/lembas-tty/bin/lembas-tty",
+        "executable": "/opt/lembas-term/bin/lembas-term",
         "multiplexed": false
       }
     },
@@ -28,7 +28,7 @@
       "about": "The version alone: a terminal, with no pane and no program — the tools are never offered.",
       "kind": "env",
       "env": {
-        "LLEMBAS_TTY": "1.0.0-beta.1"
+        "LLEMBAS_TERM": "1.0.0-beta.1"
       },
       "expect": {
         "version": "1.0.0-beta.1",
@@ -36,20 +36,20 @@
       }
     },
     {
-      "about": "An empty LLEMBAS_TTY is none.",
+      "about": "An empty LLEMBAS_TERM is none.",
       "kind": "env",
       "env": {
-        "LLEMBAS_TTY": "",
-        "LLEMBAS_TTY_PANE": "7"
+        "LLEMBAS_TERM": "",
+        "LLEMBAS_TERM_PANE": "7"
       },
       "expect": null
     },
     {
-      "about": "The pane and the program without LLEMBAS_TTY are not read.",
+      "about": "The pane and the program without LLEMBAS_TERM are not read.",
       "kind": "env",
       "env": {
-        "LLEMBAS_TTY_PANE": "7",
-        "LLEMBAS_TTY_EXECUTABLE": "/opt/lembas-tty/bin/lembas-tty"
+        "LLEMBAS_TERM_PANE": "7",
+        "LLEMBAS_TERM_EXECUTABLE": "/opt/lembas-term/bin/lembas-term"
       },
       "expect": null
     },
@@ -57,9 +57,9 @@
       "about": "A pane that is not a decimal number, and a program that is not an absolute path, are absent.",
       "kind": "env",
       "env": {
-        "LLEMBAS_TTY": "1.0.0",
-        "LLEMBAS_TTY_PANE": "7; rm -rf ~",
-        "LLEMBAS_TTY_EXECUTABLE": "lembas-tty"
+        "LLEMBAS_TERM": "1.0.0",
+        "LLEMBAS_TERM_PANE": "7; rm -rf ~",
+        "LLEMBAS_TERM_EXECUTABLE": "lembas-term"
       },
       "expect": {
         "version": "1.0.0",
@@ -70,9 +70,9 @@
       "about": "A negative pane is absent; a program path with a control character is absent.",
       "kind": "env",
       "env": {
-        "LLEMBAS_TTY": "1.0.0",
-        "LLEMBAS_TTY_PANE": "-1",
-        "LLEMBAS_TTY_EXECUTABLE": "/opt/x\n/y"
+        "LLEMBAS_TERM": "1.0.0",
+        "LLEMBAS_TERM_PANE": "-1",
+        "LLEMBAS_TERM_EXECUTABLE": "/opt/x\n/y"
       },
       "expect": {
         "version": "1.0.0",
@@ -83,15 +83,15 @@
       "about": "A multiplexer in between: said, so no user var is written.",
       "kind": "env",
       "env": {
-        "LLEMBAS_TTY": "1.0.0",
-        "LLEMBAS_TTY_PANE": "3",
-        "LLEMBAS_TTY_EXECUTABLE": "/usr/bin/lembas-tty",
+        "LLEMBAS_TERM": "1.0.0",
+        "LLEMBAS_TERM_PANE": "3",
+        "LLEMBAS_TERM_EXECUTABLE": "/usr/bin/lembas-term",
         "TMUX": "/tmp/tmux-1000/default,1,0"
       },
       "expect": {
         "version": "1.0.0",
         "pane": 3,
-        "executable": "/usr/bin/lembas-tty",
+        "executable": "/usr/bin/lembas-term",
         "multiplexed": true
       }
     },
@@ -266,9 +266,9 @@
     },
     {
       "about": "In the runtime directory, the person's own regular file, mode 0600: read.",
-      "path": "/run/user/1000/lembas-tty/ctx-7.json",
+      "path": "/run/user/1000/lembas-term/ctx-7.json",
       "files": {
-        "/run/user/1000/lembas-tty/ctx-7.json": {
+        "/run/user/1000/lembas-term/ctx-7.json": {
           "kind": "file",
           "uid": 1000,
           "mode": 33152
@@ -284,14 +284,14 @@
       ],
       "uid": 1000,
       "expect": {
-        "open": "/run/user/1000/lembas-tty/ctx-7.json"
+        "open": "/run/user/1000/lembas-term/ctx-7.json"
       }
     },
     {
       "about": "In the temporary directory.",
-      "path": "/tmp/lembas-tty-1000/ctx.json",
+      "path": "/tmp/lembas-term-1000/ctx.json",
       "files": {
-        "/tmp/lembas-tty-1000/ctx.json": {
+        "/tmp/lembas-term-1000/ctx.json": {
           "kind": "file",
           "uid": 1000,
           "mode": 33152
@@ -307,14 +307,14 @@
       ],
       "uid": 1000,
       "expect": {
-        "open": "/tmp/lembas-tty-1000/ctx.json"
+        "open": "/tmp/lembas-term-1000/ctx.json"
       }
     },
     {
       "about": "In the data directory, where a terminal's runtime directory is without XDG_RUNTIME_DIR.",
-      "path": "/home/user/.local/share/lembas-tty/ctx.json",
+      "path": "/home/user/.local/share/lembas-term/ctx.json",
       "files": {
-        "/home/user/.local/share/lembas-tty/ctx.json": {
+        "/home/user/.local/share/lembas-term/ctx.json": {
           "kind": "file",
           "uid": 1000,
           "mode": 33152
@@ -330,7 +330,7 @@
       ],
       "uid": 1000,
       "expect": {
-        "open": "/home/user/.local/share/lembas-tty/ctx.json"
+        "open": "/home/user/.local/share/lembas-term/ctx.json"
       }
     },
     {
@@ -1223,12 +1223,12 @@
       "about": "Typing: the terminal's program, an argument list, the command and a carriage return on standard input.",
       "kind": "argv",
       "tool": "terminal_run",
-      "executable": "/opt/lembas-tty/bin/lembas-tty",
+      "executable": "/opt/lembas-term/bin/lembas-term",
       "pane": 7,
       "command": "git status",
       "expect": {
         "argv": [
-          "/opt/lembas-tty/bin/lembas-tty",
+          "/opt/lembas-term/bin/lembas-term",
           "cli",
           "send-text",
           "--pane-id",
@@ -1242,12 +1242,12 @@
       "about": "Nothing of the command is an argument: quotes, a semicolon and a dollar sign reach no shell here.",
       "kind": "argv",
       "tool": "terminal_run",
-      "executable": "/opt/lembas-tty/bin/lembas-tty",
+      "executable": "/opt/lembas-term/bin/lembas-term",
       "pane": 0,
       "command": "echo \"$HOME\"; ls --pane-id 9",
       "expect": {
         "argv": [
-          "/opt/lembas-tty/bin/lembas-tty",
+          "/opt/lembas-term/bin/lembas-term",
           "cli",
           "send-text",
           "--pane-id",
@@ -1261,12 +1261,12 @@
       "about": "Reading: the screen and that many lines above it.",
       "kind": "argv",
       "tool": "terminal_read",
-      "executable": "/opt/lembas-tty/bin/lembas-tty",
+      "executable": "/opt/lembas-term/bin/lembas-term",
       "pane": 7,
       "lines": null,
       "expect": {
         "argv": [
-          "/opt/lembas-tty/bin/lembas-tty",
+          "/opt/lembas-term/bin/lembas-term",
           "cli",
           "get-text",
           "--pane-id",
@@ -1280,12 +1280,12 @@
       "about": "Lines asked for.",
       "kind": "argv",
       "tool": "terminal_read",
-      "executable": "/opt/lembas-tty/bin/lembas-tty",
+      "executable": "/opt/lembas-term/bin/lembas-term",
       "pane": 7,
       "lines": 20,
       "expect": {
         "argv": [
-          "/opt/lembas-tty/bin/lembas-tty",
+          "/opt/lembas-term/bin/lembas-term",
           "cli",
           "get-text",
           "--pane-id",
@@ -1299,12 +1299,12 @@
       "about": "Never more than the most.",
       "kind": "argv",
       "tool": "terminal_read",
-      "executable": "/opt/lembas-tty/bin/lembas-tty",
+      "executable": "/opt/lembas-term/bin/lembas-term",
       "pane": 7,
       "lines": 100000,
       "expect": {
         "argv": [
-          "/opt/lembas-tty/bin/lembas-tty",
+          "/opt/lembas-term/bin/lembas-term",
           "cli",
           "get-text",
           "--pane-id",
@@ -1752,14 +1752,14 @@
       "about": "The sequence a terminal sends: the context line, then the question as a bracketed paste, each with its carriage return — one write.",
       "kind": "input",
       "reads": [
-        "/terminal-context /run/user/1000/llembas-tty/context-1.json\r\u001b[200~why did make fail?\u001b[201~\r"
+        "/terminal-context /run/user/1000/llembas-term/context-1.json\r\u001b[200~why did make fail?\u001b[201~\r"
       ],
       "expect": [
         [
           {
             "a": "command",
             "name": "terminal-context",
-            "arg": "/run/user/1000/llembas-tty/context-1.json"
+            "arg": "/run/user/1000/llembas-term/context-1.json"
           },
           {
             "a": "say",
@@ -2295,7 +2295,7 @@
     {
       "about": "A record as the shell integration writes it at a prompt.",
       "kind": "status",
-      "text": "llembas-tty-status=1\nid=4242.1700000000\nseq=17\nstate=prompt\nexit=2\ntime=1700000123\nshell=zsh\npid=4242\ncwd=/home/user/my project\n",
+      "text": "llembas-term-status=1\nid=4242.1700000000\nseq=17\nstate=prompt\nexit=2\ntime=1700000123\nshell=zsh\npid=4242\ncwd=/home/user/my project\n",
       "expect": {
         "id": "4242.1700000000",
         "seq": 17,
@@ -2310,7 +2310,7 @@
     {
       "about": "A command was started: running, the count unchanged.",
       "kind": "status",
-      "text": "llembas-tty-status=1\nid=4242.1700000000\nseq=17\nstate=running\n",
+      "text": "llembas-term-status=1\nid=4242.1700000000\nseq=17\nstate=running\n",
       "expect": {
         "id": "4242.1700000000",
         "seq": 17,
@@ -2320,7 +2320,7 @@
     {
       "about": "No state: at the prompt.",
       "kind": "status",
-      "text": "llembas-tty-status=1\nid=a\nseq=0\n",
+      "text": "llembas-term-status=1\nid=a\nseq=0\n",
       "expect": {
         "id": "a",
         "seq": 0,
@@ -2336,37 +2336,37 @@
     {
       "about": "Another version of the format is no record.",
       "kind": "status",
-      "text": "llembas-tty-status=2\nid=a\nseq=1\n",
+      "text": "llembas-term-status=2\nid=a\nseq=1\n",
       "expect": null
     },
     {
       "about": "No id: no record.",
       "kind": "status",
-      "text": "llembas-tty-status=1\nseq=1\n",
+      "text": "llembas-term-status=1\nseq=1\n",
       "expect": null
     },
     {
       "about": "A count that is not a whole number: no record.",
       "kind": "status",
-      "text": "llembas-tty-status=1\nid=a\nseq=-1\n",
+      "text": "llembas-term-status=1\nid=a\nseq=-1\n",
       "expect": null
     },
     {
       "about": "A state that is not one of the two: no record.",
       "kind": "status",
-      "text": "llembas-tty-status=1\nid=a\nseq=1\nstate=idle\n",
+      "text": "llembas-term-status=1\nid=a\nseq=1\nstate=idle\n",
       "expect": null
     },
     {
       "about": "A line with no equals sign: no record.",
       "kind": "status",
-      "text": "llembas-tty-status=1\nid=a\nseq=1\ngarbage\n",
+      "text": "llembas-term-status=1\nid=a\nseq=1\ngarbage\n",
       "expect": null
     },
     {
       "about": "Unknown keys are ignored; an exit status out of range is absent.",
       "kind": "status",
-      "text": "llembas-tty-status=1\nid=a\nseq=1\nexit=999\ncolour=blue\n",
+      "text": "llembas-term-status=1\nid=a\nseq=1\nexit=999\ncolour=blue\n",
       "expect": {
         "id": "a",
         "seq": 1,
@@ -2376,7 +2376,7 @@
     {
       "about": "A record the terminal wrote from a user var: marked, and its process id says nothing here.",
       "kind": "status",
-      "text": "llembas-tty-status=1\nid=r.1\nseq=3\nstate=prompt\nexit=0\nhost=workstation\npid=77\nvia=uservar\n",
+      "text": "llembas-term-status=1\nid=r.1\nseq=3\nstate=prompt\nexit=0\nhost=workstation\npid=77\nvia=uservar\n",
       "expect": {
         "id": "r.1",
         "seq": 3,
@@ -2389,7 +2389,7 @@
     {
       "about": "Escape sequences and control characters in a value are taken out.",
       "kind": "status",
-      "text": "llembas-tty-status=1\nid=a\nseq=1\ncwd=/home/user/\u001b[31mred\n",
+      "text": "llembas-term-status=1\nid=a\nseq=1\ncwd=/home/user/\u001b[31mred\n",
       "expect": {
         "id": "a",
         "seq": 1,
@@ -2401,7 +2401,7 @@
       "about": "The terminal named the directory.",
       "kind": "status_dir",
       "env": {
-        "LLEMBAS_TTY_STATUS_DIR": "/run/user/1000/tty-status",
+        "LLEMBAS_TERM_STATUS_DIR": "/run/user/1000/tty-status",
         "XDG_RUNTIME_DIR": "/run/user/1000"
       },
       "home": "/home/user",
@@ -2409,14 +2409,14 @@
       "expect": "/run/user/1000/tty-status/pane-7.status"
     },
     {
-      "about": "Else the runtime directory's llembas-tty.",
+      "about": "Else the runtime directory's llembas-term.",
       "kind": "status_dir",
       "env": {
         "XDG_RUNTIME_DIR": "/run/user/1000"
       },
       "home": "/home/user",
       "pane": 7,
-      "expect": "/run/user/1000/llembas-tty/pane-7.status"
+      "expect": "/run/user/1000/llembas-term/pane-7.status"
     },
     {
       "about": "Else the state directory's.",
@@ -2424,22 +2424,22 @@
       "env": {},
       "home": "/home/user",
       "pane": 0,
-      "expect": "/home/user/.local/state/llembas-tty/pane-0.status"
+      "expect": "/home/user/.local/state/llembas-term/pane-0.status"
     },
     {
       "about": "A directory that is not an absolute path is not taken.",
       "kind": "status_dir",
       "env": {
-        "LLEMBAS_TTY_STATUS_DIR": "relative/dir"
+        "LLEMBAS_TERM_STATUS_DIR": "relative/dir"
       },
       "home": "/home/user",
       "pane": 3,
-      "expect": "/home/user/.local/state/llembas-tty/pane-3.status"
+      "expect": "/home/user/.local/state/llembas-term/pane-3.status"
     },
     {
       "about": "At a prompt: typed.",
       "kind": "ready",
-      "record": "llembas-tty-status=1\nid=a\nseq=4\nstate=prompt\n",
+      "record": "llembas-term-status=1\nid=a\nseq=4\nstate=prompt\n",
       "pane_text": "~/project $ ",
       "expect": "ok"
     },
@@ -2452,14 +2452,14 @@
     {
       "about": "A command runs in the pane: not typed.",
       "kind": "ready",
-      "record": "llembas-tty-status=1\nid=a\nseq=4\nstate=running\n",
+      "record": "llembas-term-status=1\nid=a\nseq=4\nstate=running\n",
       "pane_text": "Compiling…",
       "expect": "busy"
     },
     {
       "about": "A command runs, and the call says the pane is at a prompt (a remote shell): typed.",
       "kind": "ready",
-      "record": "llembas-tty-status=1\nid=a\nseq=4\nstate=running\n",
+      "record": "llembas-term-status=1\nid=a\nseq=4\nstate=running\n",
       "pane_text": "user@server:~$ ",
       "at_prompt": true,
       "expect": "ok"
@@ -2467,14 +2467,14 @@
     {
       "about": "The pane asks for a password: never typed — whatever the record says.",
       "kind": "ready",
-      "record": "llembas-tty-status=1\nid=a\nseq=4\nstate=prompt\n",
+      "record": "llembas-term-status=1\nid=a\nseq=4\nstate=prompt\n",
       "pane_text": "$ sudo apt update\n[sudo] password for user: ",
       "expect": "at_password"
     },
     {
       "about": "The pane asks for a password: never typed — whatever the call says.",
       "kind": "ready",
-      "record": "llembas-tty-status=1\nid=a\nseq=4\nstate=running\n",
+      "record": "llembas-term-status=1\nid=a\nseq=4\nstate=running\n",
       "pane_text": "user@example.org's password: ",
       "at_prompt": true,
       "expect": "at_password"
@@ -2488,8 +2488,8 @@
     {
       "about": "The same shell, a higher count: ended, with its status.",
       "kind": "await",
-      "before": "llembas-tty-status=1\nid=a\nseq=4\nstate=prompt\nexit=0\n",
-      "now": "llembas-tty-status=1\nid=a\nseq=5\nstate=prompt\nexit=2\n",
+      "before": "llembas-term-status=1\nid=a\nseq=4\nstate=prompt\nexit=0\n",
+      "now": "llembas-term-status=1\nid=a\nseq=5\nstate=prompt\nexit=2\n",
       "expect": {
         "ended": true,
         "exit": 2
@@ -2498,22 +2498,22 @@
     {
       "about": "The same shell, the same count: nothing yet.",
       "kind": "await",
-      "before": "llembas-tty-status=1\nid=a\nseq=4\nstate=prompt\nexit=0\n",
-      "now": "llembas-tty-status=1\nid=a\nseq=4\nstate=prompt\nexit=0\n",
+      "before": "llembas-term-status=1\nid=a\nseq=4\nstate=prompt\nexit=0\n",
+      "now": "llembas-term-status=1\nid=a\nseq=4\nstate=prompt\nexit=0\n",
       "expect": null
     },
     {
       "about": "The command is running: nothing yet.",
       "kind": "await",
-      "before": "llembas-tty-status=1\nid=a\nseq=4\nstate=prompt\nexit=0\n",
-      "now": "llembas-tty-status=1\nid=a\nseq=4\nstate=running\n",
+      "before": "llembas-term-status=1\nid=a\nseq=4\nstate=prompt\nexit=0\n",
+      "now": "llembas-term-status=1\nid=a\nseq=4\nstate=running\n",
       "expect": null
     },
     {
       "about": "Ended with no status said.",
       "kind": "await",
-      "before": "llembas-tty-status=1\nid=a\nseq=4\nstate=prompt\nexit=0\n",
-      "now": "llembas-tty-status=1\nid=a\nseq=5\nstate=prompt\n",
+      "before": "llembas-term-status=1\nid=a\nseq=4\nstate=prompt\nexit=0\n",
+      "now": "llembas-term-status=1\nid=a\nseq=5\nstate=prompt\n",
       "expect": {
         "ended": true
       }
@@ -2521,8 +2521,8 @@
     {
       "about": "Another shell's prompt: ended, the command's own status not known; the host where the record names one.",
       "kind": "await",
-      "before": "llembas-tty-status=1\nid=a\nseq=4\nstate=prompt\nexit=0\n",
-      "now": "llembas-tty-status=1\nid=r.1\nseq=1\nstate=prompt\nexit=0\nhost=workstation\nvia=uservar\n",
+      "before": "llembas-term-status=1\nid=a\nseq=4\nstate=prompt\nexit=0\n",
+      "now": "llembas-term-status=1\nid=r.1\nseq=1\nstate=prompt\nexit=0\nhost=workstation\nvia=uservar\n",
       "expect": {
         "ended": true,
         "other": true,
@@ -2532,7 +2532,7 @@
     {
       "about": "No record before, one now: another shell's prompt.",
       "kind": "await",
-      "now": "llembas-tty-status=1\nid=b\nseq=1\nstate=prompt\n",
+      "now": "llembas-term-status=1\nid=b\nseq=1\nstate=prompt\n",
       "expect": {
         "ended": true,
         "other": true
@@ -2541,7 +2541,7 @@
     {
       "about": "No record now: nothing.",
       "kind": "await",
-      "before": "llembas-tty-status=1\nid=a\nseq=4\nstate=prompt\nexit=0\n",
+      "before": "llembas-term-status=1\nid=a\nseq=4\nstate=prompt\nexit=0\n",
       "expect": null
     },
     {
@@ -3389,7 +3389,7 @@
     {
       "about": "Contract 3: `ran=1` at a prompt says a command line actually ran since the prompt before.",
       "kind": "status",
-      "text": "llembas-tty-status=1\nid=a\nseq=5\nstate=prompt\nexit=0\nran=1\n",
+      "text": "llembas-term-status=1\nid=a\nseq=5\nstate=prompt\nexit=0\nran=1\n",
       "expect": {
         "id": "a",
         "seq": 5,
@@ -3401,7 +3401,7 @@
     {
       "about": "`ran` is a fact of a prompt: with `running` it says nothing; any value but 1 is none.",
       "kind": "status",
-      "text": "llembas-tty-status=1\nid=a\nseq=5\nstate=running\nran=1\n",
+      "text": "llembas-term-status=1\nid=a\nseq=5\nstate=running\nran=1\n",
       "expect": {
         "id": "a",
         "seq": 5,
@@ -3412,13 +3412,13 @@
       "about": "Placed: the command alone on standard input — no carriage return; the Enter is the person's.",
       "kind": "argv",
       "tool": "terminal_run",
-      "executable": "/usr/bin/llembas-tty",
+      "executable": "/usr/bin/llembas-term",
       "pane": 7,
       "command": "make test",
       "enter": false,
       "expect": {
         "argv": [
-          "/usr/bin/llembas-tty",
+          "/usr/bin/llembas-term",
           "cli",
           "send-text",
           "--pane-id",
@@ -3510,7 +3510,7 @@
         "id": "a",
         "seq": 4
       },
-      "now": "llembas-tty-status=1\nid=a\nseq=5\nstate=prompt\nexit=2\nran=1\n",
+      "now": "llembas-term-status=1\nid=a\nseq=5\nstate=prompt\nexit=2\nran=1\n",
       "expect": {
         "outcome": "ran",
         "exit": 2
@@ -3523,7 +3523,7 @@
         "id": "a",
         "seq": 4
       },
-      "now": "llembas-tty-status=1\nid=a\nseq=5\nstate=prompt\nexit=130\n",
+      "now": "llembas-term-status=1\nid=a\nseq=5\nstate=prompt\nexit=130\n",
       "expect": {
         "outcome": "dismissed"
       }
@@ -3535,7 +3535,7 @@
         "id": "a",
         "seq": 4
       },
-      "now": "llembas-tty-status=1\nid=a\nseq=5\nstate=prompt\nexit=0\n",
+      "now": "llembas-term-status=1\nid=a\nseq=5\nstate=prompt\nexit=0\n",
       "saw_running": true,
       "expect": {
         "outcome": "ran",
@@ -3549,7 +3549,7 @@
         "id": "a",
         "seq": 4
       },
-      "now": "llembas-tty-status=1\nid=a\nseq=4\nstate=prompt\nexit=0\n",
+      "now": "llembas-term-status=1\nid=a\nseq=4\nstate=prompt\nexit=0\n",
       "expect": null
     },
     {
@@ -3559,7 +3559,7 @@
         "id": "a",
         "seq": 4
       },
-      "now": "llembas-tty-status=1\nid=a\nseq=4\nstate=running\n",
+      "now": "llembas-term-status=1\nid=a\nseq=4\nstate=running\n",
       "expect": {
         "outcome": "running"
       }
@@ -3571,7 +3571,7 @@
         "id": "a",
         "seq": 4
       },
-      "now": "llembas-tty-status=1\nid=r.1\nseq=1\nstate=prompt\nexit=0\nhost=workstation\nvia=uservar\n",
+      "now": "llembas-term-status=1\nid=r.1\nseq=1\nstate=prompt\nexit=0\nhost=workstation\nvia=uservar\n",
       "expect": {
         "outcome": "ran",
         "other": true,
@@ -3594,7 +3594,7 @@
         "id": "a",
         "seq": 4
       },
-      "now": "llembas-tty-status=1\nid=a\nseq=5\nstate=prompt\nran=1\n",
+      "now": "llembas-term-status=1\nid=a\nseq=5\nstate=prompt\nran=1\n",
       "expect": {
         "outcome": "ran"
       }
@@ -3608,7 +3608,7 @@
         "id": "a",
         "seq": 4
       },
-      "now": "llembas-tty-status=1\nid=a\nseq=5\nstate=prompt\nexit=0\nran=1\n",
+      "now": "llembas-term-status=1\nid=a\nseq=5\nstate=prompt\nexit=0\nran=1\n",
       "expect": {
         "state": "ran",
         "exit": 0
@@ -3623,7 +3623,7 @@
         "id": "a",
         "seq": 4
       },
-      "now": "llembas-tty-status=1\nid=a\nseq=4\nstate=prompt\n",
+      "now": "llembas-term-status=1\nid=a\nseq=4\nstate=prompt\n",
       "expect": {
         "state": "still"
       }
@@ -3637,7 +3637,7 @@
         "id": "a",
         "seq": 4
       },
-      "now": "llembas-tty-status=1\nid=a\nseq=7\nstate=prompt\nexit=0\nran=1\n",
+      "now": "llembas-term-status=1\nid=a\nseq=7\nstate=prompt\nexit=0\nran=1\n",
       "expect": {
         "state": "gone"
       }
@@ -3649,7 +3649,7 @@
         "command": "make test",
         "pane": 7
       },
-      "now": "llembas-tty-status=1\nid=a\nseq=5\nstate=prompt\nran=1\n",
+      "now": "llembas-term-status=1\nid=a\nseq=5\nstate=prompt\nran=1\n",
       "expect": {
         "state": "unknown"
       }
@@ -3657,7 +3657,7 @@
     {
       "about": "An empty prompt: its last line ends in a prompt character.",
       "kind": "prompt",
-      "record": "llembas-tty-status=1\nid=a\nseq=4\nstate=prompt\n",
+      "record": "llembas-term-status=1\nid=a\nseq=4\nstate=prompt\n",
       "pane_text": "$ ls\nREADME.md\nuser@workstation:~/project$ ",
       "expect": {
         "free": true,
@@ -3667,7 +3667,7 @@
     {
       "about": "Something typed at the prompt: nothing is placed — never added to what the person typed.",
       "kind": "prompt",
-      "record": "llembas-tty-status=1\nid=a\nseq=4\nstate=prompt\n",
+      "record": "llembas-term-status=1\nid=a\nseq=4\nstate=prompt\n",
       "pane_text": "user@workstation:~/project$ git sta",
       "expect": {
         "free": false,
@@ -3695,7 +3695,7 @@
     {
       "about": "A command runs: not free, whatever the screen shows.",
       "kind": "prompt",
-      "record": "llembas-tty-status=1\nid=a\nseq=4\nstate=running\n",
+      "record": "llembas-term-status=1\nid=a\nseq=4\nstate=running\n",
       "pane_text": "~ $ ",
       "expect": {
         "free": false,
@@ -3705,8 +3705,8 @@
     {
       "about": "The terminal's input mark for this prompt says something is typed: not free, though the line ends like a prompt.",
       "kind": "prompt",
-      "record": "llembas-tty-status=1\nid=a\nseq=4\nstate=prompt\n",
-      "input": "llembas-tty-input=1\nid=a\nseq=4\ntyped=1\n",
+      "record": "llembas-term-status=1\nid=a\nseq=4\nstate=prompt\n",
+      "input": "llembas-term-input=1\nid=a\nseq=4\ntyped=1\n",
       "pane_text": "~ $ echo 1 >",
       "expect": {
         "free": false,
@@ -3716,8 +3716,8 @@
     {
       "about": "The input mark says the line is empty: free, whatever the prompt looks like.",
       "kind": "prompt",
-      "record": "llembas-tty-status=1\nid=a\nseq=4\nstate=prompt\n",
-      "input": "llembas-tty-input=1\nid=a\nseq=4\ntyped=0\n",
+      "record": "llembas-term-status=1\nid=a\nseq=4\nstate=prompt\n",
+      "input": "llembas-term-input=1\nid=a\nseq=4\ntyped=0\n",
       "pane_text": "project (main) [12:00]",
       "expect": {
         "free": true,
@@ -3727,8 +3727,8 @@
     {
       "about": "An input mark of an earlier prompt is stale: the line decides.",
       "kind": "prompt",
-      "record": "llembas-tty-status=1\nid=a\nseq=5\nstate=prompt\n",
-      "input": "llembas-tty-input=1\nid=a\nseq=4\ntyped=0\n",
+      "record": "llembas-term-status=1\nid=a\nseq=5\nstate=prompt\n",
+      "input": "llembas-term-input=1\nid=a\nseq=4\ntyped=0\n",
       "pane_text": "~ $ git sta",
       "expect": {
         "free": false,
@@ -3738,7 +3738,7 @@
     {
       "about": "An input mark that is not one (no magic line, a typed that is neither 0 nor 1) says nothing.",
       "kind": "prompt",
-      "record": "llembas-tty-status=1\nid=a\nseq=4\nstate=prompt\n",
+      "record": "llembas-term-status=1\nid=a\nseq=4\nstate=prompt\n",
       "input": "id=a\nseq=4\ntyped=0\n",
       "pane_text": "~ $ git sta",
       "expect": {
@@ -4592,6 +4592,113 @@
       "line": "git che",
       "expect": {
         "prefix": "# Shell: bash\n# Working directory: not known\n# The command line being typed:\ngit che"
+      }
+    },
+    {
+      "about": "Contract 4, the names before the rename: a terminal released as LLeMbas TTY says the same three in its own names, and is read — marked `before`.",
+      "kind": "env",
+      "env": {
+        "LLEMBAS_TTY": "1.0.0-beta.5",
+        "LLEMBAS_TTY_PANE": "7",
+        "LLEMBAS_TTY_EXECUTABLE": "/opt/lembas-tty/bin/lembas-tty"
+      },
+      "expect": {
+        "version": "1.0.0-beta.5",
+        "before": true,
+        "pane": 7,
+        "executable": "/opt/lembas-tty/bin/lembas-tty",
+        "multiplexed": false
+      }
+    },
+    {
+      "about": "Both families set (a renamed terminal started from inside an older one): the new one holds, whole — its missing pane and program are not completed from the old names.",
+      "kind": "env",
+      "env": {
+        "LLEMBAS_TERM": "1.0.0",
+        "LLEMBAS_TTY": "1.0.0-beta.5",
+        "LLEMBAS_TTY_PANE": "7",
+        "LLEMBAS_TTY_EXECUTABLE": "/opt/lembas-tty/bin/lembas-tty"
+      },
+      "expect": {
+        "version": "1.0.0",
+        "multiplexed": false
+      }
+    },
+    {
+      "about": "The old family holds only when the new version variable is absent or empty; a new-name pane without the new version is not read into it.",
+      "kind": "env",
+      "env": {
+        "LLEMBAS_TERM": "",
+        "LLEMBAS_TERM_PANE": "3",
+        "LLEMBAS_TTY": "1.0.0-beta.2",
+        "TMUX": "/tmp/tmux-1000/default,1,0"
+      },
+      "expect": {
+        "version": "1.0.0-beta.2",
+        "before": true,
+        "multiplexed": true
+      }
+    },
+    {
+      "about": "A status record whose first line is the one from before the rename is the same record.",
+      "kind": "status",
+      "text": "llembas-tty-status=1\nid=a\nseq=5\nstate=prompt\nexit=0\nran=1\n",
+      "expect": {
+        "id": "a",
+        "seq": 5,
+        "state": "prompt",
+        "exit": 0,
+        "ran": true
+      }
+    },
+    {
+      "about": "Neither spelling with another version is a record.",
+      "kind": "status",
+      "text": "llembas-tty-status=2\nid=a\nseq=5\n",
+      "expect": null
+    },
+    {
+      "about": "In a terminal from before the rename the default status directory keeps that terminal's name.",
+      "kind": "status_dir",
+      "env": {
+        "LLEMBAS_TTY": "1.0.0-beta.5",
+        "XDG_RUNTIME_DIR": "/run/user/1000"
+      },
+      "home": "/home/user",
+      "pane": 7,
+      "expect": "/run/user/1000/llembas-tty/pane-7.status"
+    },
+    {
+      "about": "And its own variable names the directory.",
+      "kind": "status_dir",
+      "env": {
+        "LLEMBAS_TTY": "1.0.0-beta.5",
+        "LLEMBAS_TTY_STATUS_DIR": "/run/user/1000/old-status"
+      },
+      "home": "/home/user",
+      "pane": 7,
+      "expect": "/run/user/1000/old-status/pane-7.status"
+    },
+    {
+      "about": "In a renamed terminal the old variable is not read: the directory is the new default.",
+      "kind": "status_dir",
+      "env": {
+        "LLEMBAS_TERM": "1.0.0",
+        "LLEMBAS_TTY_STATUS_DIR": "/run/user/1000/old-status"
+      },
+      "home": "/home/user",
+      "pane": 0,
+      "expect": "/home/user/.local/state/llembas-term/pane-0.status"
+    },
+    {
+      "about": "The input mark in the spelling from before the rename is the same mark.",
+      "kind": "prompt",
+      "record": "llembas-tty-status=1\nid=a\nseq=4\nstate=prompt\n",
+      "input": "llembas-tty-input=1\nid=a\nseq=4\ntyped=1\n",
+      "pane_text": "~ $ echo 1 >",
+      "expect": {
+        "free": false,
+        "by": "input"
       }
     }
   ]

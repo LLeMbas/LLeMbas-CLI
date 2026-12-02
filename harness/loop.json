@@ -1090,19 +1090,25 @@
     }
   },
   "terminal": {
-    "about": "Spec 3.12.0 (acp.md, *A terminal as the client*; context.md §12): a LLeMbas terminal as the client of the CLI. `env`: the variables the terminal sets in every pane, and the ones that say a multiplexer sits in between. `contract` and `features`: what `lembas --version --json` says. `state`: the user vars the TUI publishes, the most one value holds (UTF-8 bytes), how long changes are gathered, and the state each progress phase is published as. `context`: the context file — its version, the most it and each part may be — and the texts of the `<terminal>` block, of the transcript's chip and of each refusal. `tools`: terminal_run and terminal_read — the command's limits, how many lines a read gives, how long the terminal's program may take, and the texts. `complete`: `lembas complete --shell` — the shells, the timeout, the most of the line and of the history that is sent, the lines of a history left out, and the most a suggestion is. Spec 3.13.0, contract 2 (acp.md, *The terminal's display*): `env.status_dir`: the variable that names where a pane's status record is. `surface`: the display — its command, the window id, the input it takes, the keys and command lines, the two modes and the texts. `profile`: the tools the display's session is offered, and no other. `status`: a pane's status record — its file, its keys and limits, the user var a remote shell publishes it as. `run`: how terminal_run waits for the command it typed — how long, how often it looks, what tells that a program waits for the person — and its answers. `increment`: what of a context the model has not seen yet. `models`: the terminal's two model settings. conformance/terminal.json. Spec 3.14.0, contract 3 (acp.md, *A command placed at the prompt*, *The terminal's settings*): `place`: in the display's manual mode a command is typed at the person's prompt without Enter — how long the call waits for them, how the prompt is told to be free (the input mark, the characters a prompt ends in), and the texts of each outcome. `settings`: the terminal's settings store — its file, version, keys with their kinds and defaults, limits, the lock, and the texts of its commands. `status.keys` gains `ran`. `complete`: the gate (`texts.off`), `--debug`, and the timeouts a terminal is told to ask with.",
+    "about": "Spec 3.12.0 (acp.md, *A terminal as the client*; context.md §12): a LLeMbas terminal as the client of the CLI. `env`: the variables the terminal sets in every pane, and the ones that say a multiplexer sits in between. `contract` and `features`: what `lembas --version --json` says. `state`: the user vars the TUI publishes, the most one value holds (UTF-8 bytes), how long changes are gathered, and the state each progress phase is published as. `context`: the context file — its version, the most it and each part may be — and the texts of the `<terminal>` block, of the transcript's chip and of each refusal. `tools`: terminal_run and terminal_read — the command's limits, how many lines a read gives, how long the terminal's program may take, and the texts. `complete`: `lembas complete --shell` — the shells, the timeout, the most of the line and of the history that is sent, the lines of a history left out, and the most a suggestion is. Spec 3.13.0, contract 2 (acp.md, *The terminal's display*): `env.status_dir`: the variable that names where a pane's status record is. `surface`: the display — its command, the window id, the input it takes, the keys and command lines, the two modes and the texts. `profile`: the tools the display's session is offered, and no other. `status`: a pane's status record — its file, its keys and limits, the user var a remote shell publishes it as. `run`: how terminal_run waits for the command it typed — how long, how often it looks, what tells that a program waits for the person — and its answers. `increment`: what of a context the model has not seen yet. `models`: the terminal's two model settings. conformance/terminal.json. Spec 3.14.0, contract 3 (acp.md, *A command placed at the prompt*, *The terminal's settings*): `place`: in the display's manual mode a command is typed at the person's prompt without Enter — how long the call waits for them, how the prompt is told to be free (the input mark, the characters a prompt ends in), and the texts of each outcome. `settings`: the terminal's settings store — its file, version, keys with their kinds and defaults, limits, the lock, and the texts of its commands. `status.keys` gains `ran`. `complete`: the gate (`texts.off`), `--debug`, and the timeouts a terminal is told to ask with. Spec 3.15.0, contract 4 (acp.md, *Recognising the terminal*, *The names before the rename*): the terminal is LLeMbas TERM. `env`, `status.magic`, `status.dir_name`, `status.uservar` and `place.input.magic` are THE names; `env.before`, `status.magic_before`, `status.dir_name_before`, `status.uservar_before` and `place.input.magic_before` are the ones a terminal released before the rename uses, also read — a whole family at a time, the new one first.",
     "env": {
-      "version": "LLEMBAS_TTY",
-      "pane": "LLEMBAS_TTY_PANE",
-      "executable": "LLEMBAS_TTY_EXECUTABLE",
+      "version": "LLEMBAS_TERM",
+      "pane": "LLEMBAS_TERM_PANE",
+      "executable": "LLEMBAS_TERM_EXECUTABLE",
       "multiplexers": [
         "TMUX",
         "STY",
         "ZELLIJ"
       ],
-      "status_dir": "LLEMBAS_TTY_STATUS_DIR"
+      "status_dir": "LLEMBAS_TERM_STATUS_DIR",
+      "before": {
+        "version": "LLEMBAS_TTY",
+        "pane": "LLEMBAS_TTY_PANE",
+        "executable": "LLEMBAS_TTY_EXECUTABLE",
+        "status_dir": "LLEMBAS_TTY_STATUS_DIR"
+      }
     },
-    "contract": 3,
+    "contract": 4,
     "features": [
       "terminal_state",
       "terminal_context",
@@ -1113,7 +1119,8 @@
       "terminal_context_2",
       "terminal_models",
       "terminal_settings",
-      "terminal_placed"
+      "terminal_placed",
+      "terminal_names_2"
     ],
     "state": {
       "vars": [
@@ -1205,7 +1212,7 @@
         "chip_new": "terminal context: {{what}}{{pane}}, new since the last question"
       },
       "refusals": {
-        "not_terminal": "terminal context is for a LLeMbas terminal: LLEMBAS_TTY is not set here",
+        "not_terminal": "terminal context is for a LLeMbas terminal: LLEMBAS_TERM is not set here",
         "no_path": "terminal context: name the file the terminal wrote",
         "missing": "terminal context: there is no file {{path}}",
         "outside": "terminal context: {{path}} is not in a runtime, temporary, state or data directory of yours — not read, and left where it is",
@@ -1240,7 +1247,7 @@
         "control": "Not typed: the command must be one line of plain text — no line break, tab or other control character. Join commands with && or ;.",
         "empty": "Not typed: the command is empty.",
         "too_long": "Not typed: the command is longer than {{max}} characters.",
-        "no_program": "The terminal's command-line program is not at {{path}} (LLEMBAS_TTY_EXECUTABLE): nothing was done.",
+        "no_program": "The terminal's command-line program is not at {{path}} ({{variable}}): nothing was done.",
         "failed": "The terminal refused ({{what}}): {{error}}",
         "timeout": "The terminal did not answer in {{seconds}} seconds: it is not known whether anything was typed. Read the pane with terminal_read before trying again.",
         "read_head": "<terminal-output pane=\"{{pane}}\" lines=\"{{lines}}\">",
@@ -1321,7 +1328,7 @@
       },
       "seen_max": 500,
       "texts": {
-        "not_terminal": "lembas terminal is the display of a LLeMbas terminal: LLEMBAS_TTY is not set here",
+        "not_terminal": "lembas terminal is the display of a LLeMbas terminal: LLEMBAS_TERM is not set here",
         "no_tty": "lembas terminal draws in a terminal pane: standard input and output must be one",
         "no_window": "lembas terminal: name the terminal window this display belongs to (--window <id>: 1 to 64 letters, digits, dots, dashes or underscores)",
         "taken": "lembas terminal: a display for window {{window}} is already running (process {{pid}}) — this one is not started",
@@ -1379,8 +1386,10 @@
     },
     "status": {
       "version": 1,
-      "magic": "llembas-tty-status",
-      "dir_name": "llembas-tty",
+      "magic": "llembas-term-status",
+      "magic_before": "llembas-tty-status",
+      "dir_name": "llembas-term",
+      "dir_name_before": "llembas-tty",
       "file": "pane-{{pane}}.status",
       "max_bytes": 4096,
       "keys": [
@@ -1403,7 +1412,8 @@
       "id_pattern": "^[A-Za-z0-9._:-]{1,64}$",
       "value_max_chars": 4096,
       "host_max_chars": 255,
-      "uservar": "llembas_tty_status",
+      "uservar": "llembas_term_status",
+      "uservar_before": "llembas_tty_status",
       "via_uservar": "uservar"
     },
     "run": {
@@ -1474,7 +1484,8 @@
       "actual_max_chars": 2000,
       "prompt_end": "[$#%>❯➜»λ→▶]$",
       "input": {
-        "magic": "llembas-tty-input",
+        "magic": "llembas-term-input",
+        "magic_before": "llembas-tty-input",
         "version": 1,
         "file": "pane-{{pane}}.input",
         "max_bytes": 512

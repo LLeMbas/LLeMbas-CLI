@@ -8,6 +8,7 @@
     "android": "LLeMbas for Android",
     "nvim": "LLeMbas for Neovim",
     "vscode": "LLeMbas for VS Code",
+    "term": "LLeMbas TERM",
     "tty": "LLeMbas TTY",
     "server": "LLeMbas"
   },
@@ -69,6 +70,7 @@
       "cli": "Run lembas login <address>.",
       "nvim": "Run lembas login <address> in a terminal.",
       "vscode": "Run lembas login <address> in a terminal.",
+      "term": "Run lembas login <address>.",
       "tty": "Run lembas login <address>."
     }
   }

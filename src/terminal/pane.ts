@@ -6,6 +6,7 @@ import { accessSync, constants, statSync } from "node:fs"
 import { LOOP } from "../harness.ts"
 import { fillPrompt } from "../prompt/fill.ts"
 import { cannotClose, plainText, tail } from "./context.ts"
+import { terminalNames } from "./env.ts"
 
 const T = LOOP.terminal.tools
 const TX = T.texts
@@ -59,7 +60,7 @@ export function runProgram(o: { argv: string[]; stdin?: string; what: string; si
     if (!statSync(exe).isFile()) throw new Error("not a file")
     accessSync(exe, constants.X_OK)
   } catch {
-    return Promise.reject(new PaneError(fillPrompt(TX.no_program, { path: exe })))
+    return Promise.reject(new PaneError(fillPrompt(TX.no_program, { path: exe, variable: terminalNames(o.env ?? process.env).executable })))
   }
   const seconds = T.timeout_seconds
   return new Promise<string>((res, rej) => {

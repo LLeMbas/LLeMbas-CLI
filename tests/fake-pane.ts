@@ -6,9 +6,10 @@
 // `dismiss`.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { TN } from "./terminal-names.ts"
 
 export const statusText = (r: { id: string; seq: number; state?: string; exit?: number; ran?: boolean; more?: string }) =>
-  `llembas-tty-status=1\nid=${r.id}\nseq=${r.seq}\nstate=${r.state ?? "prompt"}\n${r.exit !== undefined ? `exit=${r.exit}\n` : ""}${r.ran ? "ran=1\n" : ""}${r.more ?? ""}`
+  `${TN.statusMagic}=1\nid=${r.id}\nseq=${r.seq}\nstate=${r.state ?? "prompt"}\n${r.exit !== undefined ? `exit=${r.exit}\n` : ""}${r.ran ? "ran=1\n" : ""}${r.more ?? ""}`
 
 export function fakePane(dir: string, o: { exit?: number; screen?: string; record?: boolean; pane?: number; prompt?: string; output?: string } = {}) {
   const exe = join(dir, "lembas-tty")
@@ -37,7 +38,7 @@ ${o.record === false ? "exit 0" : ""}
 n=$(($(cat "${dir}/seq") + 1)); echo $n > "${dir}/seq"
 printf '${prompt}%s\\n${output}\\n${prompt}' "$cmd" > "${dir}/screen.txt"
 umask 077
-printf 'llembas-tty-status=1\\nid=sh.1\\nseq=%s\\nstate=prompt\\nexit=${o.exit ?? 0}\\nran=1\\n' "$n" > "${file}.tmp" && mv "${file}.tmp" "${file}"
+printf '${TN.statusMagic}=1\\nid=sh.1\\nseq=%s\\nstate=prompt\\nexit=${o.exit ?? 0}\\nran=1\\n' "$n" > "${file}.tmp" && mv "${file}.tmp" "${file}"
 `,
     { mode: 0o755 },
   )
