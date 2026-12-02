@@ -106,3 +106,12 @@ no line may get into the person's shell that `bash` would have been refused. So,
    plan mode refuses to `bash`; what it would have let `bash` run is asked here.
 
 `terminal_read` is an ordinary permission of class `read`, allowed by the defaults.
+
+
+**In the terminal's display** (spec 3.13.0; `acp.md`, *The terminal's display*) the modes are
+`manual` and `auto` only: a request for `edit` or `plan` is refused in words and the mode stays
+(`conformance/terminal.json`, `kind: mode`). Nothing else differs: the same rule decides
+`terminal_run`, and the hardline is the floor. What is new there is before the permission, not
+in place of it: **a command is never typed at a password prompt**, and not into a pane where a
+command runs unless the call says the pane is at a prompt (`kind: ready`) — both after the
+person allowed the call, so an allowed command can still be not typed, in words.

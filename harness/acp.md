@@ -1055,7 +1055,7 @@ the server's answer as it is. The server's refusal is `-32602` with its sentence
 `unknown_model`, `not_allowed`, `invalid`); a server before spec 3.11.0 is `unsupported`. The editor's own quick switch is the `model`
 of `_lembas/complete` and is saved nowhere.
 
-## A terminal as the client (spec 3.12.0)
+## A terminal as the client (spec 3.12.0; contract 2: spec 3.13.0)
 
 LLeMbas TTY is a terminal emulator with LLeMbas built in. **The agent is the CLI, unchanged in its
 role**: the terminal draws bars, splits panes and offers a prompt line, and for everything a
@@ -1074,7 +1074,13 @@ file and never publishes user vars. Nothing here changes the hardline, the modes
 tool.
 
 Numbers and texts: `loop.json` `terminal`. Conformance: `conformance/terminal.json`.
-Contract version: **1** (`terminal.contract`).
+Contract version: **2** (`terminal.contract`). Contract 1 (spec 3.12.0) was: the environment, the
+user vars, the context file of version 1, the two tools — `terminal_run` typing without waiting
+— and `lembas complete --shell`, with **the CLI's TUI in a split pane** as what the person saw.
+Contract 2 (spec 3.13.0) keeps every part of it working and adds *The terminal's display*,
+below: a display-only surface in place of the split TUI, a command typed that is waited for,
+a context that continues, one conversation per terminal window, and the terminal's own two
+models. **A terminal written for contract 1 is served as before.**
 
 ### Recognising the terminal
 
@@ -1085,6 +1091,7 @@ The terminal sets, in the environment of every pane:
 | `LLEMBAS_TTY` | the terminal's version (`1.0.0`); any non-empty value |
 | `LLEMBAS_TTY_PANE` | the pane's id, decimal (`7`) |
 | `LLEMBAS_TTY_EXECUTABLE` | the absolute path of the terminal's command-line program |
+| `LLEMBAS_TTY_STATUS_DIR` | contract 2, optional: the absolute path of the directory the panes' status records are in (*A command typed, and how it ended*) |
 
 **Without `LLEMBAS_TTY`, nothing in this section applies and the CLI behaves exactly as before,
 byte for byte**: no user var is written, the two tools are not in any tool list, and a context
@@ -1103,15 +1110,20 @@ names its pane itself).
 exits 0:
 
 ```json
-{ "name": "lembas", "version": "2.0.0", "harness_spec": "3.12.0", "terminal_contract": 1,
-  "capabilities": ["terminal_state", "terminal_context", "terminal_tools", "complete_shell"] }
+{ "name": "lembas", "version": "2.0.0", "harness_spec": "3.13.0", "terminal_contract": 2,
+  "capabilities": ["terminal_state", "terminal_context", "terminal_tools", "complete_shell",
+                   "terminal_surface", "terminal_await", "terminal_context_2", "terminal_models"] }
 ```
 
 **A terminal decides by this, not by the version number**: the CLI is new enough when
 `terminal_contract` is at least the contract it was written for and `capabilities` lists what
 it is about to use. `terminal_contract` is this section's version; `capabilities` names its parts
 (`terminal.features`): the user vars, the context file (`--terminal-context`,
-`/terminal-context`), the two tools, and `lembas complete --shell`. A CLI from before this
+`/terminal-context`), the two tools, and `lembas complete --shell`; and from contract 2
+`terminal_surface` — the display, `lembas terminal`, with its input, keys and two more user
+vars; `terminal_await` — a typed command waited for by the pane's status record;
+`terminal_context_2` — context files of version 2 and the cumulative view; `terminal_models`
+— `lembas terminal models` and `--model` of `lembas complete`. A CLI from before this
 section prints its bare version for the same arguments — one line that is not JSON — which is
 how a terminal tells it is too old. `lembas --version` alone is unchanged.
 
@@ -1276,7 +1288,8 @@ Two tools (`tools/terminal_run.json`, `tools/terminal_read.json`), the main agen
   editor's), `LLEMBAS_TTY` is set and `LLEMBAS_TTY_EXECUTABLE` names the terminal's program;
 - **is met** once a terminal context **naming a pane** has been received in this session. Until
   then a call answers the tool's `unavailable` text. The pane both tools act on is the pane of
-  **the context received last** — the one the person showed.
+  **the context received last** — the one the person showed. (The display is told a pane as it
+  starts, `--pane`: there the requirement is met from the first turn.)
 
 A session begun in such a terminal and carried on outside one has the tools in no list — outside
 a LLeMbas terminal the CLI is as it was — and one begun outside and carried on inside one keeps
@@ -1290,9 +1303,11 @@ environment the CLI has, and wait at most `terminal.tools.timeout_seconds` (`kin
 | `terminal_run { command, why }` | `<LLEMBAS_TTY_EXECUTABLE> cli send-text --pane-id <pane> --no-paste` | the command, then one carriage return (U+000D) — what the Enter key sends |
 | `terminal_read { lines? }` | `<LLEMBAS_TTY_EXECUTABLE> cli get-text --pane-id <pane> --start-line -<lines>` | none |
 
-- **`terminal_run` types; it does not run and wait.** The answer says the command was typed and
-  entered (`terminal.tools.texts.typed`) — never its output, which appears in the person's pane;
-  the model reads it with `terminal_read`. The command is **one line of plain text**: its ends
+- **`terminal_run` types.** In contract 1 that was all: the answer said the command was typed
+  and entered (`terminal.tools.texts.typed`). From contract 2 it then **waits for the command to
+  end** where the pane's shell reports it, and answers how it ended (*A command typed, and how it
+  ended*, below); where the shell reports nothing, the answer is still "typed", and the model
+  reads the pane with `terminal_read`. The command is **one line of plain text**: its ends
   trimmed; empty, longer than `command_max_chars`, or holding a line break, a tab or any other
   control character, it is not typed (`texts.empty`, `too_long`, `control` — a tab would ask the
   shell to complete, an escape would be a key). The suggestion a model makes is typed only after
@@ -1336,12 +1351,334 @@ environment the CLI has, and wait at most `terminal.tools.timeout_seconds` (`kin
   allowed by the default rules (`permission/defaults.json`) — the requirement already says the
   person showed that pane in this session. A person may write `terminal_read: ask` or `deny`.
 
+### The terminal's display: `lembas terminal` (contract 2, spec 3.13.0)
+
+**The CLI is the engine behind the terminal, not a program the terminal shows.** In contract 1
+the terminal opened the CLI's own TUI in a split pane. **That use is superseded**: it keeps
+working, unchanged, for a terminal written for contract 1 (`--terminal-context` on the TUI, the
+user vars, `/terminal-context`), and a terminal written for contract 2 does not use it. The CLI's
+TUI is a different tool, which a terminal opens full, by a key — never in a split.
+
+What a terminal of contract 2 starts in a pane on the right is **the display**:
+
+```
+lembas terminal --window <id> [--pane <n>] [--terminal-context <file>] [-m <model>] [--mode manual|auto] [--new]
+```
+
+To the person it is the terminal's display, not the CLI: **no prompt box, no status bar, no
+menus**. What the agent **does** in a shell happens in the person's own pane, typed at their
+prompt, its output in their scrollback; what it **says**, and its tools that are not the shell,
+show here. Everything in it is the session's own events drawn again — no second state.
+
+| Part | What it shows |
+|---|---|
+| The header, one line | the model · the mode · the state · how full the window is, in percent — each cut to what the width leaves, never wrapped |
+| The conversation | the person's questions and the agent's answers, the answers as Markdown |
+| A command typed into the pane | one row: `$` and the command, then how it ended — `exit 0 · 1.2s`, `exit 2 · 4.0s`, `still running`, `waiting for you`, `typed` — **never its output**, which is in the person's pane |
+| Any other tool | one row: its name, its title, its facts (`display.md` §1, §2) |
+| A plan | the plan's card, as the session keeps it |
+| An approval, a question | a card at the bottom, with the keys that answer it |
+
+Every row is one line of a known width — the pane's columns less the row's own indent — and what
+does not fit is cut with `…`: nothing lines up by the length of a text. It is made for a third of
+a terminal, 30 to 60 columns.
+
+- **Only in a LLeMbas terminal** (`LLEMBAS_TTY`), with standard input and output a terminal:
+  else it ends with status 2 and the sentence (`terminal.surface.texts.not_terminal`, `no_tty`).
+- **`--window <id>`** names the terminal window (or tab) the display belongs to — 1 to 64 of
+  `A–Z a–z 0–9 . _ -` (`surface.window_pattern`); needed. **One conversation per id**, below.
+- **`--pane <n>`** names the person's pane: the pane `terminal_run` and `terminal_read` act on
+  from the start, before any context was sent. A context that names a pane moves them to it.
+- **`-m`** is a quick switch of the model for this start; **`--mode`** is `manual` (the default)
+  or `auto`. `edit` and `plan` are refused in words (`texts.no_edit`, `no_plan`), status 2.
+- **Exit status** (`surface.exit`): 0 closed; 1 an error, said on standard error; 2 the
+  arguments, or not a LLeMbas terminal; **3 a display for that window already runs** — the
+  second one refuses in words (`texts.taken`) and changes nothing.
+
+#### What the display takes on its terminal
+
+**Input comes from the terminal, not from a box.** The terminal writes bytes to the display's
+pane; the display reads them as a terminal program reads keys (`kind: input`):
+
+| Bytes | Meaning |
+|---|---|
+| `ESC [ 200 ~` … `ESC [ 201 ~` then `CR` | **A question**: the pasted text, its ends trimmed, is the person's message. While a turn runs it is words added to that turn. While a question card is open it is the answer to it. |
+| `/` name [`SP` argument] `CR`, plain bytes at the start of a line | **A command line**, one of `surface.commands`; any other name is ignored. |
+| one of `y` `a` `n`, or `ESC` alone, while an approval is open | allow once · allow always (where the card offers it) · deny |
+| `1`…`9`, `n` or `ESC` alone, while a question is open | choose that option · skip the question |
+| `ETX` (U+0003, Ctrl+C) | stop the turn that runs; nothing when none does |
+| the arrow, page, Home and End keys | scroll the conversation |
+| anything else | **ignored** |
+
+- **The sequence a terminal sends for a question is one write**: optionally
+  `/terminal-context <file>` and `CR`, then the bracketed paste and `CR` — the same bytes as in
+  contract 1.
+- **Nothing typed by accident reaches the model.** Only a bracketed paste is ever a message.
+  Keys typed into the pane are no message, whatever they spell; a line is a command only when it
+  **begins** with `/` at the start of a line, holds no control character, is at most
+  `surface.line_max_chars` long and names a known command — a `/` after other keys is not a
+  command, and the line it is in is dropped at its `CR`. A paste is never a command, whatever it
+  begins with: `/etc/hosts is empty, why?` is a question.
+- **A paste without its `CR` is not sent**: it waits for the `CR` and is dropped by any other
+  key. A paste longer than `surface.paste_max_bytes` is cut there.
+- **The keys count only when they are expected** — an approval or a question is open and no
+  command line is being typed. `a` where the card offers no "always" (a command typed into the
+  pane: once, never always) is said so and decides nothing.
+- **A message while an approval is open** is not sent and not kept: the display says to answer
+  first (`texts.answer_first`).
+
+| Command line | Does |
+|---|---|
+| `/terminal-context <file>` | reads the context file (below); it goes with the next question |
+| `/model <ref>` | the session's model from the next turn — a quick switch, saved with the session and nowhere else; an unknown one is said (`texts.no_model`) |
+| `/mode manual` · `/mode auto` | the mode; `edit` and `plan` are refused in words |
+| `/new` | a new conversation for this window; the old one stays among the sessions |
+| `/stop` | stops the turn (as `ETX`) |
+| `/compact` | compacts the conversation now |
+| `/approve` · `/always` · `/deny` | the approval keys `y`, `a`, `n` as lines |
+| `/answer <n>` | the question key `n` as a line |
+| `/quit` | ends the display |
+
+`/model`, `/new` and `/compact` wait for a running turn to end: during one they are refused in
+words (`texts.busy`).
+
+#### What the display publishes
+
+The user vars of *Session state*, above, with two more (`terminal.state.surface_vars`):
+
+| Var | Value |
+|---|---|
+| `lembas_surface` | `display` — the pane is the terminal's display, not the CLI's TUI |
+| `lembas_ask` | empty; or what is asked now, one line: the kind (`approval` or `question`), the keys that answer it (`yn`, `yan`, `1-3n`), then the text — `approval yn terminal_run: make test`. A terminal shows it at its ask line, and sends the key the person presses there while the focus stays in their shell. |
+
+- **`lembas_state` is `idle` only while a question would be taken as a new turn** — the session
+  is up and nothing runs. `asking` while an approval or a question is open; the other states as
+  the phase says; **empty** until the session is up and from the moment it is closing. A
+  terminal sends a question when it reads `idle`, and may send one in any other non-empty state
+  knowing what it then is (words added to the turn, or refused while `asking`).
+- `lembas_mode` is `manual` or `auto`; `lembas_model`, `lembas_context`, `lembas_tokens`,
+  `lembas_session`, `lembas_title` as in the TUI. All are emptied on the way out.
+
+#### One conversation per terminal window
+
+**Context is a continuing understanding of what happens in that terminal**, not one question
+with the last commands attached. So:
+
+- **The display of a window carries on that window's conversation.** The CLI keeps, on this
+  machine, which session belongs to which `--window` id (`<state>/terminal/windows.json`); a
+  display started for an id it knows resumes that session — its conversation is drawn again —
+  and one started for a new id, or with `--new`, begins one. `/new` begins one and makes it the
+  window's. An id is the terminal's to choose: the same id is the same conversation, so a
+  terminal gives a tab that should start afresh a new id.
+- **One display per window.** While one runs, a second for the same id ends with status 3.
+- **A session of the display is its own kind**: it is listed by `lembas sessions` and can be
+  opened in the TUI, but it never makes its model the directory's (*The model last used in a
+  directory*), is not shared with a server's web UI, and reads no project: no instruction file,
+  no project configuration, no project commands.
+- **Closing the pane ends the turn cleanly**: the request to the model is closed, a call that
+  waits is given up, the user vars are emptied, the window's entry is kept. **A command already
+  typed is not taken back** — it runs on in the person's pane, where they see it. When the
+  display was closed before such a command was seen to end, the next start says so in the
+  conversation (`texts.unfinished`) and tells the model with the next question
+  (`texts.unfinished_note`): its result is not known.
+
+#### The terminal profile: what the agent has here
+
+**This is for terminal work, not for coding.** A session of the display is offered exactly the
+tools of `terminal.profile.tools` — and no other, whatever is configured:
+
+| Offered | |
+|---|---|
+| `terminal_run`, `terminal_read` | the person's pane (below) |
+| `web_search`, `web_fetch` | as everywhere |
+| `skills_list`, `skill_view` | the person's skills, to read |
+| `memory` | as everywhere |
+| `ask_user` | a question card in the display |
+| `plan_write`, `plan_update` | the session's plan, as a card |
+| `recall`, `session_search`, `knowledge_search`, `knowledge_get`, `notes_search`, `note_view` | reading what is already kept |
+
+**Not offered**: `bash` and the job tools; `read`, `list`, `glob`, `grep`; `edit`, `write`,
+`multiedit`, `apply_patch` and every other tool that changes a file; `show` and `view_image`;
+`task` and the team tools — a subagent could write files; `skill_manage`, `note_manage`,
+`settings`; `plan_submit` (there is no plan mode); and **every MCP tool**
+(`profile.mcp: false`). When a file has to change, the agent says so and proposes the command —
+with `sed`, `tee`, the person's editor — for `terminal_run`, which the person approves like any
+other; or tells them to open LLeMbas CLI or LLeMbas IDE. The system text says so
+(`prompts/system/terminal.md`, which stands in place of `system/default.md` and the family
+text; the mode's text is `modes/terminal_manual.md` or `modes/terminal_auto.md`).
+
+**Two modes: `manual` and `auto`.** There is no edit mode — nothing here edits — and no plan
+mode: with no file tools and every command asked, manual already is "look first". A request for
+either is refused in words (`kind: mode`). The hardline is the floor in both. Permissions are
+the session's own, as everywhere: `terminal_run` by `permission/rules.md` §4 (asked every time
+in manual, once, never always; in auto it follows `bash`), everything else by the rules.
+
+In this profile the requirement `terminal` is met from the start when `--pane` named a pane.
+
+#### A command typed, and how it ended: the pane's status record
+
+From contract 2 `terminal_run` **types the command and waits for it to end**
+(`terminal.run`), in any session that has the tool — the display's, and the TUI's. It can know
+the end only from the shell: the terminal's shell integration writes, **at every prompt**, a
+small **status record** for its pane.
+
+**The file route.** The record is the file
+
+```
+<status directory>/pane-<LLEMBAS_TTY_PANE>.status
+```
+
+where the status directory is `$LLEMBAS_TTY_STATUS_DIR` when the terminal set it (an absolute
+path), else `$XDG_RUNTIME_DIR/llembas-tty`, else `$XDG_STATE_HOME/llembas-tty`
+(`~/.local/state/llembas-tty`). The file is the person's own, mode `0600`, a regular file and
+not a link, at most `status.max_bytes`, written whole (a temporary file in the same directory,
+then renamed over it). It is text, a `key=value` line each, the first line the format:
+
+```
+llembas-tty-status=1
+id=4242.1700000000
+seq=17
+state=prompt
+exit=2
+time=1700000123
+shell=zsh
+pid=4242
+cwd=/home/user/project
+```
+
+| Key | Value |
+|---|---|
+| `llembas-tty-status` | `1`, the first line; a file that starts otherwise, or names another version, is no record |
+| `id` | the shell this record is of: 1 to 64 of `A–Z a–z 0–9 . _ : -`, the same for the life of that shell and different for another (its process id and start time) — needed |
+| `seq` | a whole number that goes **up by one at every prompt** — needed |
+| `state` | `prompt`: the shell stands at its prompt; `running`: a command was started and has not ended (written as a command starts, where the shell can — `seq` unchanged). Absent: `prompt` |
+| `exit` | the exit status of the command that ended before this prompt, 0 to 255; absent before the first |
+| `time` | when it was written, seconds since the epoch |
+| `shell`, `cwd`, `host` | the shell's name, its working directory (to the end of the line), its machine — each optional |
+| `pid` | the shell's process id on this machine; only from a shell on this machine |
+| `via` | `uservar` when the terminal wrote the record from a user var (below); a shell never writes it |
+
+Unknown keys are ignored; a line with no `=` or a value over `status.value_max_chars` makes the
+record unreadable, and an unreadable record is no record (`kind: status`). A record with a
+`pid` and no `via` whose process is gone is stale: no record.
+
+**The user var route — a pane on another machine.** In a shell reached over SSH the file would
+be on the other machine. There the shell integration publishes the same text as the user var
+**`llembas_tty_status`** (`OSC 1337 ; SetUserVar`, base64, as *Session state*), and **the
+terminal writes it to the pane's status file on this machine**, having dropped any `via` and
+`pid` line it held and added `via=uservar`. So the CLI reads one file, whichever route filled
+it. A record that came by user var is what the pane said of itself — any program printing to
+the pane can say it — so nothing is decided by it alone that matters: the password guard below
+never relies on it.
+
+**Before typing** (`kind: ready`):
+
+1. the pane's last lines are read (`terminal_read`'s way, `run.look_lines`). When the last line
+   that is not blank looks like **a question for a password or a code** (`run.password`), the
+   command is **not typed** (`texts.at_password`) — whatever a record says, and whatever
+   `at_prompt` says. **Nothing is ever typed at a password prompt.**
+2. a record whose `state` is `running` means a program has the pane: the command is not typed
+   (`texts.busy`) — unless the call says `at_prompt: true`, which a model sets only after it has
+   read the pane and seen a prompt that takes command lines there (a remote shell over SSH
+   whose machine has no shell integration).
+
+**After typing** (`kind: await`) the record is read again every `run.poll_ms`:
+
+| What is seen | The answer |
+|---|---|
+| a record with `state: prompt` whose `id` is the one read before typing and whose `seq` is higher | **ended**: `texts.ended` with the record's `exit` (`ended_no_status` without one), how long it took, then the end of what the pane shows, wrapped as untrusted terminal text |
+| a record with `state: prompt` and another `id` (there was none before, or another shell's) | **ended, at another shell's prompt** (`ended_other_shell`, with the host where the record names one): the command's own status is not known — `ssh workstation` typed, and the prompt is the other machine's |
+| nothing of that within `run.wait_seconds`; meanwhile, from `run.input_first_ms` on and every `run.input_check_ms`, the pane's last line looks like a question for a password (`run.password`) or a confirmation (`run.confirm`) | **waiting for the person** (`texts.waiting`): the model is told the answer is theirs and never to type it |
+| nothing of that within `run.wait_seconds` | **still running** (`texts.running`), with what the pane shows now |
+| there was no record before typing and none appears within `run.input_first_ms` — a shell without the integration; or the call said `at_prompt: true` | **typed** (`tools.texts.typed`): the result is not known, as in contract 1 |
+
+The end of what the pane shows is its last `run.output_lines` lines and `run.output_chars`
+characters, starting after the line the command was typed on where that line is found — cleaned
+and wrapped exactly as a `terminal_read` (`<terminal-output>`), never interpreted. The display
+draws none of it: its row says the command, the exit status and the time.
+
+`terminal_read { lines?, wait? }`: with `wait` it first waits, at most that many seconds
+(`tools.read_wait_max_seconds`), for a record to say the pane is back at a prompt, and says
+which it was (`run.texts.read_ended`, `read_running`); without a record `wait` waits for nothing.
+
+**A waiting call is given up, never the command**: a stop, or the display closing, ends the wait
+— what was typed runs on in the person's pane.
+
+#### Context that continues: the context file, version 2
+
+A context file may be **version 2**: version 1 with two fields more.
+
+```json
+{ "version": 2, "pane": 7, "cwd": "/home/user/project", "shell": "zsh", "host": "workstation",
+  "blocks": [ { "seq": 17, "command": "make test", "exit": 2, "output": "…" } ],
+  "screen": "…" }
+```
+
+- `blocks[].seq`: a whole number, **the same for the same command every time the terminal sends
+  it**, and never given to two commands of one pane — the `seq` of the status record at that
+  command's prompt serves. Not a whole number from 0 up: taken as absent.
+- `host`: the machine the pane's shell is on, one plain line (`context.host_max_chars`).
+- **Both versions are read everywhere** (`context.versions`); any other is refused in words as
+  before. A file of version 1 is a file of version 2 without those fields.
+
+**In the display's session the model's view is cumulative** (`context.md` §12, *What is new*;
+`kind: increment`): of each context only what the model has not been given yet goes into the
+block — commands it has not seen, a directory or host that changed, the screen when it changed —
+and a command the agent typed itself is named without its output, which is in that call's
+result. A terminal therefore sends, with every question, the recent commands of the pane without
+keeping count of what it sent before; the CLI keeps count (in the session, so a display that was
+closed and opened again still knows).
+
+#### The terminal's two models
+
+The terminal has **its own chat model and its own autocomplete model** — settings of their own,
+not the TUI's and not the editors' (`terminal.models`; product `tty`). Each is resolved from the
+most particular to the least (`kind: model`):
+
+| | The chat model of a display | The autocomplete model of `lembas complete --shell` |
+|---|---|---|
+| A quick switch | `-m` at the start, `/model <ref>` after it — kept with that session only | `--model <id>` on the command |
+| The person's choice for the terminal | `main_model` | `autocomplete_model` |
+| The account's default | what a new session of this device starts on (*How a session of the device's own starts*, without the directory's model) | the person's autocomplete model, else the instance's — the server decides (`POST /v1/lembas/complete` with no `model`) |
+
+A resumed conversation carries on with the model it had. A choice that the login no longer
+serves is passed over, silently, as a directory's model is.
+
+**The person's choice for the terminal is kept on this machine**, in `terminal.json` in the
+CLI's configuration directory: `{ "main_model": "open/flash", "autocomplete_model": null }`.
+(An editor's two settings are kept in the account, `/v1/lembas/editor`. A server offers no such
+settings for a terminal in this version — offered: terminal client only — so they do not follow
+the person to another machine. Keeping them in the account, per product, is an open item for a
+later version of both.)
+
+For a terminal's picker:
+
+- **`lembas terminal models --json`** prints one JSON object on one line:
+
+  ```json
+  { "models": [ { "id": "open/flash", "ref": "open/flash", "name": "Flash", "for": ["main", "autocomplete"] } ],
+    "main": { "model": null, "start": "open/flash" },
+    "autocomplete": { "model": null, "account": "open/flash", "allowed": null } }
+  ```
+
+  `models`: the login's chat models as this machine last read them — `id` the server's, `ref`
+  what `-m` and `/model` take, `for` what each may be picked for (`autocomplete` where the
+  server allows it; where the server could not be asked, every model is `for: ["main"]` and
+  `autocomplete.account` and `allowed` are `null`). `main.model` and `autocomplete.model`: the
+  person's choice for the terminal, `null` when none; `main.start`: the model a display started
+  now would use; `autocomplete.account`: the account's own autocomplete model. Without `--json`
+  the same as lines of text.
+- **`lembas terminal models set [--main <model>|default] [--autocomplete <model>|default]`**
+  writes the choice (`default`: none) and prints the object again; a model the login does not
+  serve, or one not allowed for autocomplete, is refused in words with status 2 and nothing is
+  written.
+
 ### A shell line completed: `lembas complete --shell`
 
 The terminal's prompt autocomplete, for the shell in a pane:
 
 ```
-printf %s "git che" | lembas complete --shell zsh --cwd /home/user/project [--history <file>] [--timeout-ms 2500]
+printf %s "git che" | lembas complete --shell zsh --cwd /home/user/project [--history <file>] [--timeout-ms 2500] [--model <id>]
 ```
 
 It reads **the line so far** on standard input — the cursor at its end; one line break at the
@@ -1350,9 +1687,11 @@ output: one line, no line break in it or after it. It starts no session, reads n
 configuration but the login, runs no tool, and **never executes anything**: what it prints is a
 suggestion for the terminal to show.
 
-- **The same model and the same way as `_lembas/complete`**: one `POST /v1/lembas/complete`
-  (*The HTTP API*) with the login this machine holds — the person's autocomplete model, else the
-  instance's; the server decides. The request's `language` is the shell's name, `max_tokens` is
+- **The same way as `_lembas/complete`**: one `POST /v1/lembas/complete` (*The HTTP API*) with
+  the login this machine holds. **The model is the terminal's** (*The terminal's two models*,
+  spec 3.13.0): `--model <id>` when given, else the terminal's `autocomplete_model`, sent as the
+  request's `model`; with neither, no `model` is sent and the server decides — the person's
+  autocomplete model, else the instance's. The request's `language` is the shell's name, `max_tokens` is
   `terminal.complete.max_tokens`, and its `prefix` is a prompt made for a command line
   (`kind: shell_prompt`):
 

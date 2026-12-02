@@ -269,6 +269,21 @@
     "tasks/rewrite.md": {
       "scope": "shared",
       "llembas": []
+    },
+    "system/terminal.md": {
+      "scope": "cli",
+      "llembas": [],
+      "about": "Spec 3.13.0: the system text of the terminal's display (acp.md, *The terminal's display*), in place of system/default.md and the family text. Offered: terminal client only."
+    },
+    "modes/terminal_manual.md": {
+      "scope": "cli",
+      "llembas": [],
+      "about": "Spec 3.13.0: the manual mode's text in the terminal's display."
+    },
+    "modes/terminal_auto.md": {
+      "scope": "cli",
+      "llembas": [],
+      "about": "Spec 3.13.0: the auto mode's text in the terminal's display."
     }
   }
 }

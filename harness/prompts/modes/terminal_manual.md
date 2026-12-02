@@ -1,0 +1,1 @@
+Permission mode: manual. Every command you type into the person's terminal is shown to them first, with your reason, and typed only when they allow it; other actions not already allowed are shown the same way. Carry on normally; if something is denied, adjust.

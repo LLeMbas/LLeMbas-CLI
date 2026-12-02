@@ -22,7 +22,7 @@ page *Harness-parity* in LLeMbas CLI's wiki.
 | `permission/defaults.json` | The rules every session starts from |
 | `permission/modes.json` | The four modes — manual, edit, auto, plan — as what each does with each risk class |
 | `models/schema.json` | Model metadata: context, output limit, efforts and the thinking switch, vision, tools, notes, capacity (`parallel`); `levels` — the effort levels a chat offers and what each sends |
-| `loop.json` | How one prompt runs: the step backstop, budgets, wrap-up, nudges, parallel calls, capacity; `jobs` — background work, its marks and limits; `subagents` — the model refusals, what names a model, the setting's label; `team` — a team's size, names, marks, refusals and texts; `progress` — the phases' texts; `context` — result ids, stubs, the output cap, the compaction table, the environment lines, the session notes; `scheduled` (3.5.0) — scheduled work on a linked computer: the setting, the modes, the approval wait, the sentinel, the watch command's limits and the refusals; `phone` (3.6.0) — phone actions: the capability, each action's fields, what is required and checked, the wait and the texts; `display` (3.7.0) — a call's title keys, states and facts, the blocks, the cards' actions; `scheduled.notify` (3.8.0) — notify-when and its texts; `pages` (3.8.0) — the fence word, the frame's variables, the note and the projection; `interactive` (3.9.0) — interactive-only models: the field, the two sentences, what each background call does with nowhere to go; `editor` (3.11.0) — autocomplete, rewrite, the editor block, diff items and buffers: their limits; `files` (3.11.0) — device files and `show`: chunk, listing, upload and size limits; `terminal` (3.12.0) — a terminal as the client: the environment, the user vars, the context file and its block, the two tools, and a shell line completed |
+| `loop.json` | How one prompt runs: the step backstop, budgets, wrap-up, nudges, parallel calls, capacity; `jobs` — background work, its marks and limits; `subagents` — the model refusals, what names a model, the setting's label; `team` — a team's size, names, marks, refusals and texts; `progress` — the phases' texts; `context` — result ids, stubs, the output cap, the compaction table, the environment lines, the session notes; `scheduled` (3.5.0) — scheduled work on a linked computer: the setting, the modes, the approval wait, the sentinel, the watch command's limits and the refusals; `phone` (3.6.0) — phone actions: the capability, each action's fields, what is required and checked, the wait and the texts; `display` (3.7.0) — a call's title keys, states and facts, the blocks, the cards' actions; `scheduled.notify` (3.8.0) — notify-when and its texts; `pages` (3.8.0) — the fence word, the frame's variables, the note and the projection; `interactive` (3.9.0) — interactive-only models: the field, the two sentences, what each background call does with nowhere to go; `editor` (3.11.0) — autocomplete, rewrite, the editor block, diff items and buffers: their limits; `files` (3.11.0) — device files and `show`: chunk, listing, upload and size limits; `terminal` (3.12.0) — a terminal as the client: the environment, the user vars, the context file and its block, the two tools, and a shell line completed; 3.13.0, contract 2 — the display, the tool profile, the status record and the wait, what is new of a context, the two models |
 | `filesystem.md` | The file system a session works in: paths, node kinds, the four access levels, errors, listings, search and indexing by tokens, stacked instruction files, skills, memory |
 | `context.md` | Context hygiene: what happens to a tool result when it is inserted, and never afterwards; the prefix that stays still; reasoning sent back during its turn; no absolute paths in the prompt; the `<terminal>` block (3.12.0) |
 | `team.md` | Teams: a lead and the members it adds, the size setting, the room, who receives what, reports, a manager's refusals, capacity, stopping |
@@ -37,7 +37,7 @@ page *Harness-parity* in LLeMbas CLI's wiki.
 | `quirks.json` | What real servers do, and how both harnesses cope |
 | `connection.md`, `connection.json` | LLeMbas connection 1: how every LLeMbas product connects to another — the one address rule and which address is stored (the typed one, normalised), discovery and its outcomes, `min_clients`, how a product names itself (`llembas-<product>/<version>`), versions judged both ways, a refused token, the link's handshake, close codes (4409: replaced) and liveness, the one reconnect schedule, state between programs as codes, and the table of conditions → code → sentence. The numbers, names and words are the JSON; `conformance/address.json`, `version.json` and `errors.json` are its cases |
 | `conformance/<area>.json` | Cases with their expected results, run by both test suites |
-| `acp.md` | The link between them: ACP plus every `_lembas/*` method, field and capability; scheduled work on a linked computer (3.5.0) and the two types of schedule, Chat and Agentic (3.9.0); the model last used in a directory (3.9.0); a turn the harness starts by itself, over the link (3.10.0); an editor as the client, device files, and files that are not text shown in the chat (3.11.0); a terminal as the client (3.12.0) |
+| `acp.md` | The link between them: ACP plus every `_lembas/*` method, field and capability; scheduled work on a linked computer (3.5.0) and the two types of schedule, Chat and Agentic (3.9.0); the model last used in a directory (3.9.0); a turn the harness starts by itself, over the link (3.10.0); an editor as the client, device files, and files that are not text shown in the chat (3.11.0); a terminal as the client (3.12.0) and the terminal's display, contract 2 (3.13.0) |
 
 ## Vocabulary
 
@@ -79,6 +79,46 @@ page *Harness-parity* in LLeMbas CLI's wiki.
   (`context.md` §10). All three are offered in every mode; `plan_submit` (`requires: plan`) is the
   approval in plan mode and answers its `unavailable` text outside it. Their permission key is
   `plan` (`permission/defaults.json`), which a rule written for the former `todo` key still reaches.
+
+## 3.13.0
+
+Written first, for the round in which the terminal became "LLeMbas in a terminal" rather than a
+terminal that launches the CLI: **terminal contract 2**. The CLI is the engine behind the
+terminal; what the person sees of it is a display-only surface, and what the agent does in a
+shell happens in the person's own pane. Contract 1 keeps working, unchanged, for a terminal
+written for it; the split-pane TUI it used is superseded. All of it is the CLI's alone —
+**offered: terminal client only**: a server offers none of it.
+
+- **The terminal's display** (`acp.md`, *The terminal's display*; `loop.json`
+  `terminal.surface`): `lembas terminal --window <id> [--pane <n>]` — a header line, the
+  conversation, one row per tool call, cards; no prompt box. Input is what the terminal writes
+  to its pane: a bracketed paste and a carriage return is a question, `/name` at the start of a
+  line is a command, `y` `a` `n` and `1`…`9` answer what is asked, everything else is ignored.
+  Two more user vars: `lembas_surface`, `lembas_ask`.
+- **The terminal profile** (`terminal.profile`): `terminal_run`, `terminal_read`, the web, skills
+  to read, memory, questions, the plan, and reading what is kept — and no other tool: no `bash`,
+  no file tool, no subagent, no MCP tool. Its system text is `prompts/system/terminal.md`, its
+  mode texts `prompts/modes/terminal_manual.md` and `terminal_auto.md`. **Two modes, manual and
+  auto**; edit and plan are refused in words (`permission/modes.json` `surface`).
+- **A typed command is waited for** (`terminal.status`, `terminal.run`): the shell integration
+  writes a status record per pane at every prompt — a file, or a user var the terminal writes
+  to that file for a pane on another machine — and `terminal_run` answers the exit status and
+  the end of the pane's text, "still running", "waiting for the person", or, without a record,
+  "typed" as before. **Never typed at a password prompt.** `terminal_run` gains `at_prompt`,
+  `terminal_read` gains `wait`.
+- **Context that continues** (`context.md` §12, *What is new*): context files of version 2
+  (`seq` per command block, `host`); in the display's session only what the model has not been
+  given is added, a command the agent typed is named without its output, and what was given is
+  kept with the session. Both versions are read everywhere.
+- **One conversation per terminal window**, resumed by the window's id; one display per window.
+- **The terminal's two models** (`terminal.models`): its chat model and its autocomplete model,
+  each a quick switch, then the person's choice for the terminal (kept on this machine), then
+  the account's default. `lembas terminal models [--json]`, `… models set`, and `--model` of
+  `lembas complete --shell`.
+- `lembas --version --json`: `terminal_contract: 2`, and the capabilities `terminal_surface`,
+  `terminal_await`, `terminal_context_2`, `terminal_models`.
+- **LLeMbas**: nothing to implement. Open for a later version of both: the terminal's two model
+  settings kept in the account, per product, as an editor's are.
 
 ## 3.12.0
 

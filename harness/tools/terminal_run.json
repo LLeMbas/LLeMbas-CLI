@@ -10,12 +10,12 @@
   "requires": [
     "terminal"
   ],
-  "unavailable": "Nothing can be typed into a terminal now: the person has not sent this session anything from a pane of their terminal. Run the command yourself with bash, or tell them the command to run.",
+  "unavailable": "Nothing can be typed into a terminal now: this session has not been given a pane of the person's terminal. Tell them the command to run.",
   "aliases": {
     "cli": [],
     "llembas": []
   },
-  "description": "Type a command into the person's own terminal pane and press Enter there — the pane they last sent you context from. It runs in their shell, with their environment, where they are standing, and they watch it run. Use it only when the command belongs in their session: it changes that shell's state (cd, export, activating an environment), continues what they were doing there, or they asked you to run it for them. For everything else use bash, which runs apart from their terminal and returns the output.\n\n- You get no output back: the answer only says the command was typed. Read what it printed with terminal_read, after giving it time to run.\n- Whatever is in the foreground of that pane receives the keys. If the pane may not be at a shell prompt — a program is running, an editor is open — look with terminal_read first, and do not type into it.\n- One command line of plain text: no line break, tab or other control character. Join commands with && or ;.\n- The person is asked before every command, with your reason. Never type anything they would not expect to see appear in their own terminal.",
+  "description": "Type a command into the person's own terminal pane and press Enter there — the pane their terminal named, or the one they last sent you context from. It runs in their shell, with their environment, where they are standing, and they watch it run: its output is on their screen and in their scrollback.{{elsewhere}}\n\n- The call waits for the command to end, up to {{wait}} seconds, and answers its exit status and the end of what the pane shows. A command that takes longer answers \"still running\": look again later with terminal_read. Where the pane's shell does not report its commands, the answer only says the command was typed; read the pane with terminal_read then.\n- A command that stops to ask the person something — a password, a yes/no — answers that it is waiting for them. That answer is theirs: tell them, and never type it.\n- Whatever is in the foreground of that pane receives the keys. Nothing is typed while another command runs there, or while the pane asks for a password. `at_prompt: true` is only for a pane you have seen (terminal_read) standing at a prompt that takes command lines although a program runs there — a remote shell over SSH.\n- One command line of plain text: no line break, tab or other control character. Join commands with && or ;.\n- Do not repeat a command's output to the person: they have it on their screen. Say what it means.\n- The person is asked before every command, with your reason, unless they chose auto mode. Never type anything they would not expect to see appear in their own terminal.",
   "parameters": {
     "type": "object",
     "properties": {
@@ -26,11 +26,19 @@
       "why": {
         "type": "string",
         "description": "One short sentence for the person: why this should run in their own terminal. Shown when they are asked to allow it."
+      },
+      "at_prompt": {
+        "type": "boolean",
+        "description": "Type although a program is running in the pane: only when you have seen that the pane is at a prompt that takes command lines (a remote shell)"
       }
     },
     "required": [
       "command",
       "why"
     ]
+  },
+  "variables": {
+    "elsewhere": "what to use for everything that does not belong in the person's shell — the CLI's own TUI: the sentence about bash; the terminal's display, which has no bash: empty",
+    "wait": "how long a call waits for the command to end (loop.json terminal.run.wait_seconds)"
   }
 }
