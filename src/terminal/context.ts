@@ -5,6 +5,7 @@
 // Everything in the file is somebody's screen: text a program printed, which may be anything.
 // It is made plain here, cut to the spec's limits, and told to the model as data. Nothing is
 // done because of it.
+import { within } from "../within.ts"
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync, unlinkSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { dirname, isAbsolute, join, relative, resolve, basename } from "node:path"
@@ -63,7 +64,7 @@ export function contextRoots(env: Record<string, string | undefined> = process.e
   return [...new Set(roots.filter((r): r is string => !!r && r !== "/"))]
 }
 
-const inside = (p: string, dir: string) => p === dir || p.startsWith(dir.endsWith("/") ? dir : dir + "/")
+const inside = within
 
 /** What the file system says of a path, as much as the rule reads: injected in the conformance
  *  cases, the real one otherwise. */

@@ -1,5 +1,5 @@
 {
-  "about": "Where an agent session works, as the model is told it and as its tools read a path (context.md §11, spec 3.2.0). `op: env` — `root` is the project root and `started` the directory the session was started in (both absolute); the answer is the environment block's lines about them, in order, from loop.json context.env — none naming an absolute path. `op: resolve` — `path` as a tool call gives it; the answer is the absolute path it means: relative paths against the project root, whatever `started` is, `.` and `..` by their text (filesystem.md, Paths); an absolute path as it is. LLeMbas: not run — a chat's paths are the server's tree's; CLI: prompt/assemble.ts, tool/tool.ts.",
+  "about": "Where an agent session works, as the model is told it and as its tools read a path (context.md §11, spec 3.2.0). `op: env` — `root` is the project root and `started` the directory the session was started in (both absolute); the answer is the environment block's lines about them, in order, from loop.json context.env — none naming an absolute path. `op: resolve` — `path` as a tool call gives it; the answer is the absolute path it means: relative paths against the project root, whatever `started` is, `.` and `..` by their text (filesystem.md, Paths); an absolute path as it is. LLeMbas: not run — a chat's paths are the server's tree's; CLI: prompt/assemble.ts, tool/tool.ts. `op: within` (spec 3.15.0) — whether `path` is `dir` or under it, both absolute and as given: by whole names, never by a prefix of one, and never by a relative path's leading dots (a child named `..cache` is a child). Every rule that says \"inside\", \"under\" or \"outside\" a directory — the project, a root, a protected path — uses this one answer. LLeMbas: security/access.py; CLI: within.ts.",
   "cases": [
     {
       "about": "Started at the root: the project's name and nothing else.",
@@ -84,6 +84,78 @@
       "started": "/home/ada/src/app",
       "path": "./docs//guide.md",
       "expect": "/home/ada/src/app/docs/guide.md"
+    },
+    {
+      "about": "A directory is within itself.",
+      "op": "within",
+      "path": "/srv/app",
+      "dir": "/srv/app",
+      "expect": true
+    },
+    {
+      "op": "within",
+      "path": "/srv/app/src/a.ts",
+      "dir": "/srv/app",
+      "expect": true
+    },
+    {
+      "about": "A name that begins like the directory's is not under it.",
+      "op": "within",
+      "path": "/srv/application",
+      "dir": "/srv/app",
+      "expect": false
+    },
+    {
+      "about": "A child whose name begins with two dots is a child.",
+      "op": "within",
+      "path": "/srv/app/..cache",
+      "dir": "/srv/app",
+      "expect": true
+    },
+    {
+      "op": "within",
+      "path": "/srv/app/..cache/x",
+      "dir": "/srv/app",
+      "expect": true
+    },
+    {
+      "op": "within",
+      "path": "/srv/app/...",
+      "dir": "/srv/app",
+      "expect": true
+    },
+    {
+      "about": "A parent is not within its child.",
+      "op": "within",
+      "path": "/srv",
+      "dir": "/srv/app",
+      "expect": false
+    },
+    {
+      "about": "The root directory holds everything.",
+      "op": "within",
+      "path": "/etc/passwd",
+      "dir": "/",
+      "expect": true
+    },
+    {
+      "op": "within",
+      "path": "/",
+      "dir": "/",
+      "expect": true
+    },
+    {
+      "about": "A trailing slash on the directory changes nothing.",
+      "op": "within",
+      "path": "/srv/app/x",
+      "dir": "/srv/app/",
+      "expect": true
+    },
+    {
+      "op": "within",
+      "path": "/srv/apple",
+      "dir": "/srv/app/",
+      "expect": false
     }
   ]
 }

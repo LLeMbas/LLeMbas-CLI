@@ -1,0 +1,401 @@
+{
+  "about": "The device's limits and a session that is already open (acp.md, *The device's limits*; spec 3.15.0). `limits` are the device's as they are when the request arrives (`require_trust` is off in these cases: trust is the device's own record), `session` the open session — its directory and its mode, `byName` when a terminal shared it by name — and `method` the request. The answer: `{refused, stop: true}` with the sentence a new session in that directory would get — the session's turn, what waits behind it and its background jobs are stopped — or `{mode}`: served, in that mode. LLeMbas: not run (the limits are the device's); CLI: acp/agent.ts openUnder.",
+  "cases": [
+    {
+      "about": "Nothing changed: served in its mode.",
+      "limits": {
+        "enabled": true,
+        "roots": [
+          "/srv/work"
+        ],
+        "max_mode": "auto"
+      },
+      "session": {
+        "cwd": "/srv/work/app",
+        "mode": "auto"
+      },
+      "method": "session/prompt",
+      "expect": {
+        "mode": "auto"
+      }
+    },
+    {
+      "about": "Remote work turned off under an open session: refused, and what it was doing is stopped.",
+      "limits": {
+        "enabled": false,
+        "roots": [
+          "/srv/work"
+        ],
+        "max_mode": "auto"
+      },
+      "session": {
+        "cwd": "/srv/work/app",
+        "mode": "auto"
+      },
+      "method": "session/prompt",
+      "expect": {
+        "refused": "remote work is off on this machine — lembas remote enable there (remote.enabled)",
+        "stop": true
+      }
+    },
+    {
+      "limits": {
+        "enabled": false,
+        "roots": [
+          "/srv/work"
+        ],
+        "max_mode": "auto"
+      },
+      "session": {
+        "cwd": "/srv/work/app",
+        "mode": "auto"
+      },
+      "method": "_lembas/steer",
+      "expect": {
+        "refused": "remote work is off on this machine — lembas remote enable there (remote.enabled)",
+        "stop": true
+      }
+    },
+    {
+      "limits": {
+        "enabled": false,
+        "roots": [
+          "/srv/work"
+        ],
+        "max_mode": "auto"
+      },
+      "session": {
+        "cwd": "/srv/work/app",
+        "mode": "auto"
+      },
+      "method": "_lembas/configure",
+      "expect": {
+        "refused": "remote work is off on this machine — lembas remote enable there (remote.enabled)",
+        "stop": true
+      }
+    },
+    {
+      "limits": {
+        "enabled": false,
+        "roots": [
+          "/srv/work"
+        ],
+        "max_mode": "auto"
+      },
+      "session": {
+        "cwd": "/srv/work/app",
+        "mode": "auto"
+      },
+      "method": "session/set_mode",
+      "expect": {
+        "refused": "remote work is off on this machine — lembas remote enable there (remote.enabled)",
+        "stop": true
+      }
+    },
+    {
+      "limits": {
+        "enabled": false,
+        "roots": [
+          "/srv/work"
+        ],
+        "max_mode": "auto"
+      },
+      "session": {
+        "cwd": "/srv/work/app",
+        "mode": "auto"
+      },
+      "method": "_lembas/session/compact",
+      "expect": {
+        "refused": "remote work is off on this machine — lembas remote enable there (remote.enabled)",
+        "stop": true
+      }
+    },
+    {
+      "limits": {
+        "enabled": false,
+        "roots": [
+          "/srv/work"
+        ],
+        "max_mode": "auto"
+      },
+      "session": {
+        "cwd": "/srv/work/app",
+        "mode": "auto"
+      },
+      "method": "_lembas/session/rewind",
+      "expect": {
+        "refused": "remote work is off on this machine — lembas remote enable there (remote.enabled)",
+        "stop": true
+      }
+    },
+    {
+      "limits": {
+        "enabled": false,
+        "roots": [
+          "/srv/work"
+        ],
+        "max_mode": "auto"
+      },
+      "session": {
+        "cwd": "/srv/work/app",
+        "mode": "auto"
+      },
+      "method": "_lembas/job/send",
+      "expect": {
+        "refused": "remote work is off on this machine — lembas remote enable there (remote.enabled)",
+        "stop": true
+      }
+    },
+    {
+      "limits": {
+        "enabled": false,
+        "roots": [
+          "/srv/work"
+        ],
+        "max_mode": "auto"
+      },
+      "session": {
+        "cwd": "/srv/work/app",
+        "mode": "auto"
+      },
+      "method": "_lembas/job/stop",
+      "expect": {
+        "refused": "remote work is off on this machine — lembas remote enable there (remote.enabled)",
+        "stop": true
+      }
+    },
+    {
+      "limits": {
+        "enabled": false,
+        "roots": [
+          "/srv/work"
+        ],
+        "max_mode": "auto"
+      },
+      "session": {
+        "cwd": "/srv/work/app",
+        "mode": "auto"
+      },
+      "method": "_lembas/jobs",
+      "expect": {
+        "refused": "remote work is off on this machine — lembas remote enable there (remote.enabled)",
+        "stop": true
+      }
+    },
+    {
+      "limits": {
+        "enabled": false,
+        "roots": [
+          "/srv/work"
+        ],
+        "max_mode": "auto"
+      },
+      "session": {
+        "cwd": "/srv/work/app",
+        "mode": "auto"
+      },
+      "method": "_lembas/team",
+      "expect": {
+        "refused": "remote work is off on this machine — lembas remote enable there (remote.enabled)",
+        "stop": true
+      }
+    },
+    {
+      "about": "Its directory taken out of the roots.",
+      "limits": {
+        "enabled": true,
+        "roots": [
+          "/srv/other"
+        ],
+        "max_mode": "auto"
+      },
+      "session": {
+        "cwd": "/srv/work/app",
+        "mode": "auto"
+      },
+      "method": "session/prompt",
+      "expect": {
+        "refused": "/srv/work/app is outside the directories this device accepts remote work in — to allow it, run lembas remote add <dir> there (remote.roots)",
+        "stop": true
+      }
+    },
+    {
+      "about": "A name that only begins like a root is not under it.",
+      "limits": {
+        "enabled": true,
+        "roots": [
+          "/srv/wor"
+        ],
+        "max_mode": "auto"
+      },
+      "session": {
+        "cwd": "/srv/work/app",
+        "mode": "auto"
+      },
+      "method": "session/prompt",
+      "expect": {
+        "refused": "/srv/work/app is outside the directories this device accepts remote work in — to allow it, run lembas remote add <dir> there (remote.roots)",
+        "stop": true
+      }
+    },
+    {
+      "about": "No roots at all.",
+      "limits": {
+        "enabled": true,
+        "roots": [],
+        "max_mode": "auto"
+      },
+      "session": {
+        "cwd": "/srv/work/app",
+        "mode": "auto"
+      },
+      "method": "session/prompt",
+      "expect": {
+        "refused": "this device allows no folders for remote work yet — lembas remote add <dir> there (remote.roots)",
+        "stop": true
+      }
+    },
+    {
+      "about": "The mode lowered: the session runs no looser than the limit from the next request on.",
+      "limits": {
+        "enabled": true,
+        "roots": [
+          "/srv/work"
+        ],
+        "max_mode": "plan"
+      },
+      "session": {
+        "cwd": "/srv/work/app",
+        "mode": "auto"
+      },
+      "method": "session/prompt",
+      "expect": {
+        "mode": "plan"
+      }
+    },
+    {
+      "limits": {
+        "enabled": true,
+        "roots": [
+          "/srv/work"
+        ],
+        "max_mode": "edit"
+      },
+      "session": {
+        "cwd": "/srv/work/app",
+        "mode": "auto"
+      },
+      "method": "_lembas/steer",
+      "expect": {
+        "mode": "edit"
+      }
+    },
+    {
+      "about": "A stricter mode of its own is kept.",
+      "limits": {
+        "enabled": true,
+        "roots": [
+          "/srv/work"
+        ],
+        "max_mode": "edit"
+      },
+      "session": {
+        "cwd": "/srv/work/app",
+        "mode": "manual"
+      },
+      "method": "session/prompt",
+      "expect": {
+        "mode": "manual"
+      }
+    },
+    {
+      "about": "Stopping is never refused for a limit.",
+      "limits": {
+        "enabled": false,
+        "roots": [
+          "/srv/work"
+        ],
+        "max_mode": "auto"
+      },
+      "session": {
+        "cwd": "/srv/work/app",
+        "mode": "auto"
+      },
+      "method": "session/cancel",
+      "expect": {
+        "mode": "auto"
+      }
+    },
+    {
+      "about": "Nor asking what it is doing.",
+      "limits": {
+        "enabled": false,
+        "roots": [
+          "/srv/work"
+        ],
+        "max_mode": "auto"
+      },
+      "session": {
+        "cwd": "/srv/work/app",
+        "mode": "auto"
+      },
+      "method": "_lembas/session/status",
+      "expect": {
+        "mode": "auto"
+      }
+    },
+    {
+      "about": "Nor deleting it (which has its own rule for sessions never shown).",
+      "limits": {
+        "enabled": true,
+        "roots": [],
+        "max_mode": "auto"
+      },
+      "session": {
+        "cwd": "/srv/work/app",
+        "mode": "auto"
+      },
+      "method": "_lembas/session/delete",
+      "expect": {
+        "mode": "auto"
+      }
+    },
+    {
+      "about": "A terminal's session shared by name (/remote) is the person's own act: the limits do not decide.",
+      "limits": {
+        "enabled": false,
+        "roots": [
+          "/srv/work"
+        ],
+        "max_mode": "auto"
+      },
+      "session": {
+        "cwd": "/srv/work/app",
+        "mode": "auto",
+        "byName": true
+      },
+      "method": "session/prompt",
+      "expect": {
+        "mode": "auto"
+      }
+    },
+    {
+      "about": "A directory named ..cache under a root is under it.",
+      "limits": {
+        "enabled": true,
+        "roots": [
+          "/srv/work"
+        ],
+        "max_mode": "auto"
+      },
+      "session": {
+        "cwd": "/srv/work/..cache",
+        "mode": "auto"
+      },
+      "method": "session/prompt",
+      "expect": {
+        "mode": "auto"
+      }
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 // The floor: commands that are refused in every mode, auto included, and that no
 // project config can re-enable. Patterns ported from Hermes Agent tools/approval_detection.py
 // HARDLINE_PATTERNS (MIT, © 2025 Nous Research), plus LLeMbas CLI's own (force-push to main).
+import { within } from "../within.ts"
 import { homedir } from "node:os"
 import { basename, join, posix, resolve } from "node:path"
 import { globalPaths, localRoot, paths } from "../config/paths.ts"
@@ -265,12 +266,12 @@ export function protectedPath(abs: string): string | undefined {
       ? configs.map((c): [string, string] => [resolve(c, g.path.slice("<config>/".length)), g.label ?? g.path])
       : [[g.path.startsWith("~/") ? resolve(home, g.path.slice(2)) : g.path, g.label ?? g.path] as [string, string]],
   )
-  for (const [p, label] of guarded) if (abs === p || abs.startsWith(p + "/")) return label
+  for (const [p, label] of guarded) if (within(abs, p)) return label
   // Local mode keeps its config, keys, trust and sessions inside the project, where edit mode would
   // otherwise let a tool rewrite them: no tool writes there — the program does, as it does in
   // ~/.config. Except the worktrees, which are where a session may work.
   const root = localRoot()
-  const inside = (p: string) => abs === p || abs.startsWith(p + "/")
+  const inside = (p: string) => within(abs, p)
   if (root && inside(root) && !inside(join(root, "data", "worktrees"))) return "local mode's own files"
   return undefined
 }

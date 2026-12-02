@@ -1,3 +1,4 @@
+import { within } from "../within.ts"
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { parseDocument } from "yaml"
@@ -103,7 +104,7 @@ export function trustedRoots(): string[] {
  *  happen anywhere in there. */
 export function trustedWithin(dir: string): boolean {
   const target = resolve(dir)
-  return trustedRoots().some((t) => target === t || target.startsWith(t.endsWith("/") ? t : `${t}/`))
+  return trustedRoots().some((t) => within(target, t))
 }
 
 export function setTrust(root: string, level: TrustLevel) {

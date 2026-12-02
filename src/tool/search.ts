@@ -1,3 +1,4 @@
+import { within } from "../within.ts"
 import { stat } from "node:fs/promises"
 import { isAbsolute, join, relative } from "node:path"
 import { z } from "zod"
@@ -89,7 +90,7 @@ export const grepTool = defineTool({
     const keep = (abs: string): boolean => {
       // Outside the project the person answered for the directory itself (external_directory),
       // and the read rules are the project's.
-      if (abs === target || !ctx.mayRead || !(abs === ctx.root || abs.startsWith(ctx.root.endsWith("/") ? ctx.root : ctx.root + "/"))) return true
+      if (abs === target || !ctx.mayRead || !within(abs, ctx.root)) return true
       let ok = judged.get(abs)
       if (ok === undefined) judged.set(abs, (ok = ctx.mayRead(abs)))
       if (!ok) left.add(abs)

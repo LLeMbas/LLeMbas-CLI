@@ -1,5 +1,6 @@
 // Permission evaluation: rules (OpenCode's shape — last match wins), modes (LLeMbas CLI's four),
 // and the hardline floor (Hermes) underneath everything.
+import { within } from "../within.ts"
 import { lstatSync, readlinkSync, realpathSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, dirname, join, relative, resolve } from "node:path"
@@ -174,7 +175,7 @@ export function currentBranch(cwd: string): string | undefined {
   }
 }
 
-const inside = (p: string, dir: string) => p === dir || p.startsWith(dir.endsWith("/") ? dir : dir + "/")
+const inside = within
 
 /** A path as the filesystem will see it: symlinks in its longest existing part resolved. So a
  *  link inside the project that points out of it is outside, and one to ~/.ssh is ~/.ssh. */

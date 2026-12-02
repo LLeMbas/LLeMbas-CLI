@@ -4,6 +4,7 @@
 // composer adds — images and files — stored the way the TUI stores a pasted image or a dropped
 // file: written under the session's attachment directory and attached by path, so a vision model
 // sees the image, any other model is told it is there, and the model can read a file again later.
+import { within as inDir } from "../within.ts"
 import { mkdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { basename, extname, join, resolve } from "node:path"
 import type { App } from "../app.ts"
@@ -103,7 +104,7 @@ export function mayAttach(abs: string, root: string, roots?: string[]): boolean 
   const real = realPath(abs)
   const within = (p: string, dir: string) => {
     const d = realPath(dir)
-    return p === d || p.startsWith(d.endsWith("/") ? d : d + "/")
+    return inDir(p, d)
   }
   if (!within(real, root)) return false
   if (roots && !roots.some((r) => within(real, expandHome(r)))) return false

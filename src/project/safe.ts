@@ -1,10 +1,11 @@
 // Files LLeMbas CLI itself writes or reads inside a project (.agent/config.yaml, tasks.md,
 // decisions.md, local/MEMORY.md): a cloned repository can commit any of them as a symbolic link,
 // and a write that follows one lands wherever it points. Such a file is refused.
+import { within } from "../within.ts"
 import { lstatSync, realpathSync } from "node:fs"
 import { dirname } from "node:path"
 
-const inside = (p: string, dir: string) => p === dir || p.startsWith(dir.endsWith("/") ? dir : `${dir}/`)
+const inside = within
 
 /** Why `file` (in `root`) may not be used, or undefined when it is an ordinary file — or not there
  *  yet — in a directory that really is inside the root. */

@@ -344,8 +344,18 @@ export async function runLink(o: LinkOptions = {}): Promise<LinkStatus> {
         // the start is told again by dialling again, once nothing is working here: the sessions
         // are the hub's, so they outlive the link either way.
         const said = announced(limits)
+        let applied = said
         watch = setInterval(() => {
-          if (changed || announced(limits) === said || o.hub?.busy()) return
+          const now = announced(limits)
+          // A change is applied to what is open at once (acp.md): a session that no longer fits
+          // is stopped, a terminal closed — `lembas remote disable` is a stop. Then the redial.
+          if (now !== applied) {
+            applied = now
+            try {
+              agent.enforce()
+            } catch {}
+          }
+          if (changed || now === said || o.hub?.busy()) return
           changed = true
           ws.close()
         }, poll)

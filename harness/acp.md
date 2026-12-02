@@ -2222,11 +2222,50 @@ roots, it says `limits.roots: []` here and in `initialize`, and refuses every `s
 a directory outside its roots — so the client can tell a device that allows no folder yet from one
 that is not linked.
 
-The device's limits apply to every request as they are at that moment. When what the hello and
-`initialize` said changes (the device's `remote:` block was edited — a folder added, remote work
-turned on), the device closes the link once no session is working — no turn runs or waits, and no
-session has work out (*A session that still has work out*) — and dials again at once, so the
-client hears the new limits.
+The device's limits apply to every request as they are at that moment — **to a session that is
+already open as to a new one** (spec 3.15.0 says how; `conformance/limits.json`). Every request
+that names a session is judged first by the rule a new session in that session's directory is
+judged by — remote work on, inside the roots, trusted:
+
+- **A session that no longer fits is refused** (`-32602`, the sentence `session/new` there would
+  get) from then on, whatever it was opened under — and **what it was doing is stopped**: its
+  turn, the prompts waiting behind it, its subagents and its background commands. Turning remote
+  work off at the device (`lembas remote disable`), taking a folder out of the roots, or
+  withdrawing a project's trust is a stop, not a setting for the next session.
+- **A session that fits runs no looser than `max_mode`**: its mode is lowered before the request
+  is acted on, so a session opened in `auto` runs its next tool call in `plan` once the device
+  says `plan`.
+- **`session/cancel`, `_lembas/session/status` and `_lembas/session/delete` are always answered.**
+  Stopping, asking and deleting are never refused for a limit (a delete has its own rule for
+  sessions the client was never shown).
+- **A terminal's session** shared under the device's limits is judged the same way on every
+  request that reaches it through the hub; one shared **by name** (`/remote`) is the person's own
+  act and is reached whatever the limits say.
+- **An open terminal** (`_lembas/terminal/*`) is judged like `_lembas/terminal/open` whenever
+  something is typed into it: with `remote.terminal` off, or its folder no longer accepted, it is
+  closed — `_lembas/terminal/exit` with `code: null` and a `reason` sentence — and the input is
+  dropped.
+
+**The device does not wait for a request to do this.** It looks at its limits every few seconds;
+when they changed, it applies them at once to everything open — sessions stopped, modes lowered,
+terminals closed. Then, when what the hello and `initialize` said has changed, the device closes
+the link once no session is working — no turn runs or waits, and no session has work out (*A
+session that still has work out*) — and dials again at once, so the client hears the new limits.
+
+### Which sessions a client may reach
+
+Spec 3.15.0. On the link a client reaches the sessions it holds, the ones a terminal shares, the
+ones it was once shown (the device marks them), and — with remote work on — the ones stored under
+the roots. No request reaches any other, with remote work on or off:
+
+- `_lembas/sessions/list` needs `cwd`, judged as `session/new` there; without one it is refused
+  (`-32602`). It never lists the machine.
+- `_lembas/session/status` for a session out of reach answers as for one that does not exist:
+  `exists: false`, no title, no plan, no jobs.
+- `_lembas/session/title` for one answers `-32602` "no such session" and renames nothing.
+
+An editor on `serve --stdio` is the person's own program on their own machine: it has no limits
+and reaches every session.
 
 ### `_lembas/event` — agent → client
 

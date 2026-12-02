@@ -13,6 +13,7 @@
 // block: a directory outside `roots` is refused, a mode beyond `max_mode` is lowered to it, an
 // untrusted project is refused, and an approval nobody answers in time is a denial. The hardline
 // applies in every mode, as everywhere.
+import { within } from "../within.ts"
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync, statSync } from "node:fs"
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path"
 import { createApp, InteractiveOnlyError, type App, type SessionContext } from "../app.ts"
@@ -98,6 +99,20 @@ export interface Limits {
   sharedOnly?: boolean
 }
 
+/** The requests that are answered for a session whatever the limits have become (acp.md, *The
+ *  device's limits*): stopping, asking and deleting are never refused for a limit. */
+export const ALWAYS_ANSWERED = ["session/cancel", "_lembas/session/status", "_lembas/session/delete"]
+
+/** A request for a session that is already open, under the limits as they are now: refused in
+ *  the words a new session in its directory would be (`stop`: what it was doing is stopped), or
+ *  served in a mode no looser than `max_mode`. */
+export function openUnder(L: Limits | undefined, o: { cwd: string; mode: Mode; method: string; byName?: boolean }): { refused: string; stop: true } | { mode: Mode } {
+  if (!L || o.byName || ALWAYS_ANSWERED.includes(o.method)) return { mode: o.mode }
+  const why = refusalFor(L, o.cwd)
+  if (why) return { refused: why, stop: true }
+  return { mode: clampMode(o.mode, L.maxMode) }
+}
+
 /** Why a remote session may not be opened in `dir` under these limits, or undefined when it may. */
 export function refusalFor(L: Limits | undefined, dir: string): string | undefined {
   if (!L) return undefined
@@ -152,7 +167,12 @@ interface Terminal {
   pty: { write(d: string | Uint8Array): void; resize(cols: number, rows: number): void; close?(): void }
   /** The rc files its shell integration was given, removed with it. */
   cleanup(): void
+  /** Where it was opened: judged again whenever something is typed into it. */
+  cwd: string
 }
+
+/** Said with `_lembas/terminal/exit` when the device's limits closed a terminal. */
+export const TERMINAL_OFF = "Terminals are switched off on this computer, or its folder is no longer accepted for remote work — closed there."
 
 /** Most terminals one link may hold at once. */
 const MAX_TERMINALS = 4
@@ -172,9 +192,7 @@ export function underRoots(dir: string, roots: string[]): boolean {
   // Symlinks followed (realPath), so a link inside a root that points out of it is outside.
   const target = realPath(dir)
   return roots.some((r) => {
-    const root = realPath(expandHome(r))
-    const rel = relative(root, target)
-    return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel))
+    return within(target, realPath(expandHome(r)))
   })
 }
 
@@ -968,9 +986,58 @@ export class AcpAgent {
 
   private get(p: any): Session {
     const id = String(p?.sessionId ?? "")
-    const s = this.sessions.get(id) ?? this.load(id)
+    const held = this.sessions.get(id)
+    // The limits as they are at this moment, for a session already open as for a new one
+    // (acp.md, *The device's limits*): `load` judges one it opens, this one that is open.
+    if (held) this.fit(held)
+    const s = held ?? this.load(id)
     if (!s) throw new RpcError(INVALID_PARAMS, "no such session")
     return s
+  }
+
+  /** Judge an open session by the limits as they are now. One that no longer fits — remote work
+   *  turned off, its directory taken out of the roots, its project's trust withdrawn — is refused
+   *  in the words a new session there would be, and what it was doing is stopped: its turn, what
+   *  waits behind it, its background jobs. One that fits runs no looser than `max_mode`. */
+  private fit(s: Session): void {
+    const now = openUnder(this.limits, { cwd: s.cwd, mode: s.app.engine.mode, method: "" })
+    if ("refused" in now) {
+      this.halt(s)
+      throw new RpcError(INVALID_PARAMS, now.refused)
+    }
+    s.app.engine.mode = now.mode
+  }
+
+  /** Stop everything a session is doing, quietly: the person turned it off at the device. */
+  private halt(s: Session): void {
+    try {
+      for (const take of [...(s.waiting?.values() ?? [])]) take()
+      s.app.cancel()
+      s.app.stopSubagents?.()
+      s.app.registry.stopAll(s.id, true)
+    } catch {}
+  }
+
+  /** The limits changed (the link looks every few seconds, link.ts): applied now to what is open,
+   *  without waiting for a request — turns stopped, modes lowered, terminals closed. Returns how
+   *  many sessions and terminals were stopped. */
+  enforce(): number {
+    const L = this.limits
+    if (!L) return 0
+    let n = 0
+    for (const s of this.sessions.values()) {
+      if (refusalFor(L, s.cwd)) {
+        if (occupied(s)) n++
+        this.halt(s)
+      } else s.app.engine.mode = clampMode(s.app.engine.mode, L.maxMode)
+    }
+    for (const [id, t] of [...this.terminals]) {
+      if (L.terminal && !refusalFor(L, t.cwd)) continue
+      n++
+      this.terminalClose(id)
+      this.peer.notify("_lembas/terminal/exit", { terminalId: id, code: null, reason: TERMINAL_OFF })
+    }
+    return n
   }
 
   /** A session this machine has in its store but not in memory: after a restart of either
@@ -1227,6 +1294,8 @@ export class AcpAgent {
       if (refused) throw new RpcError(INVALID_PARAMS, refused)
       root = findProject(dir).root
     }
+    // On the link the list is of one directory the device accepts, never of the whole machine.
+    if (this.limits && root === undefined) throw new RpcError(INVALID_PARAMS, "a directory is required: _lembas/sessions/list lists the sessions of one project (cwd)")
     const limit = Math.max(1, Math.min(50, Number(p?.limit) || 25))
     const rows = (this.store ??= new Store()).sessions(limit, root, true)
     return {
@@ -1542,9 +1611,15 @@ export class AcpAgent {
 
   /** The terminal running a session, when one does. Its mode beyond the device's limit stops a
    *  prompt from the web UI unless the session was shared by name (/remote). */
-  private terminalFor(p: any) {
+  private terminalFor(p: any, anyway = false) {
     const s = this.hub?.shared.get(String(p?.sessionId ?? ""))
     if (!s || s.client.isClosed) return undefined
+    // Shared by the device's limits, not by name: judged when it was shared (hub/share), and
+    // again on every request, as they are now. Stopping, asking and deleting are never refused.
+    if (!anyway && !s.explicit && this.limits) {
+      const why = refusalFor(this.limits, s.cwd)
+      if (why) throw new RpcError(INVALID_PARAMS, why)
+    }
     return s
   }
 
@@ -1780,7 +1855,7 @@ export class AcpAgent {
    *  sending its prompt a second time. */
   private async status(p: any) {
     const id = String(p?.sessionId ?? "")
-    const t = this.terminalFor(p)
+    const t = this.terminalFor(p, true)
     if (t) {
       // The terminal knows its turns; what the hub saw of them, when it cannot be asked.
       const turns = await t.client
@@ -1805,10 +1880,24 @@ export class AcpAgent {
         progress: s.app.engine.progress.current,
         tree: treeOf(s.app),
       }
-    const row = (this.store ??= new Store()).session(id)
+    const found = (this.store ??= new Store()).session(id)
+    // One the client was never shown and that lies outside where this device accepts remote work
+    // is answered as one that does not exist (acp.md, *Which sessions a client may reach*).
+    const row = found && !this.unreachable(id, found.root) ? found : undefined
     // Not open: the last turn it finished, as kept across a restart, its plan and its jobs as stored.
     const last = row ? turnStore(id).load().at(-1)?.[0] : undefined
     return { sessionId: id, exists: Boolean(row), held: "none", busy: false, title: row?.title ?? "", queued: [], ...(last ? { lastTurnId: last } : {}), plan: row ? this.storedPlan(id) : null, jobs: row ? this.storedJobsOf(id) : [] }
+  }
+
+  /** Whether a stored session is out of this client's reach (acp.md, *Which sessions a client may
+   *  reach*): on the link, one it does not hold, no terminal shares and it was never shown
+   *  (REMOTE_META) is reached only inside the roots, with remote work on — the rule a delete
+   *  follows. An editor on stdio is the person's own and reaches every session. */
+  private unreachable(id: string, root: string): boolean {
+    if (!this.limits) return false
+    const store = (this.store ??= new Store())
+    const shown = this.sessions.has(id) || Boolean(this.hub?.shared.has(id)) || store.meta<boolean>(id, REMOTE_META) === true
+    return deletableFor(this.limits, root, shown) !== undefined
   }
 
   /** A stored session's jobs (capability `jobs`), or none. */
@@ -1894,7 +1983,7 @@ export class AcpAgent {
   private async deleteSession(p: any) {
     const id = String(p?.sessionId ?? "")
     const store = (this.store ??= new Store())
-    const t = this.terminalFor(p)
+    const t = this.terminalFor(p, true)
     if (t) return t.client.request("hub/delete", { sessionId: t.sessionId }, 30_000)
     const row = store.session(id)
     if (!row) return { deleted: false }
@@ -1936,7 +2025,8 @@ export class AcpAgent {
     if (t) return t.client.request("hub/title", { sessionId: t.sessionId, title }, 15_000)
     const id = String(p?.sessionId ?? "")
     const store = (this.store ??= new Store())
-    if (!store.session(id)) throw new RpcError(INVALID_PARAMS, "no such session")
+    const row = store.session(id)
+    if (!row || this.unreachable(id, row.root)) throw new RpcError(INVALID_PARAMS, "no such session")
     store.setTitle(id, title)
     return { title }
   }
@@ -1994,7 +2084,7 @@ export class AcpAgent {
       throw new RpcError(INVALID_PARAMS, `A terminal could not be opened on this computer (${basename(picked.shell)}): ${(e as Error).message.split("\n")[0]}`)
     }
     const pty = (proc as unknown as { terminal: Terminal["pty"] }).terminal
-    this.terminals.set(id, { proc, pty, cleanup: launch.cleanup })
+    this.terminals.set(id, { proc, pty, cleanup: launch.cleanup, cwd })
     void proc.exited.then((code) => {
       launch.cleanup()
       if (!this.terminals.delete(id)) return
@@ -2003,8 +2093,20 @@ export class AcpAgent {
     return { terminalId: id, cwd, cols, rows, shell: launch.kind, integration: launch.integration }
   }
 
+  /** An open terminal under the limits as they are now: closed, and said, when terminals were
+   *  switched off or its folder is no longer accepted. */
+  private terminalNow(id: string): Terminal | undefined {
+    const t = this.terminals.get(id)
+    if (!t) return undefined
+    const L = this.limits
+    if (L?.terminal && !refusalFor(L, t.cwd)) return t
+    this.terminalClose(id)
+    this.peer.notify("_lembas/terminal/exit", { terminalId: id, code: null, reason: TERMINAL_OFF })
+    return undefined
+  }
+
   private terminalInput(p: any) {
-    const t = this.terminals.get(String(p?.terminalId ?? ""))
+    const t = this.terminalNow(String(p?.terminalId ?? ""))
     if (!t || typeof p?.data !== "string") return
     t.pty.write(Buffer.from(p.data, "base64"))
   }
@@ -2049,7 +2151,7 @@ export class AcpAgent {
   private async cancel(p: any): Promise<{ cancelled: "running" | "queued" | "none" }> {
     const named = p?._meta?.lembas?.turnId
     const turn = typeof named === "string" && named.trim() ? named.trim().slice(0, 100) : undefined
-    const t = this.terminalFor(p)
+    const t = this.terminalFor(p, true)
     if (t) {
       // The terminal knows its turns. One named is asked of it; a terminal of a build that has no
       // such request is not told to stop whatever runs there.

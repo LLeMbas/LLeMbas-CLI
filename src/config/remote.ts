@@ -2,6 +2,7 @@
 // machine over the link. A running service asks for it whenever it decides something (a session
 // opened, a directory listed, a terminal shared), so `lembas remote …` or an edit of config.yaml
 // applies without a restart. The file is parsed again only when its mtime or size changed.
+import { within } from "../within.ts"
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs"
 import { isAbsolute, join, relative, resolve } from "node:path"
 import { parse } from "yaml"
@@ -93,8 +94,7 @@ export function realOrResolved(p: string): string {
 export function coveredBy(dir: string, roots: string[]): string | undefined {
   const target = realOrResolved(dir)
   return roots.find((r) => {
-    const rel = relative(realOrResolved(r), target)
-    return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel))
+    return within(target, realOrResolved(r))
   })
 }
 

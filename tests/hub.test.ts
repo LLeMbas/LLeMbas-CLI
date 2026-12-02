@@ -536,3 +536,27 @@ test("…and with scheduled work off on the device, that refusal comes first", a
   const p = web.request("session/prompt", { sessionId: app.engine.sessionId!, prompt: [{ type: "text", text: "check" }], _meta: { lembas: { turnId: "run7", scheduled: { schedule_id: "sched1", run_id: "run7", title: "Check" } } } })
   expect(await p.then(() => undefined, (e) => (e as { data?: unknown }).data)).toEqual({ reason: "scheduled_off" })
 })
+
+test("a terminal's session shared under the limits is judged again on every request; one shared by name is not", async () => {
+  fake = fakeProvider([{ chunks: [delta({ content: "one" })] }, { chunks: [delta({ content: "two" })] }])
+  const root = project()
+  config(fake.url, "mode: edit\n")
+  // The device's limits, as the person changes them while the terminal is open.
+  const limits = limitsFor(root)
+  const { web, heard } = await linked(limits)
+  const { app, share } = await terminal(root)
+  const id = app.engine.sessionId!
+  await until(() => heard.some((h) => h.method === "_lembas/session/announce"), "the announcement")
+  expect(((await web.request("session/prompt", { sessionId: id, prompt: [{ type: "text", text: "hello" }] })) as any).stopReason).toBe("end_turn")
+  // `lembas remote remove <dir>`: the session a terminal shares is no longer reached from the web.
+  limits.roots = []
+  await expect(web.request("session/prompt", { sessionId: id, prompt: [{ type: "text", text: "again" }] })).rejects.toThrow("allows no folders")
+  await expect(web.request("_lembas/steer", { sessionId: id, text: "more" })).rejects.toThrow("allows no folders")
+  // Stopping and asking are never refused.
+  expect(((await web.request("session/cancel", { sessionId: id })) as any).cancelled).toBe("none")
+  expect(((await web.request("_lembas/session/status", { sessionId: id })) as any).held).toBe("terminal")
+  expect(fake.requests.length).toBe(1)
+  // Shared by name (/remote), it is the person's own act: reached whatever the limits say.
+  expect(await share.remote(true)).toContain("shared with the web UI")
+  expect(((await web.request("session/prompt", { sessionId: id, prompt: [{ type: "text", text: "by name" }] })) as any).stopReason).toBe("end_turn")
+})

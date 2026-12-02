@@ -1,3 +1,4 @@
+import { within } from "../within.ts"
 import { existsSync } from "node:fs"
 import { isAbsolute, relative, resolve } from "node:path"
 import { z } from "zod"
@@ -277,7 +278,7 @@ export function absPath(p: string, ctx: ToolContext): string {
   // relative reading does not exist and the absolute one does, inside the project, take that.
   if (!existsSync(rel)) {
     const abs = resolve("/", p)
-    if ((abs === ctx.root || abs.startsWith(ctx.root + "/")) && existsSync(abs)) return abs
+    if (within(abs, ctx.root) && existsSync(abs)) return abs
   }
   return rel
 }

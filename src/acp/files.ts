@@ -3,6 +3,7 @@
 // What bounds them is this device: only inside `remote.roots` with remote work on; a path judged
 // where it really is, symlinks followed first; never the CLI's own files, never a protected path;
 // read-only where the device allows plan mode only. conformance/device_files.json.
+import { within } from "../within.ts"
 import { closeSync, existsSync, fstatSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, renameSync, rmSync, statSync, writeFileSync, writeSync, chmodSync } from "node:fs"
 import { cp, rm } from "node:fs/promises"
 import { createHash } from "node:crypto"
@@ -24,7 +25,7 @@ export type FsReason = "off" | "invalid" | "outside" | "own" | "protected" | "ru
  *  target. `remove`: delete and a move's source — the name itself, a link not followed. */
 export type FsOp = "read" | "write" | "remove"
 
-const inside = (p: string, dir: string) => p === dir || p.startsWith(dir.endsWith("/") ? dir : dir + "/")
+const inside = within
 
 export interface Judging {
   op: FsOp

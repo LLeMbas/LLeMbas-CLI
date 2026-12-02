@@ -37,6 +37,18 @@ All notable changes to LLeMbas CLI. The format follows
   a `$` typed in the arguments is no longer rewritten. A substitution is stopped after ten
   seconds. **A command of yours whose `` !`…` `` is not on the allowed list no longer runs by
   itself in manual mode** — allow it with a rule, or let the model run it.
+- **`lembas remote disable` stops what is open.** The remote limits were judged when a session
+  was opened; a session already open — in the service, or a terminal's shared under the limits
+  — kept accepting prompts after remote work was turned off, its folder removed from the roots,
+  the mode lowered or trust withdrawn, and a web terminal stayed open after
+  `lembas remote terminal off`. The limits are now judged on every request and applied within
+  seconds of a change: such a session is refused in words, its running turn and background
+  commands are stopped, its mode is lowered, the terminal is closed. Stopping, asking for status
+  and deleting always work.
+- **Over the link, only sessions the web UI was shown or that lie in the allowed folders can be
+  listed, asked about or renamed.** A list of the whole machine's sessions, the plan and jobs of
+  any session by its id, and a rename of any session were answered, with remote work off too.
+- A folder whose name begins with two dots (`..cache`) inside an allowed folder is inside it.
 - **The force-push floor reads the push.** It refused any forced push with "main" somewhere in
   it (`feature/main-menu`) and missed deleting the branch (`git push origin :main`,
   `--delete main`), a forced `--all`/`--mirror`, and a bare `git push -f` while on main. The

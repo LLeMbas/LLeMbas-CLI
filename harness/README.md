@@ -119,6 +119,15 @@ page *Harness-parity* in LLeMbas CLI's wiki.
   `glob` and `list` are names, not content, and unchanged. **Both implementations.**
 - **A custom command's `` !`…` `` is a `bash` call of the session** (`permission/rules.md` §6;
   the CLI's alone): judged in the session's mode, run only on `allow`, the arguments positional.
+- **The device's limits are judged on every request of an open session** (`acp.md`, *The
+  device's limits*, *Which sessions a client may reach*; new area `conformance/limits.json`):
+  a session that no longer fits is refused and stopped, one that fits is lowered to `max_mode`,
+  an open terminal is closed; `cancel`, `status` and `delete` are always answered. Sessions the
+  client was never shown and that lie outside the roots are out of reach of `sessions/list`,
+  `session/status` and `session/title`. The device's alone; the server sees refusals it did not
+  see before, and `_lembas/terminal/exit` may carry `code: null` with a `reason`.
+- **One answer to "inside a directory"** (`conformance/paths.json`, `op: within`): by whole names;
+  a child named `..cache` is a child.
 - Conformance: every case of `conformance/terminal.json` is in the new names; cases of `env`,
   `status`, `status_dir` and `prompt` in the old ones; `errors.json` for the product `term`.
 

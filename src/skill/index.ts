@@ -6,6 +6,7 @@
 //
 // Where they are found, a same-named skill in an earlier place winning:
 //   .agent/skills/ (a trusted project) → ~/.config/lembas/skills/ → config skills.external_dirs
+import { within as inDir } from "../within.ts"
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs"
 import { platform } from "node:os"
 import { basename, join, relative } from "node:path"
@@ -199,7 +200,7 @@ export function within(dir: string, p: string): boolean {
     try {
       const real = join(realpathSync(head), ...rest)
       const base = realpathSync(dir)
-      return real === base || real.startsWith(base + "/")
+      return inDir(real, base)
     } catch {
       const up = join(head, "..")
       if (up === head) return false

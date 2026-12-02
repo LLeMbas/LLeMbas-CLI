@@ -1,6 +1,8 @@
 // What the CLI does with each conformance case (harness/conformance/*.json). The cases are the
 // harness spec's: LLeMbas runs the same files through its own implementation. The test compares
 // this with each case's `expect`; `bun run harness record` fills in an `expect` a new case lacks.
+import { within } from "../src/within.ts"
+import { openUnder } from "../src/acp/agent.ts"
 import { alwaysPatterns, toRules, evaluate, judgeNewRule, ruleAction, DEFAULT_RULES, type PermissionRequest, type Rule } from "../src/permission/evaluate.ts"
 import { terminalEnv } from "../src/terminal/env.ts"
 import { contextPercent, plainValue, stateOf, userVar } from "../src/terminal/uservars.ts"
@@ -291,6 +293,11 @@ export const AREAS: Record<string, (c: Case) => unknown> = {
     const r = judgeCase(c.line as string, c.mode as Mode, c.rules as PermissionConfig | undefined)
     return "run" in r ? "run" : { refused: r.refused }
   },
+  limits: (c) => {
+    const l = c.limits as { enabled: boolean; roots: string[]; max_mode: Mode }
+    const q = c.session as { cwd: string; mode: Mode; byName?: boolean }
+    return openUnder({ enabled: l.enabled, roots: l.enabled ? l.roots : [], maxMode: l.max_mode, approvalTimeoutMs: 1000, requireTrust: false }, { cwd: q.cwd, mode: q.mode, method: c.method as string, byName: q.byName })
+  },
   hardline: (c) => hardlineCommand(c.line as string, BUILTIN_HARDLINE, { branch: c.branch as string | undefined })?.id ?? null,
   split: (c) => splitCommand(c.line as string),
   plain: (c) => plainCommands(c.line as string),
@@ -523,6 +530,7 @@ export const AREAS: Record<string, (c: Case) => unknown> = {
   },
   // No absolute paths (context.md §11): the environment block's lines, and how a tool reads a path.
   paths: (c) => {
+    if (c.op === "within") return within(c.path as string, c.dir as string)
     if (c.op === "env") return envLines(c.root as string, c.started as string)
     if (c.op === "resolve") return absPath(c.path as string, { root: (c.root as string).replace(/\/+$/, ""), cwd: c.started as string } as ToolContext)
     throw new Error(`paths: unknown op ${String(c.op)}`)
