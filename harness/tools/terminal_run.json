@@ -15,7 +15,7 @@
     "cli": [],
     "llembas": []
   },
-  "description": "Type a command into the person's own terminal pane and press Enter there — the pane their terminal named, or the one they last sent you context from. It runs in their shell, with their environment, where they are standing, and they watch it run: its output is on their screen and in their scrollback.{{elsewhere}}\n\n- The call waits for the command to end, up to {{wait}} seconds, and answers its exit status and the end of what the pane shows. A command that takes longer answers \"still running\": look again later with terminal_read. Where the pane's shell does not report its commands, the answer only says the command was typed; read the pane with terminal_read then.\n- A command that stops to ask the person something — a password, a yes/no — answers that it is waiting for them. That answer is theirs: tell them, and never type it.\n- Whatever is in the foreground of that pane receives the keys. Nothing is typed while another command runs there, or while the pane asks for a password. `at_prompt: true` is only for a pane you have seen (terminal_read) standing at a prompt that takes command lines although a program runs there — a remote shell over SSH.\n- One command line of plain text: no line break, tab or other control character. Join commands with && or ;.\n- Do not repeat a command's output to the person: they have it on their screen. Say what it means.\n- The person is asked before every command, with your reason, unless they chose auto mode. Never type anything they would not expect to see appear in their own terminal.",
+  "description": "Type a command into the person's own terminal pane — the pane their terminal named, or the one they last sent you context from. It runs in their shell, with their environment, where they are standing, and they watch it run: its output is on their screen and in their scrollback.{{elsewhere}}\n\n- The call waits for the command to end, up to {{wait}} seconds, and answers its exit status and the end of what the pane shows. A command that takes longer answers \"still running\": look again later with terminal_read. Where the pane's shell does not report its commands, the answer only says the command was typed; read the pane with terminal_read then.\n- A command that stops to ask the person something — a password, a yes/no — answers that it is waiting for them. That answer is theirs: tell them, and never type it.\n- Whatever is in the foreground of that pane receives the keys. Nothing is typed while another command runs there, or while the pane asks for a password. `at_prompt: true` is only for a pane you have seen (terminal_read) standing at a prompt that takes command lines although a program runs there — a remote shell over SSH.\n- One command line of plain text: no line break, tab or other control character. Join commands with && or ;.\n- Do not repeat a command's output to the person: they have it on their screen. Say what it means.\n{{approval}}\n- Never type anything the person would not expect to see appear in their own terminal.",
   "parameters": {
     "type": "object",
     "properties": {
@@ -25,7 +25,7 @@
       },
       "why": {
         "type": "string",
-        "description": "One short sentence for the person: why this should run in their own terminal. Shown when they are asked to allow it."
+        "description": "One short sentence for the person: why this should run in their own terminal. Shown with the command."
       },
       "at_prompt": {
         "type": "boolean",
@@ -39,6 +39,7 @@
   },
   "variables": {
     "elsewhere": "what to use for everything that does not belong in the person's shell — the CLI's own TUI: the sentence about bash; the terminal's display, which has no bash: empty",
-    "wait": "how long a call waits for the command to end (loop.json terminal.run.wait_seconds)"
+    "wait": "how long a call waits for the command to end (loop.json terminal.run.wait_seconds)",
+    "approval": "how a command gets the person's yes — the CLI's own TUI: the bullet that says they are asked before every command unless they chose auto mode; the terminal's display (contract 3): the bullet that says manual mode places the command at their prompt for them to enter, and what the call answers then (loop.json terminal.place)"
   }
 }

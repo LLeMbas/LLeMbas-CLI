@@ -1055,7 +1055,7 @@ the server's answer as it is. The server's refusal is `-32602` with its sentence
 `unknown_model`, `not_allowed`, `invalid`); a server before spec 3.11.0 is `unsupported`. The editor's own quick switch is the `model`
 of `_lembas/complete` and is saved nowhere.
 
-## A terminal as the client (spec 3.12.0; contract 2: spec 3.13.0)
+## A terminal as the client (spec 3.12.0; contract 2: spec 3.13.0; contract 3: spec 3.14.0)
 
 LLeMbas TTY is a terminal emulator with LLeMbas built in. **The agent is the CLI, unchanged in its
 role**: the terminal draws bars, splits panes and offers a prompt line, and for everything a
@@ -1074,13 +1074,19 @@ file and never publishes user vars. Nothing here changes the hardline, the modes
 tool.
 
 Numbers and texts: `loop.json` `terminal`. Conformance: `conformance/terminal.json`.
-Contract version: **2** (`terminal.contract`). Contract 1 (spec 3.12.0) was: the environment, the
+Contract version: **3** (`terminal.contract`). Contract 1 (spec 3.12.0) was: the environment, the
 user vars, the context file of version 1, the two tools — `terminal_run` typing without waiting
 — and `lembas complete --shell`, with **the CLI's TUI in a split pane** as what the person saw.
 Contract 2 (spec 3.13.0) keeps every part of it working and adds *The terminal's display*,
 below: a display-only surface in place of the split TUI, a command typed that is waited for,
 a context that continues, one conversation per terminal window, and the terminal's own two
-models. **A terminal written for contract 1 is served as before.**
+models. Contract 3 (spec 3.14.0) changes one thing and adds one: in the display's **manual mode
+a command is placed at the person's prompt, not entered, and no approval card is opened** — their
+own Enter is the approval (*A command placed at the prompt*); and **the terminal's settings are
+one store on this machine, machine-wide and per working directory** (*The terminal's settings*),
+which the display and `lembas complete --shell` use. **A terminal written for contract 1 or 2 is
+served as before**: every byte it sends still means what it meant; what a contract 2 terminal
+sees differently is said under *A terminal written for contract 2*.
 
 ### Recognising the terminal
 
@@ -1110,9 +1116,10 @@ names its pane itself).
 exits 0:
 
 ```json
-{ "name": "lembas", "version": "2.0.0", "harness_spec": "3.13.0", "terminal_contract": 2,
+{ "name": "lembas", "version": "2.0.0", "harness_spec": "3.14.0", "terminal_contract": 3,
   "capabilities": ["terminal_state", "terminal_context", "terminal_tools", "complete_shell",
-                   "terminal_surface", "terminal_await", "terminal_context_2", "terminal_models"] }
+                   "terminal_surface", "terminal_await", "terminal_context_2", "terminal_models",
+                   "terminal_settings", "terminal_placed"] }
 ```
 
 **A terminal decides by this, not by the version number**: the CLI is new enough when
@@ -1123,7 +1130,11 @@ it is about to use. `terminal_contract` is this section's version; `capabilities
 `terminal_surface` — the display, `lembas terminal`, with its input, keys and two more user
 vars; `terminal_await` — a typed command waited for by the pane's status record;
 `terminal_context_2` — context files of version 2 and the cumulative view; `terminal_models`
-— `lembas terminal models` and `--model` of `lembas complete`. A CLI from before this
+— `lembas terminal models` and `--model` of `lembas complete`; and from contract 3
+`terminal_settings` — the settings store, `lembas terminal settings` and its use by the display
+and by `lembas complete` (with `--debug`); `terminal_placed` — manual mode places a command at
+the prompt, the `placed` kind of `lembas_ask`, the `ran` key of a status record and the input
+mark. A CLI from before this
 section prints its bare version for the same arguments — one line that is not JSON — which is
 how a terminal tells it is too old. `lembas --version` alone is unchanged.
 
@@ -1300,7 +1311,7 @@ environment the CLI has, and wait at most `terminal.tools.timeout_seconds` (`kin
 
 | Tool | Runs | Standard input |
 |---|---|---|
-| `terminal_run { command, why }` | `<LLEMBAS_TTY_EXECUTABLE> cli send-text --pane-id <pane> --no-paste` | the command, then one carriage return (U+000D) — what the Enter key sends |
+| `terminal_run { command, why }` | `<LLEMBAS_TTY_EXECUTABLE> cli send-text --pane-id <pane> --no-paste` | the command, then one carriage return (U+000D) — what the Enter key sends. **Placed** (contract 3, the display's manual mode): the command alone, no carriage return |
 | `terminal_read { lines? }` | `<LLEMBAS_TTY_EXECUTABLE> cli get-text --pane-id <pane> --start-line -<lines>` | none |
 
 - **`terminal_run` types.** In contract 1 that was all: the answer said the command was typed
@@ -1339,7 +1350,11 @@ environment the CLI has, and wait at most `terminal.tools.timeout_seconds` (`kin
   rules — a written deny and its plain spellings — the files the line names, the protected
   paths, plan mode. **What `bash` would refuse is refused.** A rule written for `terminal_run`
   itself that denies the line refuses it too.
-- **Beyond that it asks every time in manual, edit and plan mode** — an approval card that shows
+- **In the terminal's display, in manual mode, it is placed, not asked** (contract 3; *A command
+  placed at the prompt*): what was not refused is typed at the person's prompt **without Enter**
+  and no card is opened — the person's own Enter is the approval.
+- **Everywhere else it asks every time in manual, edit and plan mode** — the CLI's own TUI,
+  `lembas run` — an approval card that shows
   the whole command and the model's `why`, says it is typed into the person's terminal, and
   **offers once, never always**: no answer is remembered, no rule allows it, and an allow written
   for `terminal_run` or for `bash` does not lift the question. (The person may correct the line
@@ -1374,10 +1389,11 @@ show here. Everything in it is the session's own events drawn again — no secon
 |---|---|
 | The header, one line | the model · the mode · the state · how full the window is, in percent — each cut to what the width leaves, never wrapped |
 | The conversation | the person's questions and the agent's answers, the answers as Markdown |
-| A command typed into the pane | one row: `$` and the command, then how it ended — `exit 0 · 1.2s`, `exit 2 · 4.0s`, `still running`, `waiting for you`, `typed` — **never its output**, which is in the person's pane |
+| A command typed into the pane | one row: `$` and the command, then how it ended — `exit 0 · 1.2s`, `exit 2 · 4.0s`, `still running`, `waiting for you`, `typed`; for one placed in manual mode its state: `at your prompt`, then `ran · exit 0`, `ran, edited · exit 0`, `dismissed`, `left at your prompt` or `placed` — **never its output**, which is in the person's pane |
+| A command at the prompt, waiting | under the conversation, while the call waits: `at your prompt: <command>` and `Enter runs it · Ctrl+C dismisses · edit it first if you like` |
 | Any other tool | one row: its name, its title, its facts (`display.md` §1, §2) |
 | A plan | the plan's card, as the session keeps it |
-| An approval, a question | a card at the bottom, with the keys that answer it |
+| An approval, a question | a card at the bottom, with the keys that answer it (a command for the pane opens none in the display: manual places it, auto types it) |
 
 Every row is one line of a known width — the pane's columns less the row's own indent — and what
 does not fit is cut with `…`: nothing lines up by the length of a text. It is made for a third of
@@ -1432,17 +1448,22 @@ pane; the display reads them as a terminal program reads keys (`kind: input`):
 | Command line | Does |
 |---|---|
 | `/terminal-context <file>` | reads the context file (below); it goes with the next question |
-| `/model <ref>` | the session's model from the next turn — a quick switch, saved with the session and nowhere else; an unknown one is said (`texts.no_model`) |
-| `/mode manual` · `/mode auto` | the mode; `edit` and `plan` are refused in words |
+| `/model <ref>` | the session's model from the next turn — a quick switch, saved with the session and nowhere else, **and the display says so** (`texts.model_session`); an unknown one is said (`texts.no_model`) |
+| `/mode manual` · `/mode auto` | the mode **of this running display only**, said so (`texts.mode_session`); `edit` and `plan` are refused in words |
 | `/new` | a new conversation for this window; the old one stays among the sessions |
 | `/stop` | stops the turn (as `ETX`) |
 | `/compact` | compacts the conversation now |
-| `/approve` · `/always` · `/deny` | the approval keys `y`, `a`, `n` as lines |
+| `/approve` · `/always` · `/deny` | the approval keys `y`, `a`, `n` as lines; while a command stands placed at the prompt and nothing is asked, they decide nothing and the display says where the decision is (`place.texts.no_card`) |
 | `/answer <n>` | the question key `n` as a line |
 | `/quit` | ends the display |
 
 `/model`, `/new` and `/compact` wait for a running turn to end: during one they are refused in
 words (`texts.busy`).
+
+**Neither `/model` nor `/mode` is remembered beyond the session.** What a display starts with is
+the terminal's settings (*The terminal's settings*); making a choice last is the terminal's
+part, through `lembas terminal settings set` — it knows whether the person chose "for this
+directory" or "everywhere", and the display does not.
 
 #### What the display publishes
 
@@ -1451,13 +1472,19 @@ The user vars of *Session state*, above, with two more (`terminal.state.surface_
 | Var | Value |
 |---|---|
 | `lembas_surface` | `display` — the pane is the terminal's display, not the CLI's TUI |
-| `lembas_ask` | empty; or what is asked now, one line: the kind (`approval` or `question`), the keys that answer it (`yn`, `yan`, `1-3n`), then the text — `approval yn terminal_run: make test`. A terminal shows it at its ask line, and sends the key the person presses there while the focus stays in their shell. |
+| `lembas_ask` | empty; or what is asked now, one line: the kind (`approval` or `question`), the keys that answer it (`yn`, `yan`, `1-3n`), then the text — `approval yn terminal_run: make test`. A terminal shows it at its ask line, and sends the key the person presses there while the focus stays in their shell. Contract 3, a kind with **no keys**: **`placed <command>`** — a command stands at the person's prompt, placed by the agent and not run; nothing is to be sent for it: the terminal may hint at the person's cursor that Enter runs it and Ctrl+C dismisses it. A terminal takes a kind it does not know as nothing asked. |
 
 - **`lembas_state` is `idle` only while a question would be taken as a new turn** — the session
-  is up and nothing runs. `asking` while an approval or a question is open; the other states as
+  is up and nothing runs. `asking` while an approval or a question is open, **and while a call
+  waits for the person to run or dismiss a command placed at their prompt** (the agent waits for
+  the person); the other states as
   the phase says; **empty** until the session is up and from the moment it is closing. A
   terminal sends a question when it reads `idle`, and may send one in any other non-empty state
   knowing what it then is (words added to the turn, or refused while `asking`).
+- **`lembas_ask` is `placed …` for as long as the command is known to stand at the prompt**:
+  from the placing until the pane's status record shows it was run or dismissed — also after
+  the call that placed it gave up waiting (`place.wait_seconds`), when `lembas_state` is no
+  longer `asking`. Without a status record it is `placed …` only while the call lasts.
 - `lembas_mode` is `manual` or `auto`; `lembas_model`, `lembas_context`, `lembas_tokens`,
   `lembas_session`, `lembas_title` as in the TUI. All are emptied on the way out.
 
@@ -1504,16 +1531,17 @@ tools of `terminal.profile.tools` — and no other, whatever is configured:
 `task` and the team tools — a subagent could write files; `skill_manage`, `note_manage`,
 `settings`; `plan_submit` (there is no plan mode); and **every MCP tool**
 (`profile.mcp: false`). When a file has to change, the agent says so and proposes the command —
-with `sed`, `tee`, the person's editor — for `terminal_run`, which the person approves like any
-other; or tells them to open LLeMbas CLI or LLeMbas IDE. The system text says so
+with `sed`, `tee`, the person's editor — for `terminal_run`, which the person runs or approves
+like any other; or tells them to open LLeMbas CLI or LLeMbas IDE. The system text says so
 (`prompts/system/terminal.md`, which stands in place of `system/default.md` and the family
 text; the mode's text is `modes/terminal_manual.md` or `modes/terminal_auto.md`).
 
 **Two modes: `manual` and `auto`.** There is no edit mode — nothing here edits — and no plan
 mode: with no file tools and every command asked, manual already is "look first". A request for
 either is refused in words (`kind: mode`). The hardline is the floor in both. Permissions are
-the session's own, as everywhere: `terminal_run` by `permission/rules.md` §4 (asked every time
-in manual, once, never always; in auto it follows `bash`), everything else by the rules.
+the session's own, as everywhere: `terminal_run` by `permission/rules.md` §4 (in manual
+**placed at the prompt for the person to run** — contract 3; in contract 2 it was asked every
+time on a card; in auto it follows `bash`), everything else by the rules.
 
 In this profile the requirement `terminal` is met from the start when `--pane` named a pane.
 
@@ -1555,6 +1583,7 @@ cwd=/home/user/project
 | `seq` | a whole number that goes **up by one at every prompt** — needed |
 | `state` | `prompt`: the shell stands at its prompt; `running`: a command was started and has not ended (written as a command starts, where the shell can — `seq` unchanged). Absent: `prompt` |
 | `exit` | the exit status of the command that ended before this prompt, 0 to 255; absent before the first |
+| `ran` | contract 3: `1` at a prompt when **a command line actually ran** since the prompt before; absent when the prompt came back without one — an empty line entered, a line given up with Ctrl+C. A shell that cannot tell writes none |
 | `time` | when it was written, seconds since the epoch |
 | `shell`, `cwd`, `host` | the shell's name, its working directory (to the end of the line), its machine — each optional |
 | `pid` | the shell's process id on this machine; only from a shell on this machine |
@@ -1606,6 +1635,107 @@ which it was (`run.texts.read_ended`, `read_running`); without a record `wait` w
 **A waiting call is given up, never the command**: a stop, or the display closing, ends the wait
 — what was typed runs on in the person's pane.
 
+#### A command placed at the prompt: manual mode (contract 3, spec 3.14.0)
+
+In contract 2 a command for the pane opened an approval card in the display, and the person had
+to leave their shell to answer it. **From contract 3, in the display's manual mode, there is no
+card for a command: `terminal_run` types the command at the person's prompt and does not press
+Enter.** The line is theirs from then on — **Enter runs it and is the approval; editing it first
+is their right; Ctrl+C, or clearing the line, is the refusal.** In auto mode nothing changes:
+the command is typed with its Enter, judged as `bash` is in auto. In the CLI's own TUI and in
+`lembas run`, which are not the display, a command for the pane still asks on a card as before.
+
+Numbers and texts: `loop.json` `terminal.place`. What is run to place a command is the argument
+list of `terminal_run` with **the command alone on standard input — no carriage return**
+(`kind: argv`).
+
+**What is refused is refused before anything is typed**, as in every mode (`permission/rules.md`
+§4 steps 1 and 2; `kind: permission`): the hardline, a written deny for `bash` or for
+`terminal_run`, the protected paths. A command the person must never be handed ready to run is
+not placed; the model is told why, in words. **Nothing is typed at a password prompt**, placed
+or entered (`kind: ready`).
+
+**Only at an empty prompt** (`kind: prompt`). Nothing is ever added to what the person typed.
+Before placing, one function decides whether the prompt is free, from three things, the most
+certain first:
+
+1. **The status record**: `state: running` — a command has the pane: not placed (`run.texts.busy`;
+   `at_prompt: true` lifts this as it does for a typed command).
+2. **The input mark**, where the terminal writes one: the file `pane-<n>.input` beside the
+   pane's status record, the person's own, mode `0600`, a regular file, at most
+   `place.input.max_bytes`, written whole:
+
+   ```
+   llembas-tty-input=1
+   id=4242.1700000000
+   seq=17
+   typed=0
+   ```
+
+   `id` and `seq` are those of the status record it was written under; `typed` is `0` when the
+   input line at that prompt is empty and `1` when something stands on it. **It counts only
+   while its `id` and `seq` are the status record's own and that record is at `prompt`**; any
+   other mark is stale and says nothing. A terminal that draws on the input line knows what
+   stands there and writes the mark whenever that changes between empty and not; one that does
+   not write it is served by the next step.
+3. **The pane's last line that is not blank** (`terminal_read`'s way, `place.look_lines`): the
+   prompt is taken as free when that line, the white space at its end dropped, **ends in a
+   prompt character** (`place.prompt_end`: `$ # % > ❯ ➜ » λ` and their like) — a prompt with
+   nothing after it. Anything else is taken as something typed.
+
+A prompt that is not free: nothing is placed, the call answers `place.texts.not_free` — the model
+tells the person the command instead — and the display's row says `prompt not free`. In **auto**
+mode the same check is made with the input mark only (a `typed=1` that counts: not typed,
+`not_free`); the last line alone does not stop a command there.
+
+**One at a time.** While a command the agent placed is still at the prompt — neither run nor
+dismissed, as far as the record says — another `terminal_run` is refused in words
+(`texts.still_placed`), in either mode.
+
+**After placing** (`kind: placed`), the record is read every `run.poll_ms` and judged against the
+record read before placing:
+
+| What is seen | Outcome | The answer |
+|---|---|---|
+| there was no record before placing — a shell without the integration, a remote shell without it; or the call said `at_prompt: true` | **unknown** | at once: placed; whether it ran is not known (`texts.unknown`), as contract 1 answered a typed command |
+| `state: running` in the same shell | (the person pressed Enter) | from here it is a typed command that is waited for: `run.wait_seconds` from that moment, the questions for a password or a confirmation, *still running* — as *A command typed, and how it ended* |
+| `state: prompt`, the same `id`, a higher `seq`, and `ran=1` — or `running` was seen on the way | **ran** | the exit status and the end of what the pane shows, wrapped as untrusted terminal text; and **the line as it was actually run**, below |
+| `state: prompt`, the same `id`, a higher `seq`, no `ran` and no `running` seen | **dismissed** | the person declined (`texts.dismissed`): the model must not place the same command again unless they ask |
+| `state: prompt` with another `id` | **ran**, at another shell's prompt | `run.texts.ended_other_shell`: the command's own status is not known |
+| none of that within `place.wait_seconds` (120), and the prompt is found free again (the check above) | **dismissed** | the line was cleared without Enter |
+| none of that within `place.wait_seconds` | **left** | `texts.left`: placed at the prompt, not run yet. **The call ends; the line stays.** |
+
+- **The line as it was run.** Right after placing (`place.settle_ms`) the pane's last line is
+  read: it ends with the command, and what stands before it is the prompt as this shell draws
+  it. When the command has run, the pane is read again and the last line above the new prompt
+  that begins with that same prompt is the line that ran. The same text as placed: the model is
+  told it ran as placed. Another text, and not a line that was already on the screen before:
+  **the model is told the person changed it, and what ran** (`texts.edited`, the line cut to
+  `place.actual_max_chars`, plain, said as text from their screen). Not found, or not to be told
+  from an earlier line: the model is told that it ran and that it is not known whether it was
+  changed (`texts.unseen`). What the person ran is their own command: it is not judged again.
+- **While the call waits the display says so** — the row `at your prompt`, and under the
+  conversation `at your prompt: <command>` with `Enter runs it · Ctrl+C dismisses · edit it
+  first if you like` — `lembas_ask` is `placed <command>` and `lembas_state` is `asking`.
+- **A stop does not take the line back.** `/stop`, Ctrl+C in the display, the display closing:
+  the wait is given up, **the person's prompt line is not touched**, and the display says the
+  command is still at their prompt (`texts.still_there`). So does a call that ends as *left*.
+- **What became of it later.** A placed command the call did not see settled stays known to the
+  session (and is kept with it, so a display closed and opened again still knows). It is judged
+  again, by the same table, when the person next asks — the model is told with that question
+  (`texts.later_ran`, `later_dismissed`, `later_still`) — by `terminal_read`, whose `wait` waits
+  for it as for a running command, and by the next `terminal_run`. The display says it in a
+  line when it sees it (`texts.seen_ran`, `seen_dismissed`).
+
+**A terminal written for contract 2** (it knows the approval card, not the placing) works with
+this CLI unchanged: in manual mode the command simply appears at the person's prompt. Its
+`lembas_ask` reader finds a kind it does not know and shows nothing — there is nothing to
+answer; a `/approve`, `/always` or `/deny` it sends although no card is open decides nothing
+and is answered in a line; `lembas_state` is a value it knows (`asking`). Its shell integration
+writes `ran` already where the shell can tell; where a record never says `ran` and never
+`running`, a command the person ran is taken as dismissed and the model is told to read the pane
+before concluding anything (`texts.dismissed` says so).
+
 #### Context that continues: the context file, version 2
 
 A context file may be **version 2**: version 1 with two fields more.
@@ -1647,9 +1777,11 @@ A conversation that was switched (`-m`, `/model`) carries on with that model whe
 one never switched starts as a new display would. A choice that the login no longer serves is
 passed over, silently, as a directory's model is.
 
-**The person's choice for the terminal is kept on this machine**, in `terminal.json` in the
-CLI's configuration directory: `{ "main_model": "open/flash", "autocomplete_model": null }`.
-(An editor's two settings are kept in the account, `/v1/lembas/editor`. A server offers no such
+**The person's choice for the terminal is kept on this machine** — from contract 3 at two
+levels, for everywhere and for a working directory, in the store of *The terminal's settings*
+below: "the person's choice for the terminal" in the table is the value that holds in the
+display's, or `--cwd`'s, directory. (Contract 2 kept one level, in the same file:
+`{ "main_model": "open/flash", "autocomplete_model": null }`.) (An editor's two settings are kept in the account, `/v1/lembas/editor`. A server offers no such
 settings for a terminal in this version — offered: terminal client only — so they do not follow
 the person to another machine. Keeping them in the account, per product, is an open item for a
 later version of both.)
@@ -1676,12 +1808,144 @@ For a terminal's picker:
   serve, or one not allowed for autocomplete, is refused in words with status 2 and nothing is
   written.
 
+#### The terminal's settings: machine-wide and per working directory (contract 3, spec 3.14.0)
+
+**What the person chose for the terminal is remembered on this machine, in one store, at two
+levels: for everywhere, and for a working directory** (`terminal.settings`). The store is the
+file
+
+```
+<the CLI's configuration directory>/terminal.json        (~/.config/lembas/terminal.json)
+```
+
+— **the configuration directory, not the state directory and never a working directory**: these
+are the person's choices, to be kept, backed up and carried to another machine with the rest of
+their configuration; a state directory holds what may be lost without anybody noticing, and a
+file inside a project would be shared with everybody who has the project. It is the file of
+contract 2's two models, in a new shape:
+
+```json
+{ "version": 2,
+  "global": { "main_model": "open/flash", "mode": "manual", "autocomplete": true },
+  "directories": {
+    "/home/user/project": { "main_model": "open/pro", "mode": "auto" }
+  } }
+```
+
+- **Written by the CLI alone** — a terminal changes it through the commands below — with mode
+  `0600`, whole (a temporary file beside it, then renamed over it), and **under a lock**
+  (`terminal.json.lock`, created exclusively, held for the read-change-write, taken over when
+  its holder is gone or it is older than `settings.lock_stale_ms`; tried for
+  `settings.lock_wait_ms`): two terminals that write at once both keep their change.
+- **Contract 2's file is read as the new shape** (`kind: migrate`): an object without `version`
+  is the `global` level — `{ "main_model": …, "autocomplete_model": … }`, its other keys kept —
+  and is written back in the new shape at the next write. Nothing is lost. A `version` higher
+  than 2 is not written to: the commands that would change it refuse in words
+  (`texts.newer`) and reading takes what it understands.
+
+**The keys**, each optional at both levels (`settings.keys`):
+
+| Key | Value | Built-in default |
+|---|---|---|
+| `main_model` | a chat model's ref | none: what a new session of this device starts on |
+| `autocomplete_model` | a model's id | none: the account's autocomplete model — the server decides |
+| `mode` | `manual` or `auto` | `manual` |
+| `ai` | boolean: LLeMbas in the terminal at all | `true` |
+| `autocomplete` | boolean: AI autocomplete on the input line | `false` |
+| `suggestions` | boolean: suggestions from the person's own history | `true` |
+| `highlight` | boolean: the command line in colours | `true` |
+| `display_width` | a number from 0.2 to 0.6: the display's share of the pane it opens beside | `0.33` |
+
+The CLI itself uses `main_model`, `mode`, `autocomplete_model`, `ai` and `autocomplete`; the
+others are the terminal's own, kept here so that one store answers for all of them. **A key the
+CLI does not know is kept and handed back, never interpreted** — a newer terminal may keep more
+here: any name of `settings.key_pattern` with a string value. A known key whose stored value is
+not of its kind is passed over when read (and kept in the file). Limits: a value at most
+`settings.value_max_chars`, a level at most `settings.keys_max` keys, **at most
+`settings.directories_max` directories — the one written longest ago goes first** (the order of
+the `directories` object is the order of writing: an entry that is written moves to the end).
+
+**Resolution** for a working directory (`kind: settings`):
+
+1. the directory is made absolute and **its links are resolved** (as far as it exists; a
+   directory that does not exist is compared as written);
+2. **the nearest directory that has an entry — the directory itself, else its parent, and so on
+   up — is the one entry that applies**. Nearest ancestor rather than exact match, so that what
+   a person chose for a project holds in its subdirectories; one entry, not a pile of them, so
+   that where a value comes from is always one place;
+3. key by key: **that entry, else `global`, else the built-in default** — and for each key where
+   it came from.
+
+An entry is stored under its directory's resolved path. A directory that no longer exists keeps
+its entry until it is forgotten or falls off the end of the list.
+
+**The commands** — for the terminal; each prints **one JSON object on one line** with `--json`
+and exits 0; an error is one sentence on standard error with status 2 (what was asked cannot be
+read or is refused: an unknown key's bad name, a value not of its kind, a model the login does
+not serve) or 1 (the store could not be read or written). None of them needs a LLeMbas terminal
+or a network: models are checked against what this machine last read of the login.
+
+- **`lembas terminal settings [--cwd <dir>] [--json]`** — what holds in `<dir>` (default: where
+  the command runs):
+
+  ```json
+  { "cwd": "/home/user/project/src",
+    "effective": { "main_model": "open/pro", "autocomplete_model": null, "mode": "auto", "ai": true,
+                   "autocomplete": true, "suggestions": true, "highlight": true, "display_width": 0.33 },
+    "from": { "main_model": "/home/user/project", "autocomplete_model": "default", "mode": "/home/user/project",
+              "ai": "default", "autocomplete": "global", "suggestions": "default", "highlight": "default",
+              "display_width": "default" },
+    "global": { "main_model": "open/flash", "mode": "manual", "autocomplete": true },
+    "directory": { "path": "/home/user/project", "main_model": "open/pro", "mode": "auto" } }
+  ```
+
+  `cwd`: the directory asked for, resolved. `effective`: every known key, defaults filled in,
+  and every unknown key some level holds. `from`: for each key of `effective`, `"default"`,
+  `"global"`, or the path of the entry it came from. `global`: that level as stored.
+  `directory`: the entry that applied, with its `path`, or `null`. A `main_model` the login no
+  longer serves stays in `effective` as chosen; the display passes it over when it starts.
+- **`lembas terminal settings set (--global | --cwd <dir>) [--force] [--json] <key>=<value> …`**
+  — writes those keys at that level: `--global` for everywhere, else the entry of `<dir>`
+  (made when it is not there). The value **`default` removes the key** at that level (an entry
+  left with no key is removed). Booleans are `true`/`false` (`on`/`off`, `yes`/`no`, `1`/`0`);
+  `main_model` must be a model the login serves and `autocomplete_model` one the server allows
+  for autocomplete — **`--force` writes a model without that check**; `display_width` 0.2 to
+  0.6; an unknown key takes its value as a string. **All or nothing**: one refused pair and
+  nothing is written. Prints the object of the read — for `<dir>`; with `--global`, for
+  `--cwd <dir>` when that is given too (there it only says which directory to answer for), else
+  for where the command runs.
+- **`lembas terminal settings forget --cwd <dir> [--json]`** — removes the entry of exactly that
+  directory (resolved), not of an ancestor, and prints the object of the read. No such entry:
+  nothing changes, status 0.
+- Without `--json` each prints the same as a small table: the key, its value, where it comes
+  from.
+- **`lembas terminal models --json` and `models set`** (contract 2) keep working, **on the
+  `global` level of this store**: `main.model` and `autocomplete.model` are the global values,
+  `models set --main` / `--autocomplete` write them. With **`--cwd <dir>`** the object has one
+  field more — `"effective": { "cwd": …, "main_model": …, "autocomplete_model": …, "from": { … } }`,
+  the two models as they hold in that directory — and `main.start` is what a display started
+  there would use.
+
+**Where they are used.**
+
+- **The display** starts with the effective `main_model` and `mode` of its working directory —
+  unless `-m` or `--mode` say otherwise for that start, and unless the conversation it carries
+  on was switched to a model (`/model`), which it keeps. `/model` and `/mode` change the running
+  session only.
+- **`lembas complete --shell --cwd <dir>`** uses the effective `autocomplete_model` of `<dir>`,
+  and **answers nothing — status 0, empty output, one line on standard error — when `ai` or
+  `autocomplete` has been set to `false`** for that directory or globally (`kind: gate`). A
+  terminal gates the feature too, and the two agree because the terminal's switch *is* this
+  setting. **A default is not a refusal**: where nobody set `autocomplete` — a terminal of
+  contract 2, which keeps its own switch — the command answers; a terminal that calls it has
+  been told to.
+
 ### A shell line completed: `lembas complete --shell`
 
 The terminal's prompt autocomplete, for the shell in a pane:
 
 ```
-printf %s "git che" | lembas complete --shell zsh --cwd /home/user/project [--history <file>] [--timeout-ms 2500] [--model <id>]
+printf %s "git che" | lembas complete --shell zsh [--cwd /home/user/project] [--history <file>] [--timeout-ms 2500] [--model <id>] [--debug]
 ```
 
 It reads **the line so far** on standard input — the cursor at its end; one line break at the
@@ -1692,8 +1956,8 @@ suggestion for the terminal to show.
 
 - **The same way as `_lembas/complete`**: one `POST /v1/lembas/complete` (*The HTTP API*) with
   the login this machine holds. **The model is the terminal's** (*The terminal's two models*,
-  spec 3.13.0): `--model <id>` when given, else the terminal's `autocomplete_model`, sent as the
-  request's `model`; with neither, no `model` is sent and the server decides — the person's
+  spec 3.13.0): `--model <id>` when given, else the terminal's `autocomplete_model` as it holds
+  in `--cwd`'s directory (*The terminal's settings*), sent as the request's `model`; with neither, no `model` is sent and the server decides — the person's
   autocomplete model, else the instance's. The request's `language` is the shell's name, `max_tokens` is
   `terminal.complete.max_tokens`, and its `prefix` is a prompt made for a command line
   (`kind: shell_prompt`):
@@ -1726,6 +1990,30 @@ suggestion for the terminal to show.
   standard error says so).
 - **No autocomplete model chosen**: status 0, nothing on standard output, and one line on
   standard error saying where to choose one (`texts.no_model`).
+- **Turned off** (contract 3; `kind: gate`): `ai` or `autocomplete` set to `false` in the
+  terminal's settings for `--cwd`'s directory — status 0, nothing on standard output, one line
+  on standard error (`texts.off`), and no request.
+- **`--cwd` may be left out** (contract 3): a terminal that does not know the pane's directory
+  still gets a suggestion — the prompt then says no directory and the settings are the global
+  ones. (Contract 2 refused the call with status 2; a terminal that got that silently showed
+  nothing.) A `--cwd` that is given must be an absolute path.
+- **The line is read from standard input to its end**: a writer that keeps the pipe open keeps
+  the command waiting, and the timeout does not start until the line is read. A terminal closes
+  its end as soon as the line is written.
+- **`--debug`, or `LEMBAS_COMPLETE_DEBUG=1` in the environment** (contract 3): one line on
+  standard error per decision, each beginning `lembas complete: debug:` — the arguments read,
+  the line's length, the login's server, the settings and where each came from, the model and
+  where it came from, the timeout, the request sent and how long the answer took, the status
+  and what was made of it — so that a terminal can show a person why nothing came. Nothing of
+  the line, the history or the suggestion is in it beyond lengths; standard output is unchanged.
+- **How long to wait.** The request is closed at `--timeout-ms`. A model that is already loaded
+  answers a line in well under a second; **a local model that has to be loaded first needs
+  seconds to tens of seconds for its first token**, and a timeout below that never shows a
+  suggestion and — because the request is closed and the server passes that on — may stop the
+  load each time. A terminal asks with `complete.timeout_ms_recommended` (8000) for a line the
+  person paused on and `complete.timeout_ms_warm` (20000) for the first request after
+  autocomplete was turned on or the model changed; `timeout_ms_default` stays 2500 for a caller
+  that says nothing.
 - **An error** is a status other than 0 and one line on standard error: 2 for arguments it
   cannot read (an unknown shell, a `--cwd` that is not an absolute path), 1 for everything else
   (not logged in, a server that fails, a model that is not allowed).

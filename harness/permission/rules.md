@@ -100,7 +100,12 @@ no line may get into the person's shell that `bash` would have been refused. So,
    per command of the line and by the plain spellings. Nothing else is read from rules written
    for `terminal_run`: an `allow` there allows nothing.
 3. **In auto mode the answer is `bash`'s** from step 1: allow.
-4. **In manual, edit and plan mode it is asked — every time.** Not by a rule: an `allow` for the
+4. **In the terminal's display, in manual mode, it is placed** (spec 3.14.0; `acp.md`, *A command
+   placed at the prompt*): the answer is *allow* — **to be typed at the person's prompt without
+   Enter, nothing more**. No card is opened and no answer is kept: the person's own Enter runs
+   the line, and that is the approval; they may change it first; Ctrl+C refuses it. Steps 1 and
+   2 have already refused what must never be handed to them ready to run.
+5. **Elsewhere — the CLI's own TUI, `lembas run` — in manual, edit and plan mode it is asked — every time.** Not by a rule: an `allow` for the
    line under `bash` (`git status *` in the defaults) does not lift it, no "always" is offered
    (the card offers once), and no answer is kept. Step 1 has already refused in plan mode what
    plan mode refuses to `bash`; what it would have let `bash` run is asked here.
@@ -110,8 +115,10 @@ no line may get into the person's shell that `bash` would have been refused. So,
 
 **In the terminal's display** (spec 3.13.0; `acp.md`, *The terminal's display*) the modes are
 `manual` and `auto` only: a request for `edit` or `plan` is refused in words and the mode stays
-(`conformance/terminal.json`, `kind: mode`). Nothing else differs: the same rule decides
-`terminal_run`, and the hardline is the floor. What is new there is before the permission, not
+(`conformance/terminal.json`, `kind: mode`). The same rule decides `terminal_run` — step 4 is
+the display's — and the hardline is the floor. What is new there is before the permission, not
 in place of it: **a command is never typed at a password prompt**, and not into a pane where a
 command runs unless the call says the pane is at a prompt (`kind: ready`) — both after the
-person allowed the call, so an allowed command can still be not typed, in words.
+person allowed the call, so an allowed command can still be not typed, in words. A command to
+be placed has one check more: **only at an empty prompt** (`kind: prompt`) — nothing is ever
+added to what the person typed.
