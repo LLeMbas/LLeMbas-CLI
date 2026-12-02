@@ -6,6 +6,8 @@ All notable changes to LLeMbas CLI. The format follows
 
 ## Unreleased
 
+## [2.0.0-beta.20] — 2026-12-02
+
 ### Terminal — you run the command, and the terminal remembers what you chose
 
 - **Manual mode places the command at your prompt; you run it (harness spec 3.14.0, terminal
