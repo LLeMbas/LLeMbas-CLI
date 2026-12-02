@@ -149,6 +149,28 @@ device.
 A device's own errors (a file too large, a binary file, a protected path) are the CLI's and stay as
 they are; the ones above it says the same way.
 
+## A search does not read what `read` would ask about
+
+Spec 3.15.0. `grep` over a directory reads every file under it, and its permission is judged for
+the directory. **No line of a file comes back from a search unless `read` of that file would run
+without asking, by the rules and the mode as they are at that moment** — a file whose `read` rule
+is `ask` or `deny` (`.env`, by the defaults), also when it is reached through a symbolic link, in
+manual, edit and plan mode alike; in auto mode only a `deny` leaves a file out. The files left out
+that had a match are counted and named after the matches, so that the model can `read` one — which
+asks the person:
+
+```
+(2 files with matches were left out: reading them needs the person's approval — use read on one to ask: {path}, {path})
+```
+
+At most five are named, then `…`. A search *of the file itself* (`path` names it) was judged as a
+read of it and is not filtered again. Outside the project the person answered for the directory.
+
+**Names are not content.** `glob` and `list` return the name of such a file as of any other: that
+`.env` exists is not what the rule protects, and the model needs the name to ask for it. `show`
+puts a file in front of the person, not the model, and follows its own permission. What the person
+attaches themself (`@file`) is their own act.
+
 ## A listing
 
 `list` and a directory given to `read`: one entry per line, directories (and mounts) with a trailing

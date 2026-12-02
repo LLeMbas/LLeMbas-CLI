@@ -1,5 +1,5 @@
 import { stat } from "node:fs/promises"
-import { join, relative } from "node:path"
+import { isAbsolute, join, relative } from "node:path"
 import { z } from "zod"
 import { absPath, defineTool, showPath, ToolError, truncate, type ToolContext } from "./tool.ts"
 import { described } from "../harness.ts"
@@ -33,6 +33,12 @@ async function listFiles(dir: string, glob: string | undefined, ctx: ToolContext
     out.push(f)
   }
   return out
+}
+
+/** What a search says of the files it did not return lines from (filesystem.md). */
+export function leftOut(files: string[]): string {
+  const shown = files.slice(0, 5).join(", ") + (files.length > 5 ? ", …" : "")
+  return `(${files.length} ${files.length === 1 ? "file with matches was" : "files with matches were"} left out: reading ${files.length === 1 ? "it" : "them"} needs the person's approval — use read on one to ask: ${shown})`
 }
 
 export const globTool = defineTool({
@@ -75,16 +81,36 @@ export const grepTool = defineTool({
   async run(a, ctx) {
     const target = absPath(a.path ?? ".", ctx)
     const lines: string[] = []
+    // A search over a directory reads every file in it. Nothing of a file `read` would ask about
+    // or refuse comes back (the permission above judged the directory, not each file): it is
+    // left out, and said — the model can `read` one, which asks.
+    const left = new Set<string>()
+    const judged = new Map<string, boolean>()
+    const keep = (abs: string): boolean => {
+      // Outside the project the person answered for the directory itself (external_directory),
+      // and the read rules are the project's.
+      if (abs === target || !ctx.mayRead || !(abs === ctx.root || abs.startsWith(ctx.root.endsWith("/") ? ctx.root : ctx.root + "/"))) return true
+      let ok = judged.get(abs)
+      if (ok === undefined) judged.set(abs, (ok = ctx.mayRead(abs)))
+      if (!ok) left.add(abs)
+      return ok
+    }
     if (!(await stat(target).catch(() => undefined))) throw new ToolError(`No such file or directory: ${target}`)
     if (hasRg) {
-      const args = ["rg", "--line-number", "--no-heading", "--color", "never", "--hidden", "--glob", "!.git", "--max-columns", "400", "--max-columns-preview"]
+      // --null: the file's name ends at a NUL, so it is read exactly, whatever it holds.
+      const args = ["rg", "--line-number", "--no-heading", "--with-filename", "--null", "--color", "never", "--hidden", "--glob", "!.git", "--max-columns", "400", "--max-columns-preview"]
       if (a.ignore_case) args.push("-i")
       if (a.literal) args.push("-F")
       if (a.include) args.push("--glob", a.include)
       args.push("-e", a.pattern, target)
       const r = await run(args, ctx.root, ctx.signal)
       if (r.code > 1) throw new ToolError(r.err.trim() || `rg exited ${r.code}`)
-      for (const l of r.out.split("\n")) if (l) lines.push(l)
+      for (const l of r.out.split("\n")) {
+        if (!l) continue
+        const nul = l.indexOf("\0")
+        if (nul < 0) lines.push(l)
+        else if (keep(isAbsolute(l.slice(0, nul)) ? l.slice(0, nul) : join(ctx.root, l.slice(0, nul)))) lines.push(`${l.slice(0, nul)}:${l.slice(nul + 1)}`)
+      }
     } else {
       let re: RegExp
       try {
@@ -95,6 +121,7 @@ export const grepTool = defineTool({
       const st = await stat(target)
       const files = st.isDirectory() ? (await listFiles(target, a.include, ctx)).map((f) => join(target, f)) : [target]
       for (const f of files) {
+        if (!keep(f)) continue
         const text = await Bun.file(f).text().catch(() => "")
         if (text.includes("\0")) continue
         text.split("\n").forEach((l, i) => {
@@ -106,7 +133,8 @@ export const grepTool = defineTool({
     const more = lines.length > 200 ? `\n(${lines.length - 200} more matches — narrow the search)` : ""
     // The commonest miss: searching for code text like `len(x)` as a regex, where ( ) are a group.
     const hint = !lines.length && !a.literal && /[()[\]{}.*+?|\\^$]/.test(a.pattern) ? " The pattern is a regular expression; to search for the text as written, set literal: true." : ""
-    return { output: truncate(lines.slice(0, 200).join("\n") || "No matches." + hint) + more, title: `/${a.pattern}/ · ${lines.length} matches`, meta: { hits: lines.length } }
+    const out = left.size ? `\n${leftOut([...left])}` : ""
+    return { output: truncate(lines.slice(0, 200).join("\n") || "No matches." + hint) + more + out, title: `/${a.pattern}/ · ${lines.length} matches`, meta: { hits: lines.length } }
   },
 })
 

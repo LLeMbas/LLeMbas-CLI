@@ -18,6 +18,11 @@ export interface ToolContext {
   /** mtime (ms) of each file when it was last read or written by a tool, to detect outside edits. */
   fileStamps: Map<string, number>
   bashTimeoutMs: number
+  /** Whether `read` of this file would run without asking, by the rules and the mode as they are
+   *  now (set by the engine per step). A tool that reads many files on the model's behalf (grep)
+   *  returns nothing of a file this refuses (filesystem.md, *A search does not read what `read`
+   *  would ask about*). Absent: nothing is filtered (a caller with no permissions of its own). */
+  mayRead?: (abs: string) => boolean
   /** Instruction files (AGENTS.md / CLAUDE.md) the model has already been given. */
   instructionsSeen?: Set<string>
   /** Ask the user questions (the ask_user tool). Absent where nobody can answer. */

@@ -24,6 +24,10 @@ All notable changes to LLeMbas CLI. The format follows
 - **A command longer than 32 KiB is asked about in every mode, auto included**, without being
   analysed: a very long line could keep the permission check — and with it the whole program —
   busy for many seconds.
+- **The `grep` tool no longer returns lines of a file `read` would ask about.** A search of a
+  directory was judged for the directory only, so the lines of a `.env` in it came back unasked
+  — in plan mode too. Such files are now left out of the result, which says how many and which,
+  so the model can ask to `read` one. Names are not content: `glob` and `list` still show them.
 - **The force-push floor reads the push.** It refused any forced push with "main" somewhere in
   it (`feature/main-menu`) and missed deleting the branch (`git push origin :main`,
   `--delete main`), a forced `--all`/`--mirror`, and a bare `git push -f` while on main. The

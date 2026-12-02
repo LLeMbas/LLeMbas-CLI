@@ -114,6 +114,9 @@ page *Harness-parity* in LLeMbas CLI's wiki.
   pattern). No longer refused: a forced push to `feature/main-menu`. Now refused: `:main`,
   `--delete main`, `-d`, a forced `--all`/`--mirror`, and a forced push naming no branch when
   the current branch is known to be main or master. `conformance/hardline.json` has `branch`.
+- **A search does not read what `read` would ask about** (`filesystem.md`): `grep` returns no
+  line of a file whose `read` is not allowed at that moment, and names the files left out;
+  `glob` and `list` are names, not content, and unchanged. **Both implementations.**
 - Conformance: every case of `conformance/terminal.json` is in the new names; cases of `env`,
   `status`, `status_dir` and `prompt` in the old ones; `errors.json` for the product `term`.
 

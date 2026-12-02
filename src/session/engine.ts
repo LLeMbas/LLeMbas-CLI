@@ -4,7 +4,7 @@
 // backstop, not a budget (LLeMbas generation._run / _wrap_up).
 // The text is the harness spec's, so LLeMbas's Continue sends the same words.
 import continueText from "../../harness/prompts/tasks/continue.md" with { type: "text" }
-import { isAbsolute } from "node:path"
+import { isAbsolute, relative } from "node:path"
 import type { Asker, AttachmentInfo, Bus } from "../bus/index.ts"
 import type { Mode } from "../config/schema.ts"
 import type { Level } from "../provider/effort.ts"
@@ -364,6 +364,12 @@ export class Engine {
   }
 
   /** What is met now, for a call: the mode for plan, the display as it is; the rest are fixed. */
+  /** Whether the read tool would read this file unasked right now (ToolContext.mayRead). */
+  mayRead(abs: string): boolean {
+    const ctx: PermContext = { ...this.o.perm, mode: this.mode, rules: [...this.o.perm.rules, ...this.sessionRules] }
+    return evaluate({ permission: "read", class: "read", patterns: [relative(ctx.root, abs) || "."], paths: [abs] }, ctx).action === "allow"
+  }
+
   private met(): Set<Requirement> {
     const met = this.could()
     if (this.mode !== "plan") met.delete("plan")
@@ -1165,6 +1171,7 @@ export class Engine {
         ...this.o.toolCtx,
         signal,
         backgroundNow: bgNow.signal,
+        mayRead: (abs) => this.mayRead(abs),
         question: this.o.asker.question ? (req, id) => this.waiting(this.o.asker.question!(req, id), "question") : undefined,
         plan: {
           get: () => this.plan,
