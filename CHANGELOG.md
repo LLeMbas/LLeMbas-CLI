@@ -6,6 +6,8 @@ All notable changes to LLeMbas CLI. The format follows
 
 ## Unreleased
 
+## [2.0.0-beta.19] — 2026-12-02
+
 ### Terminal — LLeMbas in the terminal, not a terminal that opens LLeMbas
 
 - **The terminal's display: `lembas terminal` (harness spec 3.13.0, terminal contract 2).** For
