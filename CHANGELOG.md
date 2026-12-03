@@ -6,6 +6,8 @@ All notable changes to LLeMbas CLI. The format follows
 
 ## Unreleased
 
+## [2.0.0-beta.21] — 2026-12-03
+
 ### Security
 
 - **A shell command is judged by what it will touch, not by how it is spelled (harness spec
