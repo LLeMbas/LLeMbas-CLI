@@ -5042,50 +5042,61 @@
       }
     },
     {
-      "about": "Spec 3.15.0: an answer command's first word, when it is an ask id, is the id.",
+      "about": "Spec 3.15.0: /approve, /always, /deny — a whole number first is the id.",
       "kind": "ask_id",
-      "arg": "#k3f9",
+      "arg": "12",
       "expect": {
-        "id": "#k3f9",
+        "id": "12",
         "rest": ""
       }
     },
     {
+      "about": "/answer takes the option alone, as before: one number is the option, not an id.",
       "kind": "ask_id",
-      "arg": " #k3f9 2 ",
-      "expect": {
-        "id": "#k3f9",
-        "rest": "2"
-      }
-    },
-    {
-      "about": "No id: the argument as it was.",
-      "kind": "ask_id",
+      "answer": true,
       "arg": "2",
       "expect": {
         "rest": "2"
       }
     },
     {
-      "about": "Not an id: wrong length, a character not in the alphabet (0, o, l, 1 are left out), no prefix.",
+      "about": "…and two are the id and the option.",
       "kind": "ask_id",
-      "arg": "#k3f 2",
+      "answer": true,
+      "arg": " 13 2 ",
       "expect": {
-        "rest": "#k3f 2"
+        "id": "13",
+        "rest": "2"
+      }
+    },
+    {
+      "about": "Not an id: more than digits_max digits, not digits, a # before it.",
+      "kind": "ask_id",
+      "arg": "1234567890",
+      "expect": {
+        "rest": "1234567890"
       }
     },
     {
       "kind": "ask_id",
-      "arg": "#k3f0",
+      "arg": "#12",
       "expect": {
-        "rest": "#k3f0"
+        "rest": "#12"
       }
     },
     {
       "kind": "ask_id",
-      "arg": "k3f9",
+      "arg": "x12",
       "expect": {
-        "rest": "k3f9"
+        "rest": "x12"
+      }
+    },
+    {
+      "about": "No argument.",
+      "kind": "ask_id",
+      "arg": "",
+      "expect": {
+        "rest": ""
       }
     }
   ]

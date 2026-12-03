@@ -125,7 +125,7 @@ for (const width of [30, 45, 60]) {
     shown.enter({ exit: 2 })
     // Anything else that needs a yes is still a card, with its keys.
     expect(await t.until("allow web_fetch?")).toBe(true)
-    expect(t.surface.ask()).toStartWith("approval y")
+    expect(t.surface.ask()).toMatch(/^approval#\d{1,9} y/)
     expect(t.surface.ask()).toContain("web_fetch: ")
     expect(t.frame()).toContain("y allow")
     expect(t.frame()).toContain("n deny")
@@ -139,7 +139,7 @@ for (const width of [30, 45, 60]) {
     expect(await t.until("3 Nothing")).toBe(true)
     // (The recommended option is the first, as everywhere.)
     expect(t.frame()).toContain("1 Run only that test")
-    expect(t.surface.ask()).toMatch(/^question 1-3n #[a-z2-9]{4} The oven test fails\. What should I do about it\?$/)
+    expect(t.surface.ask()).toMatch(/^question#\d{1,9} 1-3n The oven test fails\. What should I do about it\?$/)
     // The command's row: the command and how it ended — never its output.
     const row = lines().find((l) => l.startsWith("$ make test"))!
     expect(row).toBeDefined()

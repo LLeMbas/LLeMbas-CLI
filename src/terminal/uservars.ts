@@ -16,17 +16,18 @@ export type TerminalState = "idle" | "waiting" | "thinking" | "tools" | "writing
 
 /** A value as it is published: control characters and line separators a space, white space run
  *  together, the ends trimmed, at most `max` UTF-8 bytes — cut at a character boundary. */
-export function plainValue(v: unknown, max = S.max_bytes): string {
+export function plainValue(v: unknown, max = S.max_bytes, ellipsis = ""): string {
   const s = String(v ?? "")
     .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ")
     .replace(/\s+/g, " ")
     .trim()
   const b = Buffer.from(s, "utf8")
   if (b.length <= max) return s
-  let at = max
+  // A value that is cut may end in a mark saying so (lembas_ask: the rest is in the display).
+  let at = max - Buffer.byteLength(ellipsis, "utf8")
   // Not into the middle of a character: its continuation bytes are 10xxxxxx.
   while (at > 0 && (b[at]! & 0xc0) === 0x80) at--
-  return b.subarray(0, at).toString("utf8").trimEnd()
+  return b.subarray(0, at).toString("utf8").trimEnd() + ellipsis
 }
 
 /** The bytes that set one user var: `ESC ] 1337 ; SetUserVar=name=base64 ESC \`. */

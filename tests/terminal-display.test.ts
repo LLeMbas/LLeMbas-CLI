@@ -415,12 +415,11 @@ test("an approval's answer is bound to what was shown: lembas_ask carries its id
     view.asker.ask({ tool: "terminal_run", args: { command }, request: { permission: "terminal_run", class: "execute", patterns: [command], command }, decision: { action: "ask", reason: "x", always: [] } } as never) as Promise<AskReply>
   const first = card("make test")
   await Bun.sleep(10)
-  const line = s.ask()
-  const m = /^approval yn (#[a-z0-9]{4}) terminal_run: make test$/.exec(line)
+  const m = /^approval#(\d{1,9}) yn terminal_run: make test$/.exec(s.ask())
   expect(m).not.toBeNull()
   const id = m![1]!
   // The id of another card: refused in words, the card stays.
-  const other = id === "#aaaa" ? "#bbbb" : "#aaaa"
+  const other = String(Number(id) + 100)
   s.feed(`/approve ${other}\r`)
   expect(said().at(-1)).toBe(`${other} is not what is asked now (${id}) — nothing decided. Answer what the display shows.`)
   expect(view.state.pending).toBeDefined()
@@ -430,10 +429,18 @@ test("an approval's answer is bound to what was shown: lembas_ask carries its id
   // A new card has a new id; no id answers what is asked now, as before.
   const second = card("make all")
   await Bun.sleep(10)
-  expect(s.ask()).not.toContain(id)
+  expect(s.ask()).not.toStartWith(`approval#${id} `)
   s.feed("/approve\r")
   expect((await second).kind).toBe("once")
   // Nothing asked: an id is refused as not what is asked.
   s.feed(`/approve ${id}\r`)
   expect(said().at(-1)).toBe(`${id} is not what is asked now — nothing decided. Answer what the display shows.`)
+  // A line too long for the ask line is cut and ends in an ellipsis.
+  const long = card("echo " + "x".repeat(400))
+  await Bun.sleep(10)
+  const line = s.ask()
+  expect(Buffer.byteLength(line, "utf8")).toBeLessThanOrEqual(LOOP.terminal.state.max_bytes)
+  expect(line.endsWith("\u2026")).toBe(true)
+  s.feed("/deny\r")
+  await long
 })

@@ -119,10 +119,11 @@ All notable changes to LLeMbas CLI. The format follows
 - A folder named like `..cache` in the project is shown relative to the project in the prompt,
   in approvals and in the editor, as any other folder.
 - **In a LLeMbas terminal an answer is bound to the approval it was given for.** What the display
-  asks now carries a short id (`approval yn #k3f9 …`); `/approve #k3f9`, `/always`, `/deny` and
-  `/answer` with an id decide only that approval or question, and an answer meant for one that
-  has since closed is refused in words instead of approving the next. Without an id they work as
-  before. `lembas --version --json` lists `terminal_ask_id`.
+  asks now carries a number (`approval#12 yn …`); `/approve 12`, `/always 12` and `/deny 12`
+  decide only that approval, and an answer meant for one that has since closed is refused in
+  words instead of approving the next. Without a number they work as before, and so does
+  `/answer <n>`. A line too long for the terminal's ask line ends in "…". `lembas --version
+  --json` lists `terminal_ask_id`.
 - **"Always" on a file outside the project now holds.** It remembered the file for its tool but
   not that the file may be reached outside the project, so the next identical call asked again.
   The outside path is now remembered too, for the session only — it is never written into the

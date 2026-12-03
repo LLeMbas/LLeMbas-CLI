@@ -9,7 +9,7 @@ import { clipEnd } from "../tui/layout.ts"
 import type { Item, View } from "../tui/state.ts"
 import { callAfter } from "../tui/transcript.ts"
 import { receiveContext } from "./command.ts"
-import { askKeys, newAskId, splitAskId, SurfaceInput, surfaceMode, type Action, type Expecting, type Scroll } from "./input.ts"
+import { askKeys, splitAskId, SurfaceInput, surfaceMode, type Action, type Expecting, type Scroll } from "./input.ts"
 import { plainValue } from "./uservars.ts"
 import { setWindowSession } from "./windows.ts"
 
@@ -117,9 +117,11 @@ export function createSurface(app: App, view: View, hooks: SurfaceHooks) {
   /** Each approval, and each question of a card, has an id of its own (spec 3.15.0): an answer
    *  that names one decides only that. Kept by the object asked, so a new one gets a new id. */
   const ids = new WeakMap<object, string[]>()
+  let lastId = 0
   const idFor = (o: object, at = 0): string => {
     const list = ids.get(o) ?? []
-    list[at] ??= newAskId()
+    // A whole number, new for each (1 to digits_max digits, then round again).
+    list[at] ??= String((lastId = (lastId % (10 ** S.ask_id.digits_max - 1)) + 1))
     ids.set(o, list)
     return list[at]!
   }
@@ -134,12 +136,13 @@ export function createSurface(app: App, view: View, hooks: SurfaceHooks) {
   const ask = (): string => {
     const e = expecting()
     const p = view.state.pending
-    if (p) return plainValue(`approval ${askKeys(e)} ${idFor(p)} ${p.tool}: ${p.request.command ?? p.request.patterns.join(" ")}`)
+    const cut = (v: string) => plainValue(v, undefined, S.ask_id.ellipsis)
+    if (p) return cut(`approval#${idFor(p)} ${askKeys(e)} ${p.tool}: ${p.request.command ?? p.request.patterns.join(" ")}`)
     const q = question()
-    if (q) return plainValue(`question ${askKeys(e)} ${idFor(q.req as object, q.at)} ${q.q.question}`)
+    if (q) return cut(`question#${idFor(q.req as object, q.at)} ${askKeys(e)} ${q.q.question}`)
     // A command stands at the person's prompt: nothing to answer, a kind of its own.
     const placed = app.terminal?.placed
-    if (placed) return plainValue(fillPrompt(PX.ask, { command: placed.command }))
+    if (placed) return plainValue(fillPrompt(PX.ask, { command: placed.command }), undefined, S.ask_id.ellipsis)
     return ""
   }
   /** The command a call is waiting for the person to run or dismiss, if any. */
@@ -194,7 +197,7 @@ export function createSurface(app: App, view: View, hooks: SurfaceHooks) {
     let arg = given
     if (name === "approve" || name === "always" || name === "deny" || name === "answer") {
       // An answer bound to what was shown: an id that is not the one asked now decides nothing.
-      const said = splitAskId(given)
+      const said = splitAskId(given, name === "answer")
       const now = askedId()
       if (said.id && said.id !== now) return view.info(fillPrompt(X.wrong_id, { said: said.id, now: now ? ` (${now})` : "" }), "warn")
       arg = said.rest

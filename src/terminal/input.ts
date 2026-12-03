@@ -263,18 +263,13 @@ export function askKeys(e: Expecting): string {
 }
 
 const ID = S.ask_id
-const ID_WORD = new RegExp(`^${ID.prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[${ID.alphabet}]{${ID.length}}$`)
+const ID_WORD = new RegExp(`^\\d{1,${ID.digits_max}}$`)
 
-/** A new id for what is asked (spec 3.15.0, loop.json `terminal.surface.ask_id`): `#k3f9`. */
-export function newAskId(random: () => number = Math.random): string {
-  let id = ID.prefix
-  for (let i = 0; i < ID.length; i++) id += ID.alphabet[Math.floor(random() * ID.alphabet.length)]
-  return id
-}
-
-/** An answer command's argument (`kind: ask_id`): the id it names first, if any, and the rest. */
-export function splitAskId(arg: string): { id?: string; rest: string } {
+/** An answer command's argument (`kind: ask_id`): the id it names first, if any, and the rest.
+ *  `/answer` takes the option alone as before: one word is the option, two are the id and it. */
+export function splitAskId(arg: string, answer = false): { id?: string; rest: string } {
   const words = arg.trim().split(/\s+/).filter(Boolean)
+  if (answer && words.length < 2) return { rest: words.join(" ") }
   if (words[0] && ID_WORD.test(words[0])) return { id: words[0], rest: words.slice(1).join(" ") }
   return { rest: words.join(" ") }
 }

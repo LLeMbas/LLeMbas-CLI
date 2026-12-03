@@ -1383,10 +1383,9 @@
       },
       "option_keys": "123456789",
       "ask_id": {
-        "about": "Spec 3.15.0 (acp.md, *The display*, `lembas_ask`): each open approval and each question of a question card has a short id, written in `lembas_ask` after the keys — `approval yn #k3f9 terminal_run: make test`. `/approve`, `/always`, `/deny` and `/answer` take it as their first word; an answer naming another id than the one asked now decides nothing and is refused in words (`texts.wrong_id`); without an id they answer what is asked now, as before. A terminal that reads `lembas_ask` as kind, keys and text shows the id as the start of the text.",
-        "prefix": "#",
-        "length": 4,
-        "alphabet": "abcdefghijkmnpqrstuvwxyz23456789"
+        "about": "Spec 3.15.0 (acp.md, *The display*, `lembas_ask`): each open approval and each question of a question card has an id — a whole number of 1 to `digits_max` digits, new for each — written after the kind with `#`: `approval#12 yn terminal_run: make test`, `question#13 1-3n Which one?`. `/approve`, `/always` and `/deny` take it as their first word (`/approve 12`); `/answer` takes the option alone, as before (`/answer 2`), or the id first (`/answer 13 2`). An answer naming another id than the one asked now decides nothing and is refused in words (`texts.wrong_id`); without an id they answer what is asked now, as before. A value cut to fit `state.max_bytes` ends in `ellipsis`, so the terminal can say the rest is in the display.",
+        "digits_max": 9,
+        "ellipsis": "…"
       },
       "exit": {
         "closed": 0,

@@ -169,9 +169,10 @@ page *Harness-parity* in LLeMbas CLI's wiki.
   CLI's alone.
 - **Approvals bind to what was shown** (`acp.md`, `lembas_ask`; `loop.json`
   `terminal.surface.ask_id`, `texts.wrong_id`; capability **`terminal_ask_id`**;
-  `conformance/terminal.json` `kind: ask_id`): `lembas_ask` is `approval yn #k3f9 …`, and
-  `/approve`, `/always`, `/deny`, `/answer` decide only for the id they name; without one, as
-  before. A released terminal's reader shows the id as the start of the text. The CLI's alone.
+  `conformance/terminal.json` `kind: ask_id`): `lembas_ask` is `approval#12 yn …` (the id 1–9
+  digits), `/approve 12`, `/always 12`, `/deny 12` decide only for the id they name; `/answer
+  <n>` as before (`/answer <id> <n>` bound too); no id, as before. A `lembas_ask` cut to fit ends
+  in `…`. The CLI's alone.
 - **One answer to "inside a directory"** (`conformance/paths.json`, `op: within`): by whole names;
   a child named `..cache` is a child.
 - Conformance: every case of `conformance/terminal.json` is in the new names; cases of `env`,
