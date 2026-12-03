@@ -12,9 +12,9 @@
 // through a rename, so a reader never sees half of it; deduplicated; the newest DELETED_MAX kept —
 // a machine whose link never comes back must not grow it for ever, and a chat that old is long
 // out of anybody's mind.
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { isLocal, paths } from "../config/paths.ts"
+import { isLocal, ownDir, paths } from "../config/paths.ts"
 
 export const DELETED_MAX = 500
 
@@ -33,7 +33,7 @@ export function pendingDeleted(): string[] {
 function write(ids: string[]) {
   const file = deletedFile()
   if (!ids.length) return void rmSync(file, { force: true })
-  mkdirSync(paths.state, { recursive: true })
+  ownDir(paths.state)
   const tmp = `${file}.${process.pid}.tmp`
   writeFileSync(tmp, JSON.stringify(ids), { mode: 0o600 })
   renameSync(tmp, file)

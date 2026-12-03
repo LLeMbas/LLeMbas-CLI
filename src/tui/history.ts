@@ -1,6 +1,6 @@
-import { appendFileSync, mkdirSync, readFileSync } from "node:fs"
+import { appendFileSync, readFileSync } from "node:fs"
 import { join } from "node:path"
-import { paths } from "../config/paths.ts"
+import { ownDir, ownFile, paths } from "../config/paths.ts"
 
 // Prompt history, shared across projects, newest last: ~/.local/state/lembas/history.jsonl.
 const MAX = 500
@@ -24,8 +24,9 @@ export class History {
     if (!text.trim() || this.items[this.items.length - 1] === text) return this.reset()
     this.items.push(text)
     try {
-      mkdirSync(paths.state, { recursive: true })
-      appendFileSync(this.file, JSON.stringify(text) + "\n")
+      ownDir(paths.state)
+      appendFileSync(this.file, JSON.stringify(text) + "\n", { mode: 0o600 })
+      ownFile(this.file)
     } catch {}
     this.reset()
   }

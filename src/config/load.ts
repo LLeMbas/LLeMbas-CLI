@@ -1,9 +1,9 @@
 import { match as wildcardMatch } from "../permission/wildcard.ts"
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { isScalar, parse, parseDocument } from "yaml"
 import { z } from "zod"
-import { connectionFiles, isLocal, paths } from "./paths.ts"
+import { connectionFiles, isLocal, ownDir, paths } from "./paths.ts"
 import { asMode, Config, McpServer, PERSONALITIES, renamePermissionKeys, WebuiConnection, type Connection, type PermissionConfig } from "./schema.ts"
 import { substituteDeep } from "./substitute.ts"
 import { expandWebui, refreshFailures, type WebuiMark } from "../lembas/webui.ts"
@@ -470,7 +470,7 @@ function migrateRef(file: string, key: string, old: string, now: string) {
       }
     }
     done[id] = now
-    mkdirSync(paths.state, { recursive: true })
+    ownDir(paths.state)
     writeFileSync(record, JSON.stringify(done, null, 2) + "\n")
   } catch {}
 }

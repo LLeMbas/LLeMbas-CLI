@@ -1,7 +1,6 @@
 import { Database } from "bun:sqlite"
-import { mkdirSync } from "node:fs"
 import { join } from "node:path"
-import { paths } from "../config/paths.ts"
+import { ownDir, ownFile, paths } from "../config/paths.ts"
 import type { Message, Usage } from "../provider/types.ts"
 import { isNote } from "./prefix.ts"
 
@@ -109,9 +108,11 @@ export class Store {
   readonly db: Database
 
   constructor(file = join(paths.data, "sessions.db")) {
-    if (file !== ":memory:") mkdirSync(paths.data, { recursive: true })
+    if (file !== ":memory:") ownDir(paths.data)
     this.db = new Database(file, { create: true })
     this.db.run("PRAGMA journal_mode = WAL")
+    // Every conversation is in here: the person's alone, an existing file tightened too.
+    if (file !== ":memory:") for (const f of [file, `${file}-wal`, `${file}-shm`]) ownFile(f)
     // Several writers share this file: every terminal, the service, and in the service one
     // connection per session it holds. Without a timeout a write that meets another's lock fails at
     // once with "database is locked" — a delete from the web UI among them, which the instance then

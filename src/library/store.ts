@@ -6,9 +6,8 @@
 // bases it searches (`knowledge:` in its config).
 import { Database } from "bun:sqlite"
 import { createHash } from "node:crypto"
-import { mkdirSync } from "node:fs"
 import { join } from "node:path"
-import { paths } from "../config/paths.ts"
+import { ownDir, ownFile, paths } from "../config/paths.ts"
 import { anyOf, ftsQuery } from "../tool/session_search.ts"
 import { split } from "./chunks.ts"
 
@@ -121,9 +120,10 @@ export class Library {
   readonly db: Database
 
   constructor(file = join(paths.data, "library.db")) {
-    mkdirSync(paths.data, { recursive: true })
+    ownDir(paths.data)
     this.db = new Database(file, { create: true })
     this.db.run("PRAGMA journal_mode = WAL")
+    for (const f of [file, `${file}-wal`, `${file}-shm`]) ownFile(f)
     this.db.run("PRAGMA foreign_keys = ON")
     this.db.exec(SCHEMA)
   }

@@ -1,9 +1,9 @@
 // The project's file list for @ completion: ripgrep when present (honours .gitignore), a walk
 // otherwise; refreshed at most every few seconds. Ranked with fuzzysort, nudged by frecency.
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
+import { readFileSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import fuzzysort from "fuzzysort"
-import { paths } from "../config/paths.ts"
+import { ownDir, paths } from "../config/paths.ts"
 
 const MAX = 50_000
 const IGNORED = ["node_modules", ".git", "dist", "build", ".venv", "venv", "__pycache__", "target", ".next", ".cache"]
@@ -86,7 +86,7 @@ export class FileIndex {
     const all = readFrecency()
     all[this.root] = this.frecency
     try {
-      mkdirSync(paths.state, { recursive: true })
+      ownDir(paths.state)
       writeFileSync(join(paths.state, "frecency.json"), JSON.stringify(all))
     } catch {}
   }

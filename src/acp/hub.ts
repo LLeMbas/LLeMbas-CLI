@@ -17,10 +17,10 @@
 //
 // The socket is the user's own (0600, in ~/.local/state/lembas). It answers JSON-RPC, one
 // message a line, the same framing as `serve --stdio`.
-import { chmodSync, existsSync, mkdirSync, rmSync } from "node:fs"
+import { chmodSync, existsSync, rmSync } from "node:fs"
 import { connect, createServer, type Server, type Socket } from "node:net"
 import { join } from "node:path"
-import { isLocal, paths } from "../config/paths.ts"
+import { isLocal, ownDir, paths } from "../config/paths.ts"
 import type { Mode } from "../config/schema.ts"
 import type { CommandInfo } from "../session/commands.ts"
 import { clampMode, keeps, occupied, refusalFor, type AcpAgent, type Limits } from "./agent.ts"
@@ -140,7 +140,7 @@ export class Hub {
   /** Take the socket. False: another hub is alive on it. */
   async listen(path = hubSocket()): Promise<boolean> {
     if (isLocal()) return false
-    mkdirSync(paths.state, { recursive: true })
+    ownDir(paths.state)
     if (existsSync(path)) {
       if (await answers(path)) return false
       rmSync(path, { force: true })

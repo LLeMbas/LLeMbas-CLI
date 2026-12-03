@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, mkdtempSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { isAbsolute, join } from "node:path"
 
@@ -57,6 +57,25 @@ export const paths = {
   get state() {
     return local ? join(local, "state") : globalPaths.state
   },
+}
+
+/** One of LLeMbas CLI's own data or state directories: made 0700, and tightened to 0700 when it
+ *  already exists with a looser mode (whichever writer came first used to decide, and sessions.db
+ *  was readable by every local user). Returns the directory. */
+export function ownDir(p: string): string {
+  mkdirSync(p, { recursive: true, mode: 0o700 })
+  try {
+    chmodSync(p, 0o700)
+  } catch {}
+  return p
+}
+
+/** A file of the person's that holds what they wrote or were told (a database, a history): 0600,
+ *  existing files included. Missing is fine. */
+export function ownFile(f: string) {
+  try {
+    chmodSync(f, 0o600)
+  } catch {}
 }
 
 export function expandHome(p: string): string {

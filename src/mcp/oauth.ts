@@ -4,11 +4,11 @@
 // ~/.local/share/lembas/mcp-auth.json (mode 600), keyed by server and checked against its URL,
 // and catches the redirect on 127.0.0.1. A sign-in's state and PKCE verifier stay in memory, with
 // the sign-in: another LLeMbas CLI connecting meanwhile must not replace them.
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, chmodSync } from "node:fs"
+import { existsSync, readFileSync, renameSync, writeFileSync, chmodSync } from "node:fs"
 import { join } from "node:path"
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js"
 import type { OAuthClientInformationMixed, OAuthClientMetadata, OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js"
-import { paths } from "../config/paths.ts"
+import { ownDir, paths } from "../config/paths.ts"
 import type { McpServer } from "../config/schema.ts"
 
 export const CALLBACK_PORT = 19876
@@ -35,7 +35,7 @@ function readAll(strict = false): Record<string, Entry> {
 }
 
 function writeAll(all: Record<string, Entry>) {
-  mkdirSync(paths.data, { recursive: true })
+  ownDir(paths.data)
   const tmp = `${file()}.${process.pid}.tmp`
   writeFileSync(tmp, JSON.stringify(all, null, 2), { mode: 0o600 })
   chmodSync(tmp, 0o600)

@@ -1,7 +1,7 @@
 // The first time LLeMbas CLI opens a directory: trust, git, and the .agent skeleton.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join, relative } from "node:path"
-import { paths } from "../config/paths.ts"
+import { ownDir, paths } from "../config/paths.ts"
 import type { Project } from "./root.ts"
 
 const CONFIG_TEMPLATE = `# LLeMbas CLI settings for this project. Merged over ~/.config/lembas/config.yaml,
@@ -66,6 +66,6 @@ export function neverGitInit(root: string): boolean {
 export function setNeverGitInit(root: string) {
   const p = readPrefs()
   p[root] = { ...p[root], gitInit: "never" }
-  mkdirSync(paths.state, { recursive: true })
+  ownDir(paths.state)
   writeFileSync(prefsFile(), JSON.stringify(p, null, 2))
 }

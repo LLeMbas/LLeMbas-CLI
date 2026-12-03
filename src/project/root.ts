@@ -2,7 +2,7 @@ import { within } from "../within.ts"
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { parseDocument } from "yaml"
-import { paths } from "../config/paths.ts"
+import { ownDir, paths } from "../config/paths.ts"
 import type { Rule } from "../permission/evaluate.ts"
 import { assertProjectFile } from "./safe.ts"
 
@@ -110,7 +110,7 @@ export function trustedWithin(dir: string): boolean {
 export function setTrust(root: string, level: TrustLevel) {
   const t = readTrust()
   t[resolve(root)] = level
-  mkdirSync(paths.state, { recursive: true })
+  ownDir(paths.state)
   writeFileSync(trustFile(), JSON.stringify(t, null, 2))
 }
 

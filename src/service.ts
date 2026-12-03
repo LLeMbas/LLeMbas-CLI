@@ -13,7 +13,7 @@
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
-import { paths } from "./config/paths.ts"
+import { ownDir, paths } from "./config/paths.ts"
 import { LinkError, limitsFromConfig, runLink, type LinkStatus } from "./acp/link.ts"
 import { Hub } from "./acp/hub.ts"
 
@@ -151,7 +151,7 @@ export function holdsLock(pid: number): boolean {
  *  made exclusively (never checked and then written: two starting together would both pass the
  *  check), and a lock whose holder is gone is taken over. */
 export function takeLock(file = lockFile()): () => void {
-  mkdirSync(paths.state, { recursive: true })
+  ownDir(paths.state)
   const release = () => {
     // Only this process's own: a lock taken over meanwhile is the other's.
     try {

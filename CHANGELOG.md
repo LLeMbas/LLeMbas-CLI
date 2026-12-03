@@ -56,6 +56,11 @@ All notable changes to LLeMbas CLI. The format follows
   directory the project's agent directory is `.lembas`, and with `remote files-that-run-code`
   off the web could still write its config (MCP servers), commands, agents and skills. Edit mode
   and the file manager now read one list of the files that run code.
+- **Your sessions are no longer readable by other users of the computer.** The data and state
+  directories took whatever mode the first program to write them gave them, and the session
+  database was created readable by everyone on the machine. Both directories are now made — and,
+  when they already exist, set — readable by you alone, and so are the session and library
+  databases and the prompt history.
 - A folder whose name begins with two dots (`..cache`) inside an allowed folder is inside it.
 - **The force-push floor reads the push.** It refused any forced push with "main" somewhere in
   it (`feature/main-menu`) and missed deleting the branch (`git push origin :main`,

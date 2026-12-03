@@ -10,7 +10,7 @@ import { cp, rm } from "node:fs/promises"
 import { createHash } from "node:crypto"
 import { homedir } from "node:os"
 import { basename, dirname, isAbsolute, join, resolve } from "node:path"
-import { expandHome, globalPaths, paths } from "../config/paths.ts"
+import { expandHome, globalPaths, ownDir, paths } from "../config/paths.ts"
 import type { Mode } from "../config/schema.ts"
 import { LOOP } from "../harness.ts"
 import { realPath } from "../permission/evaluate.ts"
@@ -182,7 +182,7 @@ function journal(change?: (list: string[]) => string[]): string[] {
   if (!change) return list
   const next = change(list)
   try {
-    mkdirSync(paths.state, { recursive: true, mode: 0o700 })
+    ownDir(paths.state)
     writeFileSync(journalFile(), JSON.stringify(next), { mode: 0o600 })
   } catch {}
   return next
