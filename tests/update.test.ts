@@ -7,7 +7,9 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { Update } from "../src/config/schema.ts"
-import { autoUpdate, check, install, installTag, rollback } from "../src/update/index.ts"
+import { autoUpdate, check, heldVersion, hold, install, installTag, rollback, versionLineRefusal } from "../src/update/index.ts"
+import { fetcher } from "../src/update/source.ts"
+import VECTORS from "./fixtures/release-version.json"
 import { verifySshSig } from "../src/update/sshsig.ts"
 import { compareVersions, newestFor, parseVersion } from "../src/update/version.ts"
 
@@ -179,7 +181,7 @@ test("looked for at most once an hour; off is off; a build from source never loo
 })
 
 test("an old release's signed files under a newer tag are refused before anything runs", async () => {
-  const s = source(["v2.0.0"], { relabel: "1.0.0" })
+  const s = source(["v1.1.0"], { relabel: "1.0.0" })
   const target = installed("1.0.0")
   const r = await autoUpdate({ current: "1.0.0", config: cfg(s.gitea), target, asset: ASSET, stateDir: mkdtempSync(join(tmpdir(), "ph-upd-state-")) })
   expect(r).toMatchObject({ kind: "failed", security: true })
@@ -203,4 +205,69 @@ test("a signature with anything around or after it is not one", () => {
   const sig = sign(msg)
   expect(() => verifySshSig(msg, `junk\n${sig}`, "lembas-release", [PUBKEY])).toThrow("not one armored")
   expect(() => verifySshSig(msg, `${sig}${sig}`, "lembas-release", [PUBKEY])).toThrow()
+})
+
+test("the version line: one rule with get.sh (tests/fixtures/release-version.json)", () => {
+  for (const c of VECTORS.cases) expect({ c, ok: versionLineRefusal(c.listed ?? undefined, c.tag, c.verify as "signature" | "checksum") === undefined }).toEqual({ c, ok: c.ok })
+})
+
+test("a new major version is never installed unasked; it is named, and installed by name", async () => {
+  const s = source(["v1.0.0", "v1.1.0", "v2.0.0", "v2.1.0"])
+  const found = await check({ current: "1.0.0", config: cfg(s.gitea) })
+  expect("release" in found && found.release.tag).toBe("v1.1.0")
+  expect("release" in found && found.major).toBe("2.1.0")
+  expect(await check({ current: "1.1.0", config: cfg(s.gitea) })).toEqual({ kind: "current", version: "1.1.0", major: "2.1.0" })
+  const target = installed("1.1.0")
+  const stateDir = mkdtempSync(join(tmpdir(), "ph-upd-state-"))
+  expect(await autoUpdate({ current: "1.1.0", config: cfg(s.gitea), target, asset: ASSET, stateDir })).toEqual({ kind: "current", version: "1.1.0", major: "2.1.0" })
+  expect(ran(target)).toBe("1.1.0")
+  expect(await installTag("v2.0.0", { current: "1.1.0", config: cfg(s.gitea), target, asset: ASSET })).toMatchObject({ kind: "installed", version: "2.0.0" })
+})
+
+test("a version chosen by name or a rollback is held: the next start does not undo it", async () => {
+  const s = source(["v1.0.0", "v1.1.0"])
+  const target = installed("1.0.0")
+  const stateDir = mkdtempSync(join(tmpdir(), "ph-upd-state-"))
+  hold("1.0.0", stateDir)
+  expect(heldVersion(stateDir)).toBe("1.0.0")
+  const r = await autoUpdate({ current: "1.0.0", config: cfg(s.gitea), target, asset: ASSET, stateDir, force: true })
+  expect(r.kind).toBe("skipped")
+  expect(r.kind === "skipped" && r.reason).toContain("held at 1.0.0")
+  expect(ran(target)).toBe("1.0.0")
+  // lembas update by hand lets go of it.
+  hold(undefined, stateDir)
+  expect(await autoUpdate({ current: "1.0.0", config: cfg(s.gitea), target, asset: ASSET, stateDir, force: true })).toMatchObject({ kind: "installed", version: "1.1.0" })
+})
+
+test("installing by name with no source to ask is an ordinary failure, not a throw", async () => {
+  const r = await installTag("v1.0.0", { current: "1.1.0", config: cfg({ type: "gitea", url: "http://127.0.0.1:9", repo: "o/p" }), target: installed("1.1.0"), asset: ASSET })
+  expect(r.kind).toBe("failed")
+})
+
+test("a download is limited by silence, not by its length", async () => {
+  // 6 pieces 150 ms apart (900 ms in all) under a 400 ms silence limit: it arrives.
+  const slow = Bun.serve({
+    port: 0,
+    fetch(req) {
+      const stall = new URL(req.url).pathname === "/stall"
+      return new Response(
+        new ReadableStream({
+          async pull(c) {
+            for (let i = 0; i < 6; i++) {
+              await Bun.sleep(stall && i === 2 ? 1500 : 150)
+              c.enqueue(new Uint8Array([i]))
+            }
+            c.close()
+          },
+        }),
+      )
+    },
+  })
+  try {
+    const f = fetcher({ type: "static", url: `http://127.0.0.1:${slow.port}` }, 400)
+    expect([...(await f.bytes(`http://127.0.0.1:${slow.port}/slow`))]).toEqual([0, 1, 2, 3, 4, 5])
+    await expect(f.bytes(`http://127.0.0.1:${slow.port}/stall`)).rejects.toThrow("nothing received for")
+  } finally {
+    slow.stop(true)
+  }
 })

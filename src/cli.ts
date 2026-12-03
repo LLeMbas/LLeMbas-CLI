@@ -80,7 +80,9 @@ Usage:
   lembas voice say "…" [-o f]     speak (or write a WAV); voice transcribe <file>
   lembas trust [--readonly]       trust the current project (its .agent/ config is then honoured)
   lembas update [--check] [--channel stable|beta] [vX.Y.Z] [--rollback]
-                                  install the newest release (or that one; --rollback: the one before)
+                                  install the newest release of this major version (or the one named,
+                                  any major; --rollback: the one before). A version named or rolled
+                                  back to stays until lembas update is run again
   lembas kb [create|add|docs|search|rm|reindex]
                                   knowledge bases the agent can search (lembas kb help)
   lembas uninstall [--purge] [--yes]
@@ -753,7 +755,7 @@ async function main() {
   }
 
   if (cmd === "update") {
-    const { autoUpdate, check, install, installTag, lock, rollback, installedBinary } = await import("./update/index.ts")
+    const { check, hold, heldVersion, install, installTag, lock, rollback, installedBinary } = await import("./update/index.ts")
     const { values, positionals } = parseArgs({
       args: argv.slice(1),
       allowPositionals: true,
@@ -764,24 +766,52 @@ async function main() {
     const unlock = lock()
     if (!unlock) fail("another LLeMbas CLI is updating right now; try again in a minute")
     process.on("exit", () => unlock())
-    if (values.rollback) {
-      const v = rollback()
-      console.log(`rolled back to ${v} (run it again to undo)`)
+    // An update that fails for an ordinary reason (no network, nothing kept to roll back to) is said
+    // in one line, never as a program's stack.
+    const PAUSED = "Automatic updates are paused until you run lembas update."
+    try {
+      if (values.rollback) {
+        const v = rollback()
+        hold(v)
+        console.log(`rolled back to ${v} (--rollback again goes back). ${PAUSED}`)
+        return
+      }
+      const config = { ...loadConfig().config.update, ...(values.channel ? { channel: values.channel as "stable" | "beta" } : {}) }
+      const later = (major?: string) => (major ? `\n${major} is out: a new major version is installed only when you name it — lembas update v${major}` : "")
+      const say = (r: Awaited<ReturnType<typeof install>>) => {
+        if (r.kind === "installed") console.log(`updated ${r.previous} → ${r.version} (${installedBinary()}); restart lembas, or /reload in a running one`)
+        else if (r.kind === "current") console.log(`${r.version} is the newest ${config.channel ?? "stable"} release of its major version${later(r.major)}`)
+        else if (r.kind === "available") console.log(`${r.version} is out — lembas update installs it${later(r.major)}`)
+        else if (r.kind === "skipped") console.log(r.reason)
+        else fail(r.reason)
+      }
+      if (positionals[0]) {
+        const r = await installTag(positionals[0], { config })
+        if (r.kind === "installed") {
+          hold(r.version)
+          say(r)
+          console.log(`${PAUSED} (It stays on ${r.version}.)`)
+          return
+        }
+        return say(r)
+      }
+      const found = await check({ config })
+      if (values.check) {
+        const held = heldVersion()
+        if (held) console.log(`held at ${held}, which you chose. ${PAUSED}`)
+        if ("kind" in found) return say(found)
+        return say({ kind: "available", version: found.release.tag.replace(/^v/, ""), ...(found.major ? { major: found.major } : {}) })
+      }
+      // Run by hand: whatever was held is let go of, and automatic updates go on.
+      hold(undefined)
+      if ("kind" in found) return say(found)
+      const r = await install(found.release, found.version, { config })
+      say(r)
+      if (found.major) console.log(later(found.major).trim())
       return
+    } catch (e) {
+      fail((e as Error).message)
     }
-    const config = { ...loadConfig().config.update, ...(values.channel ? { channel: values.channel as "stable" | "beta" } : {}) }
-    const say = (r: Awaited<ReturnType<typeof autoUpdate>>) => {
-      if (r.kind === "installed") console.log(`updated ${r.previous} → ${r.version} (${installedBinary()}); restart lembas, or /reload in a running one`)
-      else if (r.kind === "current") console.log(`${r.version} is the newest ${config.channel ?? "stable"} release`)
-      else if (r.kind === "available") console.log(`${r.version} is out — lembas update installs it`)
-      else if (r.kind === "skipped") console.log(r.reason)
-      else fail(r.reason)
-    }
-    if (positionals[0]) return say(await installTag(positionals[0], { config }))
-    const found = await check({ config })
-    if ("kind" in found) return say(found)
-    if (values.check) return say({ kind: "available", version: found.release.tag.replace(/^v/, "") })
-    return say(await install(found.release, found.version, { config }))
   }
 
   if (cmd === "kb") {

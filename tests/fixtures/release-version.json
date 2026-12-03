@@ -1,0 +1,13 @@
+{
+  "about": "A release's SHA256SUMS names its version (`# lembas X.Y.Z`). One rule, two implementations: the updater (src/update/index.ts versionLineRefusal) and get.sh (version_line_ok), both tested against these cases. `listed`: the version line's value, null when there is none; `verify`: signature (the default) or checksum; `ok`: whether the release may go on.",
+  "cases": [
+    { "about": "Signed, naming the version tagged.", "verify": "signature", "tag": "v2.1.0", "listed": "2.1.0", "ok": true },
+    { "about": "Signed, naming no version: refused (an older release's signed list under a newer tag).", "verify": "signature", "tag": "v2.1.0", "listed": null, "ok": false },
+    { "about": "Signed, naming another version.", "verify": "signature", "tag": "v2.1.0", "listed": "2.0.3", "ok": false },
+    { "about": "A beta.", "verify": "signature", "tag": "v2.2.0-beta.4", "listed": "2.2.0-beta.4", "ok": true },
+    { "about": "A beta's list under its release's tag.", "verify": "signature", "tag": "v2.2.0", "listed": "2.2.0-beta.4", "ok": false },
+    { "about": "Checksum only, naming no version: taken (a source of your own may not write the line).", "verify": "checksum", "tag": "v2.1.0", "listed": null, "ok": true },
+    { "about": "Checksum only, naming another version: never.", "verify": "checksum", "tag": "v2.1.0", "listed": "1.9.0", "ok": false },
+    { "about": "Checksum only, naming the version.", "verify": "checksum", "tag": "v2.1.0", "listed": "2.1.0", "ok": true }
+  ]
+}

@@ -168,3 +168,14 @@ test("--uninstall, with no binary to ask, runs the release's install.sh --uninst
   expect(existsSync(bin)).toBe(false)
   expect(existsSync(join(installed.home, ".config/lembas/config.yaml"))).toBe(true)
 }, 30_000)
+
+test("the version line: one rule with the updater (tests/fixtures/release-version.json)", () => {
+  // get.sh's own function, taken out of it and run: the rule as get.sh has it, nothing restated.
+  const fn = Bun.spawnSync(["sed", "-n", "/^version_line_ok() {/,/^}/p", getSh]).stdout.toString()
+  expect(fn).toContain("version_line_ok")
+  const vectors = JSON.parse(readFileSync(resolve(import.meta.dir, "fixtures/release-version.json"), "utf8")) as { cases: { verify: string; tag: string; listed: string | null; ok: boolean }[] }
+  for (const c of vectors.cases) {
+    const r = Bun.spawnSync(["bash", "-c", `${fn}\nversion_line_ok "$1" "$2" "$3"`, "x", c.verify, c.listed ?? "", c.tag], { stderr: "pipe" })
+    expect({ c, ok: r.exitCode === 0 }).toEqual({ c, ok: c.ok })
+  }
+})

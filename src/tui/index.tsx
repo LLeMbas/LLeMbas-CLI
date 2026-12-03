@@ -94,6 +94,8 @@ export function Boot(p: { options: TuiOptions; onQuit: () => void; onReload?: (a
       } else if (r.kind === "available") view.info(`LLeMbas CLI ${r.version} is out — \`lembas update\` installs it`)
       else if (r.kind === "failed" && r.security) view.info(`update refused: ${r.reason}`, "warn")
       else if (r.kind === "failed" && r.repeated) view.info(`${r.reason} — lembas update says more`, "warn")
+      // A new major version is never installed unasked (it may need a newer server): said, once an hour at most.
+      if ((r.kind === "current" || r.kind === "available") && r.major) view.info(`LLeMbas CLI ${r.major}, a new major version, is out — \`lembas update v${r.major}\` installs it`)
     })
   }
 

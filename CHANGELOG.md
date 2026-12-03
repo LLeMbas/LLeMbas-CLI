@@ -61,6 +61,9 @@ All notable changes to LLeMbas CLI. The format follows
   database was created readable by everyone on the machine. Both directories are now made — and,
   when they already exist, set — readable by you alone, and so are the session and library
   databases and the prompt history.
+- **`get.sh` refuses a signed release list that does not name its version**, as the updater
+  does: an older release's signed files could be served under a newer tag and its binary run
+  before the mismatch was noticed. Both now follow one rule, tested against the same cases.
 - A folder whose name begins with two dots (`..cache`) inside an allowed folder is inside it.
 - **The force-push floor reads the push.** It refused any forced push with "main" somewhere in
   it (`feature/main-menu`) and missed deleting the branch (`git push origin :main`,
@@ -90,6 +93,17 @@ All notable changes to LLeMbas CLI. The format follows
   and `/decide` said "/trust creates it", and it did not — and says `/reload` loads the
   project's config (it said to restart).
 - A command that could not be started says why instead of "stopped (SIGTERM)".
+- **The updater never moves to a new major version by itself.** The newest release of the
+  version's own major is installed; a later major (which may need a newer LLeMbas server) is
+  named — in `lembas update` and once an hour at most in the TUI — and installed only when you
+  name it: `lembas update v3.0.0`.
+- **A version you chose stays.** After `lembas update vX.Y.Z` or `lembas update --rollback` the
+  next start installed the newest release again. Automatic updates now pause until you run
+  `lembas update` yourself, and both commands say so.
+- **A slow connection no longer fails every update.** A download had 30 seconds in all — too
+  little for the release binary below about 11 Mbit/s; the limit is now 30 seconds of silence.
+- `lembas update` says an ordinary failure (no network, nothing kept to roll back to) in one
+  line instead of printing a program stack.
 
 ### Terminal — LLeMbas TTY is now LLeMbas TERM
 

@@ -11,19 +11,19 @@
 # stops and says so — it does not quietly build whatever the main branch holds instead.
 #
 # Environment:
-#   LEMBAS_FORGE    where releases come from (default https://github.com); a Gitea or Forgejo
-#                   (https://git.example.org) is told apart by its API
+#   LEMBAS_FORGE    the server releases come from (default https://github.com); a Gitea or
+#                   Forgejo server (https://git.example.org) is told apart by its API
 #   LEMBAS_SLUG     owner/name of the repository (default LLeMbas/LLeMbas-CLI)
 #   LEMBAS_CHANNEL  stable (default) or beta: also vX.Y.Z-beta.N, whichever is newest
 #   LEMBAS_REF      a release tag (v1.2.3) to install instead of the newest; or a branch (main),
 #                   which is built from source
 #   LEMBAS_PUBKEY   the ssh-ed25519 key SHA256SUMS.sig must be signed with (a build of your own)
 #   LEMBAS_VERIFY   signature (default) or checksum: no signature asked for (an unsigned source)
-#   LEMBAS_TOKEN    for a private repository on the forge
+#   LEMBAS_TOKEN    for a private repository
 #   LEMBAS_FROM     source: clone and build instead (needs git; fetches Bun if it is missing)
-#   LEMBAS_REPO     what to clone for a source build (default: the forge's <slug>.git)
+#   LEMBAS_REPO     what to clone for a source build (default: <LEMBAS_FORGE>/<slug>.git)
 #   LEMBAS_SRC      where a source build keeps the source (default ~/.local/share/lembas/src)
-#   LEMBAS_API      the releases API, when it is not where the forge's name says
+#   LEMBAS_API      the releases API, when it is not where LEMBAS_FORGE says
 #
 # A release needs curl, sha256sum, gzip and ssh-keygen (openssh-client). Nothing runs as root.
 # Linux only: x86-64 and arm64.
@@ -123,10 +123,19 @@ check_signature() {
   # The signed list says which version it is for: an old release's files under a new tag are refused.
   local version
   version="$(sed -n -E 's/^# lembas (.*)$/\1/p' "$dir/SHA256SUMS" | head -n1)"
-  if [ -n "$version" ] && [ "v$version" != "$tag" ]; then
-    echo "get.sh: release $tag carries the files of $version — nothing installed" >&2
-    return 1
-  fi
+  version_line_ok "$VERIFY" "$version" "$tag"
+}
+
+# The list's version line against the tag — the updater's rule (src/update/index.ts
+# versionLineRefusal; both are tested against tests/fixtures/release-version.json). A signed list
+# must name the version tagged; with LEMBAS_VERIFY=checksum a list without the line is taken, one
+# naming another version never is.
+version_line_ok() {
+  local verify="$1" listed="$2" tag="$3"
+  [ "v$listed" = "$tag" ] && return 0
+  [ -z "$listed" ] && [ "$verify" = checksum ] && return 0
+  echo "get.sh: release $tag carries the files of ${listed:-an unnamed version} — nothing installed" >&2
+  return 1
 }
 
 # Fetch a release's SHA256SUMS (+ signature) and the named files into $TMP, and check them all.

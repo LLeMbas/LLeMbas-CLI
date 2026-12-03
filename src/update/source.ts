@@ -13,7 +13,7 @@ export const DEFAULT_SOURCE: Source = { type: "github", repo: "LLeMbas/LLeMbas-C
 
 export interface Release {
   tag: string
-  /** Asset name → where to download it (a forge's release). */
+  /** Asset name → where to download it (a GitHub or Gitea release). */
   assets?: Record<string, string>
   /** A static source's directory for this tag: every asset is `<dir>/<name>`. */
   dir?: string
@@ -43,28 +43,63 @@ export function resolveSource(source: Source): Source {
   return substituteDeep(source, "update.source")
 }
 
-export function fetcher(source: Source, timeoutMs = 30_000): Fetcher {
+/** `silenceMs`: how long the source may send nothing — waiting for an answer, or between two
+ *  pieces of one. Not a limit on the whole: a release binary is tens of megabytes, and a total
+ *  limit failed every update on a slow line. */
+export function fetcher(source: Source, silenceMs = 30_000): Fetcher {
   const headers: Record<string, string> = { "user-agent": `lembas-cli/${VERSION}` }
   const token = source.token ? source.token : source.key_cmd ? runKeyCmd(source.key_cmd, "update.source.key_cmd") : undefined
   if (token) headers.authorization = source.type === "gitea" ? `token ${token}` : `Bearer ${token}`
   if (source.type === "github") headers.accept = "application/vnd.github+json"
   const tls = tlsFor(source)
   // The token goes only where the source is: an API that names another host for its downloads (a
-  // forge with a wrong ROOT_URL, plain http) does not get it.
+  // server with a wrong ROOT_URL, plain http) does not get it.
   const own = new Set([source.url ? new URL(source.url).origin : undefined, source.type === "github" ? new URL(source.url ?? "https://api.github.com").origin : undefined, source.type === "github" ? "https://github.com" : undefined].filter(Boolean) as string[])
-  const get = async (url: string, accept?: string) => {
+  const get = async (url: string, accept?: string): Promise<Uint8Array> => {
     const h: Record<string, string> = { ...headers, ...(accept ? { accept } : {}) }
     if (!own.has(new URL(url).origin)) delete h.authorization
-    const r = await fetch(url, { headers: h, tls, signal: AbortSignal.timeout(timeoutMs) } as RequestInit)
-    if (!r.ok) throw new HttpError(r.status, url)
-    return r
+    const ctl = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const quiet = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => ctl.abort(), silenceMs)
+    }
+    const silent = () => new Error(`${url}: nothing received for ${Math.round(silenceMs / 1000)} s`)
+    quiet()
+    try {
+      let r: Response
+      try {
+        r = await fetch(url, { headers: h, tls, signal: ctl.signal } as RequestInit)
+      } catch (e) {
+        throw ctl.signal.aborted ? silent() : e
+      }
+      if (!r.ok) throw new HttpError(r.status, url)
+      if (!r.body) return new Uint8Array()
+      const parts: Uint8Array[] = []
+      const reader = r.body.getReader()
+      for (;;) {
+        quiet()
+        let next: Awaited<ReturnType<typeof reader.read>>
+        try {
+          next = await reader.read()
+        } catch (e) {
+          throw ctl.signal.aborted ? silent() : e
+        }
+        if (next.done) break
+        parts.push(next.value)
+      }
+      return Buffer.concat(parts)
+    } finally {
+      clearTimeout(timer)
+    }
   }
+  const text = (b: Uint8Array) => new TextDecoder().decode(b)
   return {
-    json: async (url) => (await get(url)).json(),
-    bytes: async (url) => new Uint8Array(await (await get(url, source.type === "github" && token ? "application/octet-stream" : "*/*")).arrayBuffer()),
+    json: async (url) => JSON.parse(text(await get(url))),
+    bytes: (url) => get(url, source.type === "github" && token ? "application/octet-stream" : "*/*"),
     async text(url) {
       try {
-        return await (await get(url, "text/plain")).text()
+        return text(await get(url, "text/plain"))
       } catch (e) {
         if (e instanceof HttpError && e.status === 404) return undefined
         throw e
@@ -95,7 +130,7 @@ export async function listReleases(source: Source, f: Fetcher): Promise<Release[
     source.type === "github"
       ? `${(source.url ?? "https://api.github.com").replace(/\/+$/, "")}/repos/${source.repo}/releases?per_page=30`
       : `${(source.url ?? "").replace(/\/+$/, "")}/api/v1/repos/${source.repo}/releases?limit=30`
-  if (source.type === "gitea" && !source.url) throw new Error("update.source: gitea needs url (the forge)")
+  if (source.type === "gitea" && !source.url) throw new Error("update.source: gitea needs url (the address of the Gitea server)")
   let list: ApiRelease[]
   try {
     list = (await f.json(api)) as ApiRelease[]
