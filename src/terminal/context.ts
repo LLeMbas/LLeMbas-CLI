@@ -13,6 +13,7 @@ import { dirname, isAbsolute, join, relative, resolve, basename } from "node:pat
 import { LOOP } from "../harness.ts"
 import { fillPrompt } from "../prompt/fill.ts"
 import { paneId } from "./env.ts"
+import { SECRET_PLACEHOLDER, secretIn } from "./secrets.ts"
 
 const C = LOOP.terminal.context
 const TX = C.texts
@@ -229,10 +230,14 @@ export function parseContext(text: string, limits: Partial<Pick<typeof C, "block
   for (const b of Array.isArray(f.blocks) ? f.blocks : []) {
     if (!b || typeof b !== "object" || Array.isArray(b)) continue
     const r = b as Record<string, unknown>
-    const command = typeof r.command === "string" ? plainText(r.command).trim().slice(0, L.command_max_chars) : ""
-    if (!command) continue
+    const typed = typeof r.command === "string" ? plainText(r.command).trim().slice(0, L.command_max_chars) : ""
+    if (!typed) continue
+    // A command that looks as if it holds a secret reaches the model as a placeholder, and what it
+    // printed not at all (loop.json terminal.secrets, spec 3.15.0).
+    const secret = secretIn(typed) !== undefined
+    const command = secret ? SECRET_PLACEHOLDER : typed
     const exit = typeof r.exit === "number" && Number.isInteger(r.exit) ? r.exit : null
-    const out = typeof r.output === "string" ? plainText(r.output) : ""
+    const out = typeof r.output === "string" && !secret ? plainText(r.output) : ""
     const cut = out ? tail(out, L.output_max_lines, L.output_max_chars) : undefined
     const seq = typeof r.seq === "number" && Number.isInteger(r.seq) && r.seq >= 0 && r.seq <= C.seq_max ? r.seq : undefined
     blocks.push({ command, exit, ...(cut?.text ? { output: cut.text, ...(cut.elided ? { elided: cut.elided } : {}) } : {}), ...(seq !== undefined ? { seq } : {}) })

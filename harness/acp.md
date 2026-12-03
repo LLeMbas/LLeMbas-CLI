@@ -1312,6 +1312,9 @@ byte, and removed. What was read is checked (`kind: context`):
   rest counted; a `command` is trimmed and keeps its first `command_max_chars`; an `exit` that is not a whole
   number is `null`; an `output` that is not a string is absent, and one that is keeps its **last**
   `output_max_lines` lines and `output_max_chars` characters, the lines left out counted;
+- **a block whose command looks as if it holds a secret** (`terminal.secrets`, the entries
+  without `only`; spec 3.15.0): its `command` becomes `terminal.secrets.placeholder` and its
+  `output` is left out, so neither reaches the model; its `exit` stays;
 - `screen`: a string, its last `screen_max_lines` lines and `screen_max_chars` characters;
 - **strings only, and plain**: escape sequences (CSI, OSC and the other `ESC` forms) are taken
   out of every text, then every control character but the line break and the tab; a carriage
@@ -2034,8 +2037,16 @@ suggestion for the terminal to show.
   of at most `history_line_max_chars`, read from the file's last `history_read_bytes` in the
   form the shell writes (bash: a line each, `#<time>` lines skipped; zsh: `: <time>:<n>;` taken
   off, a command continued over lines joined; fish: the `- cmd: ` lines). **A line that looks as
-  if it holds a secret is left out** (`history_secret`: a password, a token, a key by name or by
-  its well-known beginning), and so is one that repeats the line before it.
+  if it holds a secret is left out** (`terminal.secrets`, every entry, `only: history` ones too;
+  spec 3.15.0 — it was `history_secret`), and so is one that repeats the line before it.
+- **The typed line is checked first** (spec 3.15.0; `kind: secret`): one that looks as if it
+  holds a secret by `terminal.secrets` — a variable named for a key, token, secret, password or
+  credential being set; a password on a client's command line (`-p<value>`, `--password`,
+  `--token`, `--api-key`, `--secret`, `-u user:pass`); an `Authorization:`, `Bearer` or `Basic`
+  value; an address with `user:pass@`; a key by its well-known beginning; a long random word —
+  is **not sent**: no request, nothing on standard output, status 0, the line `texts.secret` on
+  standard error, and with `--debug` the name of the entry that matched (never the line). The
+  table is data so a terminal can decide the same before it asks.
 - **The suggestion is model output** (`kind: suggestion`): escape sequences are taken out whole,
   everything from the first line break on is dropped, the control characters left are taken out,
   a repeat of the typed line at its start is taken off, it is cut to `suggestion_max_chars`, the

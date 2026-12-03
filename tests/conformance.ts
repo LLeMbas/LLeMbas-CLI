@@ -6,6 +6,7 @@ import { openUnder } from "../src/acp/agent.ts"
 import { alwaysPatterns, alwaysRules, toRules, evaluate, judgeNewRule, ruleAction, DEFAULT_RULES, type PermissionRequest, type Rule } from "../src/permission/evaluate.ts"
 import { terminalEnv } from "../src/terminal/env.ts"
 import { contextPercent, plainValue, stateOf, userVar } from "../src/terminal/uservars.ts"
+import { secretIn } from "../src/terminal/secrets.ts"
 import { chip, emptyContext, judgeFile, parseContext, terminalBlock, TerminalContextError } from "../src/terminal/context.ts"
 import { readArgv, readLines, readResult, sendArgv, typedCommand } from "../src/terminal/pane.ts"
 import { recentCommands, shellPrompt, suggestion, typedLine, type Shell } from "../src/terminal/complete.ts"
@@ -137,6 +138,7 @@ export const AREAS: Record<string, (c: Case) => unknown> = {
       return { action: d.action, always: d.always }
     }
     if (c.kind === "shell_prompt") return { prefix: shellPrompt({ shell: c.shell as Shell, ...(c.cwd !== undefined ? { cwd: c.cwd as string } : {}), home: c.home as string, line: c.line as string, history: c.history as string[] | undefined }) }
+    if (c.kind === "secret") return { rules: (c.lines as string[]).map((l) => secretIn(l, (c.where ?? "line") as "line" | "history") ?? null) }
     if (c.kind === "history") return { commands: recentCommands(c.text as string, c.shell as Shell, c.max as number | undefined) }
     if (c.kind === "line") return { line: typedLine(c.stdin as string) ?? null }
     if (c.kind === "suggestion") return { text: suggestion(c.text as string, c.line as string) }

@@ -72,6 +72,12 @@ All notable changes to LLeMbas CLI. The format follows
   a wrong path could delete the session database. A file is now removed only once it has read as
   a terminal context; one that does not is left where it is, and the CLI's own folders are
   refused outright.
+- **Autocomplete in a LLeMbas terminal no longer sends a line that holds a password or a key.**
+  `lembas complete --shell` sent the line being typed as it was — `export API_KEY=…`,
+  `mysql -p…`, `curl -u user:pass` included; only the history was filtered. Such a line is now
+  not sent at all, and the same check, widened, applies to the history and to the commands a
+  terminal context hands the model (the command is replaced by a placeholder, its output left
+  out).
 - A folder whose name begins with two dots (`..cache`) inside an allowed folder is inside it.
 - **The force-push floor reads the push.** It refused any forced push with "main" somewhere in
   it (`feature/main-menu`) and missed deleting the branch (`git push origin :main`,

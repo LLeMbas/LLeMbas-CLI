@@ -14,6 +14,7 @@ import { LOOP } from "../harness.ts"
 import { fillPrompt } from "../prompt/fill.ts"
 import { ESCAPES, saidDir } from "./context.ts"
 import { completeModel } from "./models.ts"
+import { secretIn } from "./secrets.ts"
 import { gate, settingsFor, type Effective } from "./settings.ts"
 
 const C = LOOP.terminal.complete
@@ -22,7 +23,6 @@ const TX = C.texts
 export type Shell = "bash" | "zsh" | "fish"
 export const isShell = (s: unknown): s is Shell => typeof s === "string" && (C.shells as string[]).includes(s)
 
-const SECRET = new RegExp(C.history_secret, "i")
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g
 
 /** The commands of a history file's text, oldest first, as the shell writes them. */
@@ -57,7 +57,7 @@ export function recentCommands(text: string, shell: Shell, max = C.history_lines
   const out: string[] = []
   for (const raw of historyCommands(text, shell)) {
     const line = raw.replace(ESCAPES, "").replace(CONTROL, " ").replace(/\s+/g, " ").trim().slice(0, C.history_line_max_chars)
-    if (!line || SECRET.test(line) || out[out.length - 1] === line) continue
+    if (!line || secretIn(line, "history") || out[out.length - 1] === line) continue
     out.push(line)
   }
   return out.slice(-max)
@@ -155,6 +155,10 @@ export async function completeCommand(args: string[], io: CompleteIO): Promise<n
   debug(`shell ${values.shell}, cwd ${cwd ?? "not given"}, timeout ${timeout} ms, standard input ${Buffer.byteLength(io.stdin, "utf8")} bytes`)
   const line = typedLine(io.stdin)
   if (line === undefined) return debug(`nothing to complete: the line is ${!io.stdin.replace(/\r?\n$/, "").trim() ? "empty" : /[\r\n]/.test(io.stdin.replace(/\r?\n$/, "")) ? "of several lines" : `longer than ${C.line_max_bytes} bytes`} — no request`), 0
+  // A line that looks as if it holds a secret is not sent anywhere (loop.json terminal.secrets):
+  // said, and the rule named in the debug line — never the line.
+  const secret = secretIn(line)
+  if (secret) return debug(`the line looks as if it holds a secret (rule ${secret}) — no request`), io.err(TX.secret), 0
   // The terminal's settings for that directory (acp.md, *The terminal's settings*): where
   // autocomplete was set to false nothing is asked. A default is not a refusal.
   let settings: Effective | undefined

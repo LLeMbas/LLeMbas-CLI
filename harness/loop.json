@@ -1262,6 +1262,63 @@
       },
       "read_wait_max_seconds": 120
     },
+    "secrets": {
+      "about": "Spec 3.15.0 (acp.md, *A shell line completed* and *Terminal context*): what makes a shell line look as if it holds a secret. One table for every reader of shell lines — `lembas complete --shell` for the typed line (no request when it matches) and for `--history` (the line is left out), a terminal context's command blocks (the command becomes `placeholder`, its output is left out), and a terminal that wants to decide the same before it asks. A line holds a secret when any of `patterns` matches it (JavaScript regular expressions, `i` where `ignore_case`; an entry with `only: \"history\"` is read for history lines alone — it is too broad to stop a line being typed), or when one of its words is a `token`: at least `min_length` characters of `chars`, with a digit, a lower-case and an upper-case letter, and at least `min_bits_per_char` bits of Shannon entropy per character. Conservative by design: conformance/terminal.json `kind: secret` holds ordinary commands that must not match.",
+      "patterns": [
+        {
+          "name": "assignment",
+          "ignore_case": true,
+          "pattern": "(?:^|[\\s;&|(])(?:export\\s+|declare\\s+-\\w+\\s+|local\\s+|readonly\\s+|typeset\\s+(?:-\\w+\\s+)?)?(?:[a-z0-9]*_)*(?:[a-z0-9]*(?:passw(?:or)?d|pwd)|(?:api)?keys?|tokens?|secrets?|credentials?|auth)(?:_[a-z0-9]+)*=[^\\s;&|]"
+        },
+        {
+          "name": "fish_or_csh_set",
+          "ignore_case": true,
+          "pattern": "(?:^|[\\s;&|(])(?:set\\s+(?:-[a-z]+\\s+)*|setenv\\s+)(?:[a-z0-9]*_)*(?:[a-z0-9]*(?:passw(?:or)?d|pwd)|(?:api)?keys?|tokens?|secrets?|credentials?|auth)(?:_[a-z0-9]+)*\\s+[^\\s;&|]"
+        },
+        {
+          "name": "mysql_password",
+          "ignore_case": false,
+          "pattern": "(?:^|[\\s;&|(/])(?:mysql|mariadb|mysqldump|mysqladmin|mysqlimport|mariadb-dump|mariadb-admin)\\b[^;&|]*\\s-p[^\\s]"
+        },
+        {
+          "name": "secret_option",
+          "ignore_case": true,
+          "pattern": "(?:^|\\s)--(?:password|passwd|pass|token|api[-_]?key|secret|client[-_]secret|auth[-_]token|access[-_]token)(?:=|\\s+)[^\\s-]"
+        },
+        {
+          "name": "user_password",
+          "ignore_case": false,
+          "pattern": "(?:^|\\s)(?:-u|--user)(?:\\s+|=)?['\"]?[^\\s:'\"]+:[^\\s'\"]"
+        },
+        {
+          "name": "authorization",
+          "ignore_case": true,
+          "pattern": "\\b(?:authorization|proxy-authorization|x-api-key|private-token|x-auth-token)\\s*:|\\bbearer\\s+[a-z0-9._~+/=-]{8,}|\\bbasic\\s+[a-z0-9+/=]{8,}"
+        },
+        {
+          "name": "url_credentials",
+          "ignore_case": true,
+          "pattern": "\\b[a-z][a-z0-9+.-]*://[^\\s/@:]+:[^\\s/@]+@"
+        },
+        {
+          "name": "key_prefix",
+          "ignore_case": false,
+          "pattern": "\\b(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|github_pat_[A-Za-z0-9_]{8,}|glpat-[A-Za-z0-9_-]{8,}|xox[baprs]-[A-Za-z0-9-]{4,}|AKIA[0-9A-Z]{12,}|lmb_[A-Za-z0-9]{4,})|-----BEGIN [A-Z ]*PRIVATE KEY"
+        },
+        {
+          "name": "secret_word",
+          "ignore_case": true,
+          "only": "history",
+          "pattern": "(?:pass(?:word|wd|phrase)?|secret|token|api[_-]?key|authorization|bearer|credential)s?\\b"
+        }
+      ],
+      "token": {
+        "min_length": 32,
+        "chars": "A-Za-z0-9+_=-",
+        "min_bits_per_char": 4.0
+      },
+      "placeholder": "[a command that looks as if it holds a secret — left out]"
+    },
     "complete": {
       "shells": [
         "bash",
@@ -1276,7 +1333,6 @@
       "history_lines": 20,
       "history_line_max_chars": 500,
       "history_read_bytes": 65536,
-      "history_secret": "(?:pass(?:word|wd|phrase)?|secret|token|api[_-]?key|authorization|bearer|credential)s?\\b|\\b(?:AKIA[0-9A-Z]{8}|gh[pousr]_[A-Za-z0-9]{8}|sk-[A-Za-z0-9_-]{8}|lmb_[A-Za-z0-9]{4}|xox[abprs]-)",
       "max_tokens": 64,
       "suggestion_max_chars": 500,
       "texts": {
@@ -1289,7 +1345,8 @@
         "usage": "usage: … | lembas complete --shell <bash|zsh|fish> [--cwd <dir>] [--history <file>] [--timeout-ms <n>] [--model <id>] [--debug]   (the line so far on stdin; the rest of it on stdout)",
         "off": "lembas complete: autocomplete is turned off in the terminal's settings ({{key}}: false, from {{from}})",
         "debug": "lembas complete: debug: {{what}}",
-        "no_cwd": "# Working directory: not known"
+        "no_cwd": "# Working directory: not known",
+        "secret": "lembas complete: the line looks as if it holds a secret — nothing was sent"
       },
       "timeout_ms_recommended": 8000,
       "timeout_ms_warm": 20000,

@@ -509,3 +509,25 @@ test("lembas complete --shell uses the directory's autocomplete model, and answe
     server.stop(true)
   }
 })
+
+test("lembas complete --shell sends no line that looks as if it holds a secret (spec 3.15.0)", async () => {
+  const bodies: any[] = []
+  const server = Bun.serve({ port: 0, fetch: async (req) => (bodies.push(await req.json()), Response.json({ text: "x", model: "x", finish: "stop" })) })
+  const login = { instance: { base_url: `http://127.0.0.1:${server.port}` }, token: "lmb_test" } as never
+  try {
+    for (const stdin of ["export OPENAI_API_KEY=abc", "mysql -u root -phunter2 sh", "curl -u alice:pw https://example.org"]) {
+      const out: string[] = []
+      const err: string[] = []
+      const status = await completeCommand(["--shell", "bash", "--debug"], { stdin, out: (t) => void out.push(t), err: (l) => void err.push(l), login, env: {}, settings: undefined })
+      expect(status).toBe(0)
+      expect(out.join("")).toBe("")
+      expect(err).toContain(LOOP.terminal.complete.texts.secret)
+      expect(err.some((l) => /debug: the line looks as if it holds a secret \(rule \w+\) — no request/.test(l))).toBe(true)
+      // Never the line itself.
+      expect(err.join("\n")).not.toContain(stdin)
+    }
+    expect(bodies).toHaveLength(0)
+  } finally {
+    server.stop(true)
+  }
+})

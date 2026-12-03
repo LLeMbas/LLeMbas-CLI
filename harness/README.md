@@ -152,6 +152,16 @@ page *Harness-parity* in LLeMbas CLI's wiki.
   file` takes `own`). **A context with no command and no screen is valid**, nothing attached
   (`texts.chip_empty`; `refusals.empty` is gone). **`lembas terminal` starts with a refused
   context** and says so. The CLI's alone.
+- **Shell lines that look as if they hold a secret: one table** (`loop.json` `terminal.secrets`,
+  replacing `terminal.complete.history_secret`; `acp.md`; `conformance/terminal.json` `kind:
+  secret`, with a list of ordinary commands that must not match). `lembas complete --shell`
+  sends no such typed line (status 0, nothing printed, `texts.secret` on standard error); a
+  terminal context's block with such a command reaches the model as `placeholder`, its output
+  left out. Wider than before: assignments and `set`/`setenv` of a key-, token-, secret-,
+  password- or credential-named variable, client passwords (`-p…`, `--password`, `--token`,
+  `--api-key`, `--secret`, `-u user:pass`), `Authorization`/`Bearer`/`Basic`, `user:pass@` in an
+  address, known key beginnings, long random words. The CLI's alone; the table is data for the
+  terminal too.
 - **One answer to "inside a directory"** (`conformance/paths.json`, `op: within`): by whole names;
   a child named `..cache` is a child.
 - Conformance: every case of `conformance/terminal.json` is in the new names; cases of `env`,
