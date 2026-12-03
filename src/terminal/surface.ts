@@ -9,7 +9,7 @@ import { clipEnd } from "../tui/layout.ts"
 import type { Item, View } from "../tui/state.ts"
 import { callAfter } from "../tui/transcript.ts"
 import { receiveContext } from "./command.ts"
-import { askKeys, SurfaceInput, surfaceMode, type Action, type Expecting, type Scroll } from "./input.ts"
+import { askKeys, newAskId, splitAskId, SurfaceInput, surfaceMode, type Action, type Expecting, type Scroll } from "./input.ts"
 import { plainValue } from "./uservars.ts"
 import { setWindowSession } from "./windows.ts"
 
@@ -114,13 +114,29 @@ export function createSurface(app: App, view: View, hooks: SurfaceHooks) {
     if (e.question) return e.question.options ? fillPrompt(X.hint_question, { count: String(e.question.options), deny: k.deny }) : fillPrompt(X.hint_question_free, { deny: k.deny })
     return ""
   }
-  /** `lembas_ask`: the kind, the keys, the text — one line. */
+  /** Each approval, and each question of a card, has an id of its own (spec 3.15.0): an answer
+   *  that names one decides only that. Kept by the object asked, so a new one gets a new id. */
+  const ids = new WeakMap<object, string[]>()
+  const idFor = (o: object, at = 0): string => {
+    const list = ids.get(o) ?? []
+    list[at] ??= newAskId()
+    ids.set(o, list)
+    return list[at]!
+  }
+  /** The id of what is asked now, if anything with one is. */
+  const askedId = (): string | undefined => {
+    const p = view.state.pending
+    if (p) return idFor(p)
+    const q = question()
+    return q ? idFor(q.req as object, q.at) : undefined
+  }
+  /** `lembas_ask`: the kind, the keys, the id, the text — one line. */
   const ask = (): string => {
     const e = expecting()
     const p = view.state.pending
-    if (p) return plainValue(`approval ${askKeys(e)} ${p.tool}: ${p.request.command ?? p.request.patterns.join(" ")}`)
+    if (p) return plainValue(`approval ${askKeys(e)} ${idFor(p)} ${p.tool}: ${p.request.command ?? p.request.patterns.join(" ")}`)
     const q = question()
-    if (q) return plainValue(`question ${askKeys(e)} ${q.q.question}`)
+    if (q) return plainValue(`question ${askKeys(e)} ${idFor(q.req as object, q.at)} ${q.q.question}`)
     // A command stands at the person's prompt: nothing to answer, a kind of its own.
     const placed = app.terminal?.placed
     if (placed) return plainValue(fillPrompt(PX.ask, { command: placed.command }))
@@ -174,7 +190,15 @@ export function createSurface(app: App, view: View, hooks: SurfaceHooks) {
     if (kind === "session" && !p.decision.always.length) return view.info(fillPrompt(X.no_always, { allow: S.keys.allow, deny: S.keys.deny }), "warn")
     p.resolve({ kind })
   }
-  const command = async (name: string, arg: string) => {
+  const command = async (name: string, given: string) => {
+    let arg = given
+    if (name === "approve" || name === "always" || name === "deny" || name === "answer") {
+      // An answer bound to what was shown: an id that is not the one asked now decides nothing.
+      const said = splitAskId(given)
+      const now = askedId()
+      if (said.id && said.id !== now) return view.info(fillPrompt(X.wrong_id, { said: said.id, now: now ? ` (${now})` : "" }), "warn")
+      arg = said.rest
+    }
     if (name === "terminal-context") return receiveContext({ app, view }, arg)
     if (name === "quit") return hooks.quit()
     if (name === "stop") return void (busy() && app.engine.cancel())

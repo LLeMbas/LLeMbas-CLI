@@ -473,7 +473,7 @@ test("user vars are written only in a LLeMbas terminal, to a terminal, with no m
 test("--version --json says the contract and its parts on one line", () => {
   const line = versionJson()
   expect(line).not.toContain("\n")
-  expect(JSON.parse(line)).toEqual({ name: "lembas", version: expect.any(String), harness_spec: "3.15.0", terminal_contract: 4, capabilities: ["terminal_state", "terminal_context", "terminal_tools", "complete_shell", "terminal_surface", "terminal_await", "terminal_context_2", "terminal_models", "terminal_settings", "terminal_placed", "terminal_names_2"] })
+  expect(JSON.parse(line)).toEqual({ name: "lembas", version: expect.any(String), harness_spec: "3.15.0", terminal_contract: 4, capabilities: ["terminal_state", "terminal_context", "terminal_tools", "complete_shell", "terminal_surface", "terminal_await", "terminal_context_2", "terminal_models", "terminal_settings", "terminal_placed", "terminal_names_2", "terminal_ask_id"] })
 })
 
 // ── lembas complete --shell ─────────────────────────────────────────────────────────────────

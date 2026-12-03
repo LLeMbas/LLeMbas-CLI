@@ -167,6 +167,11 @@ page *Harness-parity* in LLeMbas CLI's wiki.
   `answer`): an end it alone reports is said as the remote shell's word, its exit status not
   given as known; it never makes a prompt free for placing or typing (the pane is read). The
   CLI's alone.
+- **Approvals bind to what was shown** (`acp.md`, `lembas_ask`; `loop.json`
+  `terminal.surface.ask_id`, `texts.wrong_id`; capability **`terminal_ask_id`**;
+  `conformance/terminal.json` `kind: ask_id`): `lembas_ask` is `approval yn #k3f9 …`, and
+  `/approve`, `/always`, `/deny`, `/answer` decide only for the id they name; without one, as
+  before. A released terminal's reader shows the id as the start of the text. The CLI's alone.
 - **One answer to "inside a directory"** (`conformance/paths.json`, `op: within`): by whole names;
   a child named `..cache` is a child.
 - Conformance: every case of `conformance/terminal.json` is in the new names; cases of `env`,

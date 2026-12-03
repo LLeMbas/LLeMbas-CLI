@@ -1164,7 +1164,8 @@ exits 0:
 { "name": "lembas", "version": "2.0.0", "harness_spec": "3.15.0", "terminal_contract": 4,
   "capabilities": ["terminal_state", "terminal_context", "terminal_tools", "complete_shell",
                    "terminal_surface", "terminal_await", "terminal_context_2", "terminal_models",
-                   "terminal_settings", "terminal_placed", "terminal_names_2"] }
+                   "terminal_settings", "terminal_placed", "terminal_names_2",
+                   "terminal_ask_id"] }
 ```
 
 **A terminal decides by this, not by the version number**: the CLI is new enough when
@@ -1180,7 +1181,8 @@ vars; `terminal_await` — a typed command waited for by the pane's status recor
 and by `lembas complete` (with `--debug`); `terminal_placed` — manual mode places a command at
 the prompt, the `placed` kind of `lembas_ask`, the `ran` key of a status record and the input
 mark; and from contract 4 `terminal_names_2` — the names of LLeMbas TERM are read (*The names
-before the rename*). A CLI from before this
+before the rename*); `terminal_ask_id` (spec 3.15.0) — `lembas_ask` carries the id of what is
+asked, and `/approve`, `/always`, `/deny`, `/answer` take it. A CLI from before this
 section prints its bare version for the same arguments — one line that is not JSON — which is
 how a terminal tells it is too old. `lembas --version` alone is unchanged.
 
@@ -1530,7 +1532,7 @@ The user vars of *Session state*, above, with two more (`terminal.state.surface_
 | Var | Value |
 |---|---|
 | `lembas_surface` | `display` — the pane is the terminal's display, not the CLI's TUI |
-| `lembas_ask` | empty; or what is asked now, one line: the kind (`approval` or `question`), the keys that answer it (`yn`, `yan`, `1-3n`), then the text — `approval yn terminal_run: make test`. A terminal shows it at its ask line, and sends the key the person presses there while the focus stays in their shell. Contract 3, a kind with **no keys**: **`placed <command>`** — a command stands at the person's prompt, placed by the agent and not run; nothing is to be sent for it: the terminal may hint at the person's cursor that Enter runs it and Ctrl+C dismisses it. A terminal takes a kind it does not know as nothing asked. |
+| `lembas_ask` | empty; or what is asked now, one line: the kind (`approval` or `question`), the keys that answer it (`yn`, `yan`, `1-3n`), from spec 3.15.0 the **id** of what is asked (`terminal.surface.ask_id`: `#` and four characters, new for each approval and each question of a card), then the text — `approval yn #k3f9 terminal_run: make test`. **An answer is bound to what was shown**: `/approve #k3f9`, `/always #k3f9`, `/deny #k3f9`, `/answer #k3f9 2` decide only while that id is the one asked; another id decides nothing and is refused in words (`texts.wrong_id`); without an id they answer what is asked now, as before. A keypress cannot carry an id, so a terminal that can should send the command with the id rather than the key. A reader that takes kind, keys and text shows the id as the start of the text (`kind: ask_id`). A terminal shows it at its ask line, and sends the key the person presses there while the focus stays in their shell. Contract 3, a kind with **no keys**: **`placed <command>`** — a command stands at the person's prompt, placed by the agent and not run; nothing is to be sent for it: the terminal may hint at the person's cursor that Enter runs it and Ctrl+C dismisses it. A terminal takes a kind it does not know as nothing asked. |
 
 - **`lembas_state` is `idle` only while a question would be taken as a new turn** — the session
   is up and nothing runs. `asking` while an approval or a question is open, **and while a call

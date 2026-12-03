@@ -261,3 +261,20 @@ export function askKeys(e: Expecting): string {
   if (e.question) return `${e.question.options > 1 ? `1-${e.question.options}` : e.question.options === 1 ? "1" : ""}${S.keys.deny}`
   return ""
 }
+
+const ID = S.ask_id
+const ID_WORD = new RegExp(`^${ID.prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[${ID.alphabet}]{${ID.length}}$`)
+
+/** A new id for what is asked (spec 3.15.0, loop.json `terminal.surface.ask_id`): `#k3f9`. */
+export function newAskId(random: () => number = Math.random): string {
+  let id = ID.prefix
+  for (let i = 0; i < ID.length; i++) id += ID.alphabet[Math.floor(random() * ID.alphabet.length)]
+  return id
+}
+
+/** An answer command's argument (`kind: ask_id`): the id it names first, if any, and the rest. */
+export function splitAskId(arg: string): { id?: string; rest: string } {
+  const words = arg.trim().split(/\s+/).filter(Boolean)
+  if (words[0] && ID_WORD.test(words[0])) return { id: words[0], rest: words.slice(1).join(" ") }
+  return { rest: words.join(" ") }
+}

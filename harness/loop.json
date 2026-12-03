@@ -1123,7 +1123,8 @@
       "terminal_models",
       "terminal_settings",
       "terminal_placed",
-      "terminal_names_2"
+      "terminal_names_2",
+      "terminal_ask_id"
     ],
     "state": {
       "vars": [
@@ -1381,6 +1382,12 @@
         "stop": "\u0003"
       },
       "option_keys": "123456789",
+      "ask_id": {
+        "about": "Spec 3.15.0 (acp.md, *The display*, `lembas_ask`): each open approval and each question of a question card has a short id, written in `lembas_ask` after the keys — `approval yn #k3f9 terminal_run: make test`. `/approve`, `/always`, `/deny` and `/answer` take it as their first word; an answer naming another id than the one asked now decides nothing and is refused in words (`texts.wrong_id`); without an id they answer what is asked now, as before. A terminal that reads `lembas_ask` as kind, keys and text shows the id as the start of the text.",
+        "prefix": "#",
+        "length": 4,
+        "alphabet": "abcdefghijkmnpqrstuvwxyz23456789"
+      },
       "exit": {
         "closed": 0,
         "error": 1,
@@ -1416,7 +1423,8 @@
         "hint_question_free": "send your answer · {{deny}} skip",
         "empty": "Ask from your terminal's ask line. What the agent runs appears in your own pane.",
         "model_session": "model: {{model}} — for this conversation only. The terminal's settings keep what a display starts with.",
-        "mode_session": "mode: {{mode}} — for this display only. The terminal's settings keep what a display starts with."
+        "mode_session": "mode: {{mode}} — for this display only. The terminal's settings keep what a display starts with.",
+        "wrong_id": "{{said}} is not what is asked now{{now}} — nothing decided. Answer what the display shows."
       }
     },
     "profile": {

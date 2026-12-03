@@ -112,6 +112,11 @@ All notable changes to LLeMbas CLI. The format follows
   and `/decide` said "/trust creates it", and it did not — and says `/reload` loads the
   project's config (it said to restart).
 - A command that could not be started says why instead of "stopped (SIGTERM)".
+- **In a LLeMbas terminal an answer is bound to the approval it was given for.** What the display
+  asks now carries a short id (`approval yn #k3f9 …`); `/approve #k3f9`, `/always`, `/deny` and
+  `/answer` with an id decide only that approval or question, and an answer meant for one that
+  has since closed is refused in words instead of approving the next. Without an id they work as
+  before. `lembas --version --json` lists `terminal_ask_id`.
 - **"Always" on a file outside the project now holds.** It remembered the file for its tool but
   not that the file may be reached outside the project, so the next identical call asked again.
   The outside path is now remembered too, for the session only — it is never written into the

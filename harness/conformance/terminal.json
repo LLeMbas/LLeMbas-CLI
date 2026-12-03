@@ -5040,6 +5040,53 @@
           null
         ]
       }
+    },
+    {
+      "about": "Spec 3.15.0: an answer command's first word, when it is an ask id, is the id.",
+      "kind": "ask_id",
+      "arg": "#k3f9",
+      "expect": {
+        "id": "#k3f9",
+        "rest": ""
+      }
+    },
+    {
+      "kind": "ask_id",
+      "arg": " #k3f9 2 ",
+      "expect": {
+        "id": "#k3f9",
+        "rest": "2"
+      }
+    },
+    {
+      "about": "No id: the argument as it was.",
+      "kind": "ask_id",
+      "arg": "2",
+      "expect": {
+        "rest": "2"
+      }
+    },
+    {
+      "about": "Not an id: wrong length, a character not in the alphabet (0, o, l, 1 are left out), no prefix.",
+      "kind": "ask_id",
+      "arg": "#k3f 2",
+      "expect": {
+        "rest": "#k3f 2"
+      }
+    },
+    {
+      "kind": "ask_id",
+      "arg": "#k3f0",
+      "expect": {
+        "rest": "#k3f0"
+      }
+    },
+    {
+      "kind": "ask_id",
+      "arg": "k3f9",
+      "expect": {
+        "rest": "k3f9"
+      }
     }
   ]
 }

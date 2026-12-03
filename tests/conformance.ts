@@ -10,7 +10,7 @@ import { secretIn } from "../src/terminal/secrets.ts"
 import { chip, emptyContext, judgeFile, parseContext, terminalBlock, TerminalContextError } from "../src/terminal/context.ts"
 import { readArgv, readLines, readResult, sendArgv, typedCommand } from "../src/terminal/pane.ts"
 import { recentCommands, shellPrompt, suggestion, typedLine, type Shell } from "../src/terminal/complete.ts"
-import { SurfaceInput, surfaceMode, type Expecting } from "../src/terminal/input.ts"
+import { type Expecting, splitAskId, SurfaceInput, surfaceMode } from "../src/terminal/input.ts"
 import { asked, judgeAwait, parseStatus, ready, runAnswer, statusDir, statusFile, type RunOutcome } from "../src/terminal/status.ts"
 import { emptySeen, increment, typedByAgent } from "../src/terminal/increment.ts"
 import { completeModel, displayModel } from "../src/terminal/models.ts"
@@ -147,6 +147,7 @@ export const AREAS: Record<string, (c: Case) => unknown> = {
       const input = new SurfaceInput()
       return (c.reads as string[]).map((r) => input.feed(r, (c.expecting ?? {}) as Expecting))
     }
+    if (c.kind === "ask_id") return splitAskId(c.arg as string)
     if (c.kind === "mode") return surfaceMode(c.asked as string)
     if (c.kind === "status") return parseStatus(c.text as string) ?? null
     if (c.kind === "ready") return ready({ record: c.record ? parseStatus(c.record as string) : undefined, paneText: (c.pane_text ?? "") as string, atPrompt: c.at_prompt === true })

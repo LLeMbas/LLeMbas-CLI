@@ -100,7 +100,7 @@ test("a typed command is waited for: ended, another shell, still running, waitin
   expect(await awaitCommand({ before, ...racing })).toMatchObject({ kind: "ended", exit: 1 })
   // Another shell's prompt (ssh typed, the other machine's record came by user var).
   w = world((ms) => ({ rec: ms < 300 ? rec({ id: "a", seq: 4, state: "running" }) : rec({ id: "r", seq: 1, state: "prompt", host: "workstation", via: "uservar" }) }))
-  expect(await awaitCommand({ before, ...w })).toEqual({ kind: "ended", other: true, host: "workstation", ms: 300 })
+  expect(await awaitCommand({ before, ...w })).toEqual({ kind: "ended", other: true, host: "workstation", ms: 300, reported: true })
   // No record before and none after (a shell without the integration): typed, after a moment.
   w = world(() => ({}))
   expect(await awaitCommand({ before: undefined, ...w })).toEqual({ kind: "typed" })
@@ -401,4 +401,39 @@ test("the terminal's two models are its own: a file on this machine, and complet
     server.stop(true)
   }
   expect(bodies.map((b) => b.model)).toEqual(["open/flash", "open/pro", undefined])
+})
+
+test("an approval's answer is bound to what was shown: lembas_ask carries its id, and another id decides nothing (spec 3.15.0)", async () => {
+  const dir = setup([])
+  const p = pane()
+  const bus = new Bus()
+  const view = createView(bus)
+  const app = createApp({ cwd: dir, asker: view.asker, bus, store: false, terminal: env(p.exe), surface: { pane: 7 }, kind: "display", snapshots: false })
+  const s = createSurface(app, view, { window: "w1", quit: () => {} })
+  const said = () => view.state.items.filter((i) => i.kind === "notice").map((i) => (i as { text: string }).text)
+  const card = (command: string) =>
+    view.asker.ask({ tool: "terminal_run", args: { command }, request: { permission: "terminal_run", class: "execute", patterns: [command], command }, decision: { action: "ask", reason: "x", always: [] } } as never) as Promise<AskReply>
+  const first = card("make test")
+  await Bun.sleep(10)
+  const line = s.ask()
+  const m = /^approval yn (#[a-z0-9]{4}) terminal_run: make test$/.exec(line)
+  expect(m).not.toBeNull()
+  const id = m![1]!
+  // The id of another card: refused in words, the card stays.
+  const other = id === "#aaaa" ? "#bbbb" : "#aaaa"
+  s.feed(`/approve ${other}\r`)
+  expect(said().at(-1)).toBe(`${other} is not what is asked now (${id}) — nothing decided. Answer what the display shows.`)
+  expect(view.state.pending).toBeDefined()
+  // Its own id: decided.
+  s.feed(`/deny ${id}\r`)
+  expect((await first).kind).toBe("deny")
+  // A new card has a new id; no id answers what is asked now, as before.
+  const second = card("make all")
+  await Bun.sleep(10)
+  expect(s.ask()).not.toContain(id)
+  s.feed("/approve\r")
+  expect((await second).kind).toBe("once")
+  // Nothing asked: an id is refused as not what is asked.
+  s.feed(`/approve ${id}\r`)
+  expect(said().at(-1)).toBe(`${id} is not what is asked now — nothing decided. Answer what the display shows.`)
 })
