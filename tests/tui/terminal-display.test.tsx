@@ -139,7 +139,7 @@ for (const width of [30, 45, 60]) {
     expect(await t.until("3 Nothing")).toBe(true)
     // (The recommended option is the first, as everywhere.)
     expect(t.frame()).toContain("1 Run only that test")
-    expect(t.surface.ask()).toBe("question 1-3n The oven test fails. What should I do about it?")
+    expect(t.surface.ask()).toMatch(/^question 1-3n #[a-z2-9]{4} The oven test fails\. What should I do about it\?$/)
     // The command's row: the command and how it ended — never its output.
     const row = lines().find((l) => l.startsWith("$ make test"))!
     expect(row).toBeDefined()

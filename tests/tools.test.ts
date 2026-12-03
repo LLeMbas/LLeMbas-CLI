@@ -49,7 +49,7 @@ Q3 [Auth] Sessions how?
 Q4 [Deploy] Where to?
 ↩ counter-question: "What does Docker add to build time?"
 
-Q1, Q2, Q3 are answered. Instead of answering Q4, the user asked you a question. Answer it in your reply, then call question again with only Q4 — adjusted if your answer changes the options.`)
+Q1, Q2, Q3 are answered. Instead of answering Q4, the user asked you a question. Answer it in your reply, then call ask_user again with only Q4 — adjusted if your answer changes the options.`)
     expect(formatAnswers(REQ, { dismissed: true })).toContain("Do not ask them again")
   })
 
