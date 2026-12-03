@@ -70,7 +70,9 @@ const PROMPT_END = new RegExp(P.prompt_end, "u")
  *  `by`: what decided. Nothing is ever added to what the person typed. */
 export function promptFree(o: { record: StatusRecord | undefined; input?: InputMark | undefined; paneText: string }): { free: boolean; by: "record" | "input" | "line" } {
   if (o.record?.state === "running") return { free: false, by: "record" }
-  if (o.input && o.record && o.input.id === o.record.id && o.input.seq === o.record.seq) return { free: !o.input.typed, by: "input" }
+  // A record that came by user var is the remote shell's word (spec 3.15.0): it may say a command
+  // runs — a refusal costs nothing — but never that the prompt is free; the pane is read instead.
+  if (o.input && o.record && !o.record.uservar && o.input.id === o.record.id && o.input.seq === o.record.seq) return { free: !o.input.typed, by: "input" }
   return { free: PROMPT_END.test(lastLine(o.paneText)), by: "line" }
 }
 
@@ -91,7 +93,7 @@ export function judgePlaced(before: { id: string; seq: number }, now: StatusReco
 }
 
 export type PlacedOutcome =
-  | { kind: "ran"; exit?: number; other?: true; host?: string; ms: number }
+  | { kind: "ran"; exit?: number; other?: true; host?: string; ms: number; reported?: true }
   | { kind: "dismissed"; ms: number }
   | { kind: "left"; ms: number; stopped?: true }
   | { kind: "running"; ms: number }
@@ -125,9 +127,10 @@ export async function awaitPlaced(o: {
   let ranAt: number | undefined
   let nextLook = 0
   for (;;) {
-    const j = judgePlaced(o.before, o.read(), ranAt !== undefined)
+    const rec = o.read()
+    const j = judgePlaced(o.before, rec, ranAt !== undefined)
     const ms = now() - start
-    if (j?.outcome === "ran") return { kind: "ran", ...(j.exit !== undefined ? { exit: j.exit } : {}), ...(j.other ? { other: true as const } : {}), ...(j.host ? { host: j.host } : {}), ms }
+    if (j?.outcome === "ran") return { kind: "ran", ...(j.exit !== undefined ? { exit: j.exit } : {}), ...(j.other ? { other: true as const } : {}), ...(j.host ? { host: j.host } : {}), ms, ...(rec?.uservar ? { reported: true as const } : {}) }
     if (j?.outcome === "dismissed") return { kind: "dismissed", ms }
     if (j?.outcome === "running" && ranAt === undefined) {
       // The person pressed Enter: from here it is a typed command that is waited for.
@@ -216,8 +219,8 @@ export function placedAnswer(o: { pane: number; command: string; outcome: Placed
   const shown = o.paneText !== undefined ? outputAfter(o.paneText, line.how === "edited" ? line.actual : o.command) : ""
   if (out.kind === "ran") {
     const end = out.other ? fillPrompt(X.other_shell, { host: out.host ? fillPrompt(R.texts.host, { host: out.host }) : "" }) : out.exit === undefined ? X.no_status : fillPrompt(X.exit, { exit: String(out.exit) })
-    const known = out.exit !== undefined && !out.other
-    return { output: [head, how, end, wrapped(o.pane, shown, R.texts.output)].filter(Boolean).join("\n"), fact, ...(known ? { exit: out.exit } : {}) }
+    const known = out.exit !== undefined && !out.other && !out.reported
+    return { output: [head, how, out.reported ? `${end} ${R.texts.unverified}` : end, wrapped(o.pane, shown, R.texts.output)].filter(Boolean).join("\n"), fact, ...(known ? { exit: out.exit } : {}) }
   }
   if (out.kind === "waiting") return { output: [head, how, fillPrompt(X.waiting, { what: out.what === "password" ? R.texts.what_password : R.texts.what_confirm }), wrapped(o.pane, shown, R.texts.shown)].filter(Boolean).join("\n"), fact: R.texts.fact_waiting }
   return { output: [head, how, fillPrompt(X.running, { seconds: String(Math.round(out.ms / 1000)) }), wrapped(o.pane, shown, R.texts.shown)].filter(Boolean).join("\n"), fact: R.texts.fact_running }

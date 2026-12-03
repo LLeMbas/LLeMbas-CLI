@@ -1517,7 +1517,8 @@
         "fact_ended": "ended",
         "fact_ok": "exit 0",
         "fact_denied": "denied",
-        "fact_failed": "failed"
+        "fact_failed": "failed",
+        "unverified": "(Reported by the remote shell; not verified.)"
       }
     },
     "models": {

@@ -190,7 +190,8 @@ export function wrapped(pane: number, text: string, head: string): string {
 }
 
 export type RunOutcome =
-  | { kind: "ended"; exit?: number; other?: true; host?: string; ms: number }
+  /** `reported`: the record that said so came by user var — the remote shell's word only. */
+  | { kind: "ended"; exit?: number; other?: true; host?: string; ms: number; reported?: true }
   | { kind: "running"; ms: number }
   | { kind: "waiting"; what: "password" | "confirm"; ms: number }
   | { kind: "typed" }
@@ -221,7 +222,7 @@ export async function awaitCommand(o: {
     if (rec) seen = true
     const end = judgeAwait(o.before, rec)
     const ms = now() - start
-    if (end) return { kind: "ended", ...(end.exit !== undefined ? { exit: end.exit } : {}), ...(end.other ? { other: true as const } : {}), ...(end.host ? { host: end.host } : {}), ms }
+    if (end) return { kind: "ended", ...(end.exit !== undefined ? { exit: end.exit } : {}), ...(end.other ? { other: true as const } : {}), ...(end.host ? { host: end.host } : {}), ms, ...(rec?.uservar ? { reported: true as const } : {}) }
     // A shell that writes no record: nothing will ever say the end.
     if (!seen && ms >= R.input_first_ms) return { kind: "typed" }
     if (ms >= waitMs || o.signal?.aborted) return { kind: "running", ms }
@@ -255,6 +256,8 @@ export function runAnswer(o: { pane: number; command: string; outcome: RunOutcom
       : out.exit === undefined
         ? fillPrompt(X.ended_no_status, { ...base, took: secs(out.ms) })
         : fillPrompt(X.ended, { ...base, took: secs(out.ms), exit: String(out.exit) })
+    // What came only by user var is what anything printing to the pane could have said.
+    if (out.reported) return { output: [`${head} ${X.unverified}`, wrapped(o.pane, shown, X.output)].filter(Boolean).join("\n"), fact: X.fact_ended }
     const known = out.exit !== undefined && !out.other
     return { output: [head, wrapped(o.pane, shown, X.output)].filter(Boolean).join("\n"), fact: known ? "" : X.fact_ended, ...(known ? { exit: out.exit } : {}) }
   }

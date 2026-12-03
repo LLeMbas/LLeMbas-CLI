@@ -162,6 +162,11 @@ page *Harness-parity* in LLeMbas CLI's wiki.
   `--api-key`, `--secret`, `-u user:pass`), `Authorization`/`Bearer`/`Basic`, `user:pass@` in an
   address, known key beginnings, long random words. The CLI's alone; the table is data for the
   terminal too.
+- **A status record that came by user var is never sole evidence** (`acp.md`, *The user var
+  route*; `loop.json` `terminal.run.texts.unverified`; `conformance/terminal.json` `prompt`,
+  `answer`): an end it alone reports is said as the remote shell's word, its exit status not
+  given as known; it never makes a prompt free for placing or typing (the pane is read). The
+  CLI's alone.
 - **One answer to "inside a directory"** (`conformance/paths.json`, `op: within`): by whole names;
   a child named `..cache` is a child.
 - Conformance: every case of `conformance/terminal.json` is in the new names; cases of `env`,

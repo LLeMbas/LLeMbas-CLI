@@ -1658,7 +1658,11 @@ terminal writes it to the pane's status file on this machine**, having dropped a
 `pid` line it held and added `via=uservar`. So the CLI reads one file, whichever route filled
 it. A record that came by user var is what the pane said of itself — any program printing to
 the pane can say it — so nothing is decided by it alone that matters: the password guard below
-never relies on it.
+never relies on it. **It is never sole evidence** (spec 3.15.0): an end, or a placed command's
+run, that only such a record reports is said with `run.texts.unverified` ("reported by the
+remote shell; not verified") and its exit status is not given as known; and it never makes a
+prompt count as free — the input mark is not read under it, the pane's last line is (*Only at an
+empty prompt*). It may still say a command runs: a refusal to type costs nothing.
 
 **Before typing** (`kind: ready`):
 

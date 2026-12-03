@@ -78,6 +78,11 @@ All notable changes to LLeMbas CLI. The format follows
   not sent at all, and the same check, widened, applies to the history and to the commands a
   terminal context hands the model (the command is replaced by a placeholder, its output left
   out).
+- **What a remote shell says about itself is no longer taken as fact.** A pane over SSH reports
+  its state through the terminal, and any program printing there can imitate that report. Such
+  a report alone no longer makes the prompt count as empty for a command to be placed or typed —
+  the pane is read instead — and a command's end that only it reports is told to the model as
+  "reported by the remote shell; not verified".
 - A folder whose name begins with two dots (`..cache`) inside an allowed folder is inside it.
 - **The force-push floor reads the push.** It refused any forced push with "main" somewhere in
   it (`feature/main-menu`) and missed deleting the branch (`git push origin :main`,
