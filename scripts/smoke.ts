@@ -295,7 +295,7 @@ for (const [cols, rows] of [
   await Bun.write(join(cfgDir, "connections.yaml"), connections)
   await Bun.write(join(cfgDir, "config.yaml"), "model: fake/coder\nupdate: { auto: off }\n")
   // The screen opens on the sign-in, its address focused: ctrl+r tries again from there.
-  const focused = await d.waitFor("Log in to a LLeMbas instance")
+  const focused = await d.waitFor("Sign in to a LLeMbas server")
   await d.key("\x12")
   const opened = await d.waitFor("fake/coder")
   await d.type("hi")
