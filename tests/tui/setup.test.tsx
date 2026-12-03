@@ -1,4 +1,4 @@
-// The first run with no model: the setup screen opens on "Log in to a LLeMbas instance"
+// The first run with no model: the setup screen opens on "Sign in to a LLeMbas server"
 // with the address field focused — typing goes straight into it — and ctrl+r tries again from there.
 import { afterEach, expect, test } from "bun:test"
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
@@ -33,7 +33,7 @@ test("no model yet: the sign-in is first and focused; ctrl+r opens the session o
   let f = await frame()
   // 2.0: the server's models or none — the screen is the sign-in, and nothing else to fill in.
   expect(f).toContain("not logged in to a LLeMbas server")
-  expect(f).toContain("Log in to a LLeMbas instance")
+  expect(f).toContain("Sign in to a LLeMbas server")
   expect(f).not.toContain("connections.yaml")
   // Focused: what is typed is the address, without pressing l first.
   await setup.mockInput.typeText("ai.example")

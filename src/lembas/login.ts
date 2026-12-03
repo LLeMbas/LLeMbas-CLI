@@ -155,7 +155,7 @@ export function writeConnection(connection: string, d: Discovery, tls: Tls | und
   doc.setIn(["connections", connection], doc.createNode(entry))
   const node = doc.getIn(["connections", connection], true) as { commentBefore?: string } | undefined
   if (node)
-    node.commentBefore = ` ${d.name ?? "LLeMbas"} at ${base}, written by \`lembas login\`. Its models and their settings come from the instance at every start; \`lembas logout ${connection}\` removes it.`
+    node.commentBefore = ` ${d.name ?? "LLeMbas"} at ${base}, written by \`lembas login\`. Its models and their settings come from the server at every start; \`lembas logout ${connection}\` removes it.`
   writeYamlDoc(connectionsFile(), doc, 0o600)
 }
 
@@ -185,7 +185,7 @@ function replaceOld(old: string, now: string, instanceDefault: string | undefine
   if (typeof model === "string" && model.startsWith(`${old}/`)) {
     if (instanceDefault && model === `${old}/${instanceDefault}`) {
       cfg.delete("model")
-      said.push(`config.yaml no longer pins ${model}: sessions start on the instance's default`)
+      said.push(`config.yaml no longer pins ${model}: sessions start on the server's default`)
     } else {
       cfg.set("model", renamed(model, old, now))
       said.push(`config.yaml starts on ${renamed(model, old, now)}`)
@@ -401,12 +401,12 @@ export function loginSummary(r: LoginResult, fresh: boolean): string[] {
   const out: string[] = []
   const who = r.instance.email ? ` as ${r.instance.email}` : ""
   const label = r.instance.instance_name ? `${r.instance.instance_name} (${r.instance.base_url})` : r.instance.base_url
-  out.push(fresh ? `Signed in to ${label}${who}. Connection ${r.connection}: ${r.models.length} model${r.models.length === 1 ? "" : "s"}, read from the instance at every start.` : `${r.connection}: ${r.models.length} model${r.models.length === 1 ? "" : "s"} from ${label} (LLeMbas ${r.version}).`)
+  out.push(fresh ? `Signed in to ${label}${who} as ${r.connection}: ${r.models.length} model${r.models.length === 1 ? "" : "s"}, read from the server at every start.` : `${r.connection}: ${r.models.length} model${r.models.length === 1 ? "" : "s"} from ${label} (LLeMbas ${r.version}).`)
   const refOf = (id: string) => r.refs?.[id] ?? `${r.connection}/${id}`
-  for (const m of r.models) out.push(`  ${refOf(m.id)}${m.context ? `  ${Math.round(m.context / 1024)}k` : ""}${m.id === r.instanceDefault ? "  (the instance's default)" : ""}`)
+  for (const m of r.models) out.push(`  ${refOf(m.id)}${m.context ? `  ${Math.round(m.context / 1024)}k` : ""}${m.id === r.instanceDefault ? "  (the server's default)" : ""}`)
   const model = currentModel()
   if (r.defaultSet) out.push(`Sessions start on ${r.defaultSet}.`)
-  else if (!model && r.instanceDefault) out.push(`Sessions start on the instance's default, ${refOf(r.instanceDefault)}.`)
+  else if (!model && r.instanceDefault) out.push(`Sessions start on the server's default, ${refOf(r.instanceDefault)}.`)
   else if (model) out.push(`Sessions start on ${model} (config.yaml).`)
   for (const c of r.changes) out.push(`· ${c}`)
   if (r.instance.ca) out.push(`TLS: trusting ${r.instance.ca} for this connection.`)
@@ -477,7 +477,7 @@ async function store(discovery: Discovery, tls: Tls | undefined, granted: Grante
     if (!old?.token || old.token === granted.access_token) return
     const here = sameServer(old.at, base)
     const done = here ? await signOut(base, old.token, tls, granted.access_token) : await signOut(old.at, old.token, tls)
-    if (!done) changes.push("the previous login could not be signed out: revoke it under User → Security → Devices on the instance")
+    if (!done) changes.push("the previous login could not be signed out: revoke it under User → Security → Devices on the server")
   }
   await handOver(replaced)
   // One server at a time (2.0: the CLI is LLeMbas-server-specific): a login to another one signs

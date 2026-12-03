@@ -353,7 +353,7 @@ export class Share {
     const local = refusedLocally("/remote")
     if (local) return local
     const { instances } = await import("../lembas/login.ts")
-    if (!Object.keys(instances()).length) return "not logged in to a LLeMbas instance — /login first"
+    if (!Object.keys(instances()).length) return "not signed in to a LLeMbas server — /login first"
     const hub = new Hub({ service: false, limits: limitsFromConfig() })
     if (!(await hub.listen())) return (await this.connect()) ? undefined : "something holds the hub's socket but does not answer"
     const stop = new AbortController()

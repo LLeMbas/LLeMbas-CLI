@@ -5,6 +5,7 @@
 //
 // Neither autocomplete nor a rewrite runs a tool or reads the disk: they see what the client sent.
 // What a model answers is text for the client to insert or to show as a diff — never run here.
+import { relativeWithin } from "../within.ts"
 import { isAbsolute, relative, resolve } from "node:path"
 import { LOOP } from "../harness.ts"
 import { apiCall, LembasError, type ServedModel } from "../lembas/client.ts"
@@ -413,8 +414,7 @@ function saidPath(p: unknown, root: string): string | undefined {
   const clean = oneLine(p).replace(/[<>]/g, "").trim().slice(0, 1000)
   if (!clean) return undefined
   if (!isAbsolute(clean)) return clean
-  const rel = relative(root, resolve(clean))
-  return rel && !rel.startsWith("..") && !isAbsolute(rel) ? rel : clean
+  return relativeWithin(resolve(clean), resolve(root)) || clean
 }
 
 /** Text of a file's or a tool's own inside the block: it cannot close the block or the selection

@@ -1,3 +1,4 @@
+import { relativeWithin } from "../within.ts"
 import { within } from "../within.ts"
 import { existsSync } from "node:fs"
 import { isAbsolute, relative, resolve } from "node:path"
@@ -285,8 +286,7 @@ export function absPath(p: string, ctx: ToolContext): string {
 
 /** For display and rule matching: relative to the root when inside it. */
 export function showPath(abs: string, ctx: ToolContext): string {
-  const rel = relative(ctx.root, abs)
-  return rel && !rel.startsWith("..") && !isAbsolute(rel) ? rel : abs
+  return relativeWithin(resolve(abs), resolve(ctx.root)) || abs
 }
 
 export class ToolError extends Error {}

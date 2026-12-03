@@ -1078,7 +1078,7 @@ export const COMMANDS: Command[] = [
   {
     name: "login",
     args: "[address]",
-    description: "sign in to a LLeMbas instance: its models, voice and search (again: read them now)",
+    description: "sign in to a LLeMbas server: its models, voice and search (again: read them now)",
     async run(c, arg) {
       const { codeInstructions, instances, isWebuiEntry, login, loginSummary, sync } = await import("../lembas/login.ts")
       const known = instances()
@@ -1101,7 +1101,7 @@ export const COMMANDS: Command[] = [
       }
       if (arg.trim()) return go(arg.trim())
       c.openDialog({
-        title: "Log in to a LLeMbas instance",
+        title: "Sign in to a LLeMbas server",
         options: Object.values(known).map((i) => ({ label: i.base_url, value: i.base_url, description: `refresh ${i.connection}${i.email ? ` · ${i.email}` : ""}` })),
         custom: { label: "Log in to", onSubmit: (text) => void go(text) },
         onSelect: (value) => void go(value),
@@ -1110,13 +1110,13 @@ export const COMMANDS: Command[] = [
   },
   {
     name: "usage",
-    description: "your account's usage on the LLeMbas instance: this month's tokens and cost, this device's tokens",
+    description: "your account's usage on the LLeMbas server: this month's tokens and cost, this device's tokens",
     async run(c) {
       // /v1/usage of the account this machine is logged in to.
       const { accountUsage, spendLabel, usageLines } = await import("../lembas/personal.ts")
       try {
         const r = await accountUsage()
-        if (!r) return c.view.info("no usage to show — not logged in to one LLeMbas instance (/login), or it does not keep any")
+        if (!r) return c.view.info("no usage to show — not signed in to a LLeMbas server (/login), or it does not keep any")
         c.setSpend?.(spendLabel(r.usage))
         c.view.info(usageLines(r.connection, r.usage).join("\n"))
       } catch (e) {
@@ -1219,21 +1219,21 @@ export const COMMANDS: Command[] = [
   {
     name: "logout",
     args: "[connection]",
-    description: "sign out of a LLeMbas instance, and remove the connection login wrote",
+    description: "sign out of the LLeMbas server, and remove what login wrote",
     async run(c, arg) {
       const { instances, logout } = await import("../lembas/login.ts")
       const known = Object.keys(instances())
       const go = async (name: string) => {
         try {
           const r = await logout(name)
-          c.view.info(`Signed out of ${name}${r.revoked ? "" : " here — the instance could not be told; revoke it under User → Security → Devices there"}.${r.modelLeft ? ` config.yaml still starts on ${r.modelLeft}; /model picks another.` : ""}`)
+          c.view.info(`Signed out of ${name}${r.revoked ? "" : " here — the server could not be told; revoke it under User → Security → Devices there"}.${r.modelLeft ? ` config.yaml still starts on ${r.modelLeft}; /model picks another.` : ""}`)
           c.reload()
         } catch (e) {
           c.view.info(`logout: ${(e as Error).message}`, "warn")
         }
       }
       if (arg.trim()) return go(arg.trim())
-      if (!known.length) return c.view.info("not logged in to any LLeMbas instance — /login <address>")
+      if (!known.length) return c.view.info("not signed in to a LLeMbas server — /login <address>")
       if (known.length === 1) return go(known[0]!)
       c.openDialog({ title: "Sign out of", options: known.map((k) => ({ label: k, value: k })), onSelect: (v) => void go(v) })
     },

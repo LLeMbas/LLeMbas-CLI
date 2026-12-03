@@ -64,7 +64,7 @@ export function withInstancePersonalization(config: Config): { config: Config; c
 export async function pushPersonalization(key: (typeof PERSONAL_KEYS)[number], value: string): Promise<Personalization | undefined> {
   if (isLocal()) throw new LembasError("local mode (-l) keeps settings in the project, not in the account")
   const one = soleInstance()
-  if (!one) throw new LembasError("not logged in to one LLeMbas instance")
+  if (!one) throw new LembasError("not signed in to a LLeMbas server (/login)")
   const saved = await savePersonalization(one.instance.base_url, one.token, one.instance.ca ? { ca: one.instance.ca } : undefined, { enabled: true, [key]: value })
   const cache = readCache(one.instance.connection)
   if (cache) writeCache(one.instance.connection, { ...cache, personalization: saved ?? { ...(cache.personalization ?? { personality: "", personality_custom: "", instructions: "", available: true }), [key]: value, enabled: true } })

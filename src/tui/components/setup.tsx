@@ -77,7 +77,7 @@ export function Setup(p: { error: Error; onRetry: () => void; onQuit: () => void
         >
           <box flexDirection="column">
             <text fg={c().title} attributes={TextAttributes.BOLD}>
-              Log in to a LLeMbas instance
+              Sign in to a LLeMbas server
             </text>
             <text fg={c().text}>Address: {address()}▏</text>
           </box>

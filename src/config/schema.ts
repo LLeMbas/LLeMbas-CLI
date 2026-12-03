@@ -100,7 +100,7 @@ export interface Connection {
  *  their settings, and — where config.yaml says `provider: webui` — the voice and the web search come
  *  from the instance at every start. `lembas login` writes it. */
 export const WebuiConnection = z.strictObject({
-  type: z.literal("webui").describe("A LLeMbas instance: its models, their settings, its voice and its web search."),
+  type: z.literal("webui").describe("A LLeMbas server: its models, their settings, its voice and its web search."),
   url: Url.describe("The instance's address, e.g. https://ai.example.org (no /v1)."),
   api_key: z.string().optional().describe("This machine's token, as login wrote it: {file:~/.config/lembas/lembas/<name>.key}."),
   tls: Tls.optional().describe("For an instance behind a private CA: `ca`, the PEM file that signed its certificate."),
@@ -139,11 +139,11 @@ const VoiceEndpoint = {
 /** `provider: webui`: through a LLeMbas instance's own speech servers, with the account's
  *  voice, speed and language. */
 const WebuiVoice = {
-  connection: z.string().optional().describe("webui: which webui connection (default: the only one there is)."),
+  connection: z.string().optional().describe("webui: which sign-in (default: the only one there is)."),
 }
 
 const SttEndpoint = z.strictObject({
-  provider: z.enum(["openai", "whispercpp", "webui"]).optional().describe("openai: POST {base_url}/audio/transcriptions (OpenAI, whisper.cpp's server with its OpenAI path, faster-whisper servers). whispercpp: POST {base_url}/inference (whisper.cpp's own). webui: the LLeMbas instance's."),
+  provider: z.enum(["openai", "whispercpp", "webui"]).optional().describe("openai: POST {base_url}/audio/transcriptions (OpenAI, whisper.cpp's server with its OpenAI path, faster-whisper servers). whispercpp: POST {base_url}/inference (whisper.cpp's own). webui: the LLeMbas server's."),
   ...VoiceEndpoint,
   ...WebuiVoice,
   model: z.string().optional(),
@@ -152,7 +152,7 @@ const SttEndpoint = z.strictObject({
 })
 
 const TtsEndpoint = z.strictObject({
-  provider: z.enum(["openai", "piper-http", "piper-cli", "webui"]).optional().describe("openai: POST {base_url}/audio/speech (OpenAI, Kokoro-FastAPI). piper-http: POST {base_url} with {text} (piper's http_server). piper-cli: the piper program. webui: the LLeMbas instance's, in the account's voice."),
+  provider: z.enum(["openai", "piper-http", "piper-cli", "webui"]).optional().describe("openai: POST {base_url}/audio/speech (OpenAI, Kokoro-FastAPI). piper-http: POST {base_url} with {text} (piper's http_server). piper-cli: the piper program. webui: the LLeMbas server's, in the account's voice."),
   ...VoiceEndpoint,
   ...WebuiVoice,
   model: z.string().optional(),
@@ -220,7 +220,7 @@ export const Update = z.strictObject({
   source: z
     .strictObject({
       type: z.enum(["github", "gitea", "static"]).describe("github or gitea (Forgejo too): their releases API. static: any web directory with files `stable` and `beta` naming a tag, and the assets under <tag>/."),
-      url: Url.optional().describe("gitea: the forge (https://git.example.org). github: the API (default https://api.github.com). static: the directory."),
+      url: Url.optional().describe("gitea: the address of the Gitea server (https://git.example.org). github: the API (default https://api.github.com). static: the directory."),
       repo: z.string().regex(/^(?!\.\.?\/)[\w.-]+\/(?!\.\.?$)[\w.-]+$/).optional().describe("owner/name, for github and gitea."),
       token: z.string().optional().describe("For a private repository: {env:NAME} or {file:~/path}, never pasted. Or key_cmd."),
       key_cmd: z.string().optional(),
@@ -290,13 +290,13 @@ export const Config = z.strictObject({
   instruction_files: z.array(z.string()).optional().describe("More instruction files for the system prompt, besides AGENTS.md / CLAUDE.md."),
   search: z
     .strictObject({
-      order: z.array(z.enum(["webui", "searxng", "firecrawl", "ddg"])).optional().describe("Providers to try, in order; the first that answers wins. Default: those configured (webui first), then ddg. webui: the LLeMbas instance's own search."),
+      order: z.array(z.enum(["webui", "searxng", "firecrawl", "ddg"])).optional().describe("Providers to try, in order; the first that answers wins. Default: those configured (webui first), then ddg. webui: the LLeMbas server's own search."),
       max_results: z.number().int().min(1).max(30).optional().describe("Results per search (default 8)."),
       searxng: z.strictObject({ base_url: Url, api_key: z.string().optional(), tls: Tls.optional(), categories: z.string().optional(), language: z.string().optional() }).optional(),
       firecrawl: z.strictObject({ base_url: Url.optional(), api_key: z.string().optional(), tls: Tls.optional() }).optional().describe("API (api.firecrawl.dev, with a key) or self-hosted (its own URL, no key needed)."),
       ddg: z.strictObject({ region: z.string().optional(), safe: z.enum(["strict", "moderate", "off"]).optional() }).optional(),
-      webui: z.strictObject({ connection: z.string().optional().describe("Which webui connection (default: the only one there is).") }).optional().describe("Search through a LLeMbas instance: its provider, its settings, its keys."),
-      fetch: z.enum(["local", "firecrawl", "webui"]).optional().describe("How web_fetch reads a page: here, through Firecrawl's scrape, or through the LLeMbas instance."),
+      webui: z.strictObject({ connection: z.string().optional().describe("Which sign-in (default: the only one there is).") }).optional().describe("Search through the LLeMbas server: its provider, its settings, its keys."),
+      fetch: z.enum(["local", "firecrawl", "webui"]).optional().describe("How web_fetch reads a page: here, through Firecrawl's scrape, or through the LLeMbas server."),
     })
     .optional(),
   voice: Voice.optional().describe("Voice in and out. Global only — it carries endpoints and keys, like a connection."),
@@ -318,17 +318,17 @@ export const Config = z.strictObject({
   library: z.enum(["local", "lembas"]).optional().describe("Global config only. Where memory lives. lembas (the default when the login may reach it): the account's memory records on the LLeMbas server, through its /mcp — the same records its chats have. local: this machine's memory files. Notes, knowledge bases and skills are this machine's either way."),
   remote: z
     .strictObject({
-      enabled: z.boolean().optional().describe("Accept work from a LLeMbas instance this machine is logged in to (lembas service). Default false."),
+      enabled: z.boolean().optional().describe("Accept work from the LLeMbas server this machine is signed in to (lembas service). Default false."),
       roots: z.array(z.string()).optional().describe("The directories a remote session may be opened in, and anything under them. Empty: none."),
       max_mode: z.enum(MODES).optional().describe("The most permissive mode a remote session may run in (default edit). auto only when set here."),
       approval_timeout: z.number().int().positive().optional().describe("Seconds an approval waits for an answer from the web before it counts as a denial (default 600)."),
       require_trust: z.boolean().optional().describe("Only projects trusted on this machine (default true)."),
       terminal: z.boolean().optional().describe("Let the web UI open a terminal here (LLeMbas's terminal panel on a chat on this device): a login shell as this user, in a directory remote sessions may use. Default false."),
-      scheduled: z.boolean().optional().describe("Accept scheduled work (harness acp.md, spec 3.5.0): let your schedules on the LLeMbas instance run here as agent turns, in the folders remote work may use, in the schedule's mode (Edit unless it says Auto) lowered to max_mode. Default false. lembas service scheduled on|off."),
+      scheduled: z.boolean().optional().describe("Accept scheduled work (harness acp.md, spec 3.5.0): let your schedules on the LLeMbas server run here as agent turns, in the folders remote work may use, in the schedule's mode (Edit unless it says Auto) lowered to max_mode. Default false. lembas service scheduled on|off."),
       files_that_run_code: z.boolean().optional().describe("Let the file manager of the web UI and the apps change files that run code here (harness acp.md, spec 3.11.0): git's hooks and configuration, a project's agent configuration, your shell's start-up files. Default false: they can be read from there, and are changed only on this machine."),
       terminal_integration: z.boolean().optional().describe("Shell integration in those terminals (bash, zsh, fish): after your own startup files, the shell marks each prompt, command and exit status (OSC 133) and its directory (OSC 7), so the web UI shows the directory, a mark beside each finished command, and can jump between commands. false: the shell starts as it is. Default true."),
     })
     .optional()
-    .describe("Global config only. What a LLeMbas instance may ask of this machine over the link: the device decides, never the server."),
+    .describe("Global config only. What the LLeMbas server may ask of this machine over the link: the device decides, never the server."),
 })
 export type Config = z.infer<typeof Config>

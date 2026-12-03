@@ -173,7 +173,7 @@ test("/reports with no reports, with a name, and without a server that has them"
   clean()
   await t.input.typeText("/reports")
   t.input.pressEnter()
-  expect(await t.until("/reports: not logged in to one LLeMbas server")).toBe(true)
+  expect(await t.until("/reports: not signed in to a LLeMbas server")).toBe(true)
 })
 
 test("the text where there is no menu: the list unread first, one report with its pages as lines", () => {

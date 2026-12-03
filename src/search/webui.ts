@@ -13,7 +13,7 @@ export interface WebuiSearch {
 
 function target(c: SearchConfig): Required<Pick<WebuiSearch, "base_url">> & WebuiSearch {
   const w = c.webui as WebuiSearch | undefined
-  if (!w?.base_url) throw new SearchError("not configured (a webui connection: lembas login)")
+  if (!w?.base_url) throw new SearchError("not signed in to a LLeMbas server (lembas login)")
   return w as Required<Pick<WebuiSearch, "base_url">> & WebuiSearch
 }
 

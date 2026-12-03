@@ -1,4 +1,5 @@
 import { match as wildcardMatch } from "../permission/wildcard.ts"
+import { MODE_RANK } from "../permission/modes.ts"
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { isScalar, parse, parseDocument } from "yaml"
@@ -57,7 +58,6 @@ function validate<S extends z.ZodType>(schema: S, value: unknown, file: string):
 
 /** config.yaml: everything substituted except `mcp` and `voice`, whose parts are substituted one
  *  by one later (a missing variable for one server or endpoint must not break the whole file). */
-const MODE_RANK = { auto: 0, edit: 1, manual: 2, plan: 3 } as const
 
 /** A project's change to a global server, kept only where it narrows: off, fewer tools, less in
  *  the prompt, shorter waits. It never turns on what the user turned off. */
@@ -329,10 +329,10 @@ export function loadConfig(opts: { projectConfigDir?: string; trusted?: boolean 
   /** The server a voice half or the search goes through: the login (`connection:` may still name
    *  it). A string says why there is none. */
   const webuiFor = (named?: string): { name: string; c: Loaded["connections"][string] } | string => {
-    if (named) return connections[named]?.webui ? { name: named, c: connections[named]! } : broken[named] ? `${named} is unusable: ${broken[named]}` : `there is no webui connection named ${named}`
+    if (named) return connections[named]?.webui ? { name: named, c: connections[named]! } : broken[named] ? `${named} is unusable: ${broken[named]}` : `there is no sign-in named ${named}`
     const all = Object.entries(connections).filter(([, c]) => c.webui)
     if (all.length === 1) return { name: all[0]![0], c: all[0]![1] }
-    return all.length ? `there are several webui connections (${all.map(([n]) => n).join(", ")}); name one with connection:` : "there is no webui connection (lembas login)"
+    return all.length ? `there are several sign-ins (${all.map(([n]) => n).join(", ")}); name one with connection:` : "not signed in to a LLeMbas server (lembas login)"
   }
 
   const mcp: Loaded["mcp"] = {}
@@ -480,7 +480,7 @@ function localOnly(config: Config, connections: Loaded["connections"], warnings:
   const out = { ...config }
   if (out.search) {
     const sr = { ...out.search }
-    if (sr.order?.includes("webui") || sr.webui || sr.fetch === "webui") warnings.push("local mode: web search and fetch do not go through the LLeMbas instance")
+    if (sr.order?.includes("webui") || sr.webui || sr.fetch === "webui") warnings.push("local mode: web search and fetch do not go through the LLeMbas server")
     if (sr.order) sr.order = sr.order.filter((p) => p !== "webui")
     delete sr.webui
     if (sr.fetch === "webui") sr.fetch = "local"
@@ -490,7 +490,7 @@ function localOnly(config: Config, connections: Loaded["connections"], warnings:
   out.library = "local"
   const emb = out.embedding?.split("/")[0]
   if (out.embedding && emb && connections[emb]?.webui) {
-    warnings.push(`local mode: embedding ${out.embedding} would go through the LLeMbas instance; the library is searched by words only`)
+    warnings.push(`local mode: embedding ${out.embedding} would go through the LLeMbas server; the library is searched by words only`)
     delete out.embedding
   }
   if (out.hardline_disable?.length) {

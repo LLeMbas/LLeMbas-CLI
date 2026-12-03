@@ -1,3 +1,4 @@
+import { relativeWithin } from "../within.ts"
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs"
 import { homedir, platform, release } from "node:os"
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
@@ -291,17 +292,17 @@ export function envLines(root: string, started: string): string[] {
   const r = resolve(root)
   const name = basename(r) || r
   const lines = [fillPrompt(LOOP.context.env.project, { name })]
-  const rel = relative(r, resolve(started))
-  if (rel && !rel.startsWith("..") && !isAbsolute(rel)) lines.push(fillPrompt(LOOP.context.env.started, { path: rel }))
+  const rel = relativeWithin(resolve(started), r)
+  if (rel) lines.push(fillPrompt(LOOP.context.env.started, { path: rel }))
   return lines
 }
 
 /** A path as a prompt names it (context.md §11): relative to the project root inside it, `~/…`
  *  under the person's home, absolute only outside both. */
 export function promptPath(root: string, path: string): string {
-  const rel = relative(resolve(root), path)
+  const rel = relativeWithin(resolve(path), resolve(root))
   if (rel === "") return "."
-  if (!rel.startsWith("..") && !isAbsolute(rel)) return rel
+  if (rel !== undefined) return rel
   const home = homedir()
   if (home && home !== "/" && (path === home || path.startsWith(home + sep))) return `~${path.slice(home.length)}`
   return path

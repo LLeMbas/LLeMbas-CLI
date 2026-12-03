@@ -63,7 +63,7 @@ export interface Compiled {
 /** One call to the schedule (and report) routes; the server's own refusal (`detail`) as the error. */
 export async function api(method: string, path: string, body?: unknown, what = "schedules"): Promise<any> {
   const one = soleInstance()
-  if (!one) throw new LembasError("not logged in to one LLeMbas server (/login)")
+  if (!one) throw new LembasError("not signed in to a LLeMbas server (/login)")
   const r = await apiCall(one.instance.base_url, one.token, one.instance.ca ? { ca: one.instance.ca } : undefined, method, `/api/v2${path}`, body)
   const detail = typeof r.json?.detail === "string" ? r.json.detail : undefined
   if (r.status === 401 && !detail) throw new SignInRejected("the server no longer accepts this sign-in — /login again")

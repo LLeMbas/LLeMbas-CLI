@@ -346,7 +346,7 @@ test("webui with no webui connection is off, with a warning", () => {
   const loaded = loadConfig()
   expect(loaded.config.voice?.tts).toBeUndefined()
   expect(loaded.config.search?.webui).toBeUndefined()
-  expect(loaded.warnings.join("\n")).toContain("there is no webui connection (lembas login)")
+  expect(loaded.warnings.join("\n")).toContain("not signed in to a LLeMbas server (lembas login)")
 })
 
 test("login again reads the models now", async () => {

@@ -8,6 +8,7 @@
 // The TUI runs the same builders (review, changelog, init) and the same rules (a built-in name wins
 // over a custom command's, a custom command's over a skill's; @files come from what was typed, never
 // from a command's own text), so a command does the same thing whichever keyboard typed it.
+import { stricterMode } from "../permission/modes.ts"
 import { existsSync } from "node:fs"
 import type { App } from "../app.ts"
 import { MODES, type Mode } from "../config/schema.ts"
@@ -325,7 +326,4 @@ export function expandSlash(app: App, text: string, o: { plain?: boolean } = {})
   return undefined
 }
 
-const RANK: Record<Mode, number> = { auto: 0, edit: 1, manual: 2, plan: 3 }
-function stricter(a: Mode, b: Mode): Mode {
-  return RANK[a] > RANK[b] ? a : b
-}
+const stricter = (a: Mode, b: Mode): Mode => stricterMode(a, b)

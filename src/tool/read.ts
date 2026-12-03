@@ -1,3 +1,4 @@
+import { within } from "../within.ts"
 import { existsSync, readFileSync, realpathSync } from "node:fs"
 import { unsafeProjectFile } from "../project/safe.ts"
 import { readdir, stat } from "node:fs/promises"
@@ -74,7 +75,7 @@ export function readBody(text: string, offset?: number, limit?: number): { body:
 /** OpenCode's "nearby instructions": reading a file under a directory with its own AGENTS.md or
  *  CLAUDE.md hands the model that file, once per session. The root's is already in the prompt. */
 function nearbyInstructions(file: string, ctx: import("./tool.ts").ToolContext): string {
-  if (!ctx.instructionsSeen || !file.startsWith(ctx.root + "/")) return ""
+  if (!ctx.instructionsSeen || !within(file, ctx.root)) return ""
   const out: string[] = []
   for (let dir = dirname(file); dir.startsWith(ctx.root) && dir !== ctx.root; dir = dirname(dir)) {
     const hit = ["AGENTS.md", "CLAUDE.md"].map((f) => join(dir, f)).find((f) => existsSync(f))

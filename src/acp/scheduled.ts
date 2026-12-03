@@ -3,6 +3,7 @@
 // device decides whether (Accept scheduled work, `remote.scheduled`) and how far (the schedule's
 // mode, never wider than Edit unless it says Auto, lowered to remote.max_mode). The pure rules are
 // here, run by the conformance areas `scheduled`, `silent` and `monitor`; agent.ts wires them in.
+import { clampMode } from "../permission/modes.ts"
 import { trackGroup } from "../shutdown.ts"
 import { spawn } from "node:child_process"
 import { createHash } from "node:crypto"
@@ -18,9 +19,6 @@ import type { Message } from "../provider/types.ts"
 
 export const SCHEDULED = LOOP.scheduled
 
-const RANK: Record<Mode, number> = { auto: 0, edit: 1, manual: 2, plan: 3 }
-/** A mode lowered to `max` (agent.ts clampMode, kept here so neither imports the other). */
-const clampMode = (wanted: Mode, max: Mode): Mode => (RANK[wanted] < RANK[max] ? max : wanted)
 
 /** Why a scheduled request is refused: `data.reason` of the -32602. */
 export type Refusal = "scheduled_off" | "plan" | "folder" | "permission"

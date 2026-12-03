@@ -7,6 +7,7 @@
 //     from cached file summaries (preferring unsaved open buffers sent by the editor), returning
 //     compact declarations/excerpts in a deterministic session order so KV-cache prefill hits
 //     stay warm across keystrokes.
+import { relativeWithin } from "../within.ts"
 import { readFileSync, statSync } from "node:fs"
 import { dirname, extname, isAbsolute, join, relative, resolve } from "node:path"
 import type { FileIndex } from "../project/files.ts"
@@ -273,8 +274,7 @@ export class CompletionContext {
   private relOf(root: string, filePath?: string): string {
     if (!filePath) return ""
     if (!isAbsolute(filePath)) return filePath.replace(/\\/g, "/")
-    const rel = relative(root, resolve(filePath)).replace(/\\/g, "/")
-    return rel && !rel.startsWith("..") && !isAbsolute(rel) ? rel : ""
+    return relativeWithin(resolve(filePath), resolve(root)) ?? ""
   }
 
   private readCached(root: string, rel: string): CachedFile | undefined {

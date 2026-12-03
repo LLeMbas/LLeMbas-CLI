@@ -156,6 +156,16 @@
       "path": "/srv/apple",
       "dir": "/srv/app/",
       "expect": false
+    },
+    {
+      "about": "Spec 3.15.0: a directory named ..cache under the root is under it — said relative to the root, like any other (one answer to \"inside\", `within`).",
+      "op": "env",
+      "root": "/home/ada/src/app",
+      "started": "/home/ada/src/app/..cache",
+      "expect": [
+        "Project: app (paths are relative to its root)",
+        "Started in: ..cache (relative to the project root)"
+      ]
     }
   ]
 }

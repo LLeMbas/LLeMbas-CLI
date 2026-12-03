@@ -5,21 +5,15 @@ import { LOOP } from "../harness.ts"
 import { fillPrompt } from "../prompt/fill.ts"
 import type { Mode } from "../config/schema.ts"
 import { evaluate, type Context as PermContext, type Decision, type PermissionRequest, type Rule, type ToolClass } from "../permission/evaluate.ts"
-import MODES_JSON from "../../harness/permission/modes.json"
 
 const TEXTS = LOOP.team.texts
 const fill = (t: string, v: Record<string, string>) => fillPrompt(t, v)
 
-/** Loosest first (permission/modes.json `order`). */
-export const MODE_ORDER = MODES_JSON.order as Mode[]
-const rank = (m: Mode) => MODE_ORDER.indexOf(m)
-
-/** a is looser than b. */
-export const looser = (a: Mode, b: Mode) => rank(a) < rank(b)
-/** a is stricter than b. */
-export const stricter = (a: Mode, b: Mode) => rank(a) > rank(b)
+/** The modes' order and its questions: permission/modes.ts, the one table. */
+export { MODE_ORDER, looser, stricter } from "../permission/modes.ts"
+import { looser, stricter, stricterMode } from "../permission/modes.ts"
 /** The stricter of the two. */
-export const strictest = (a: Mode, b: Mode): Mode => (stricter(a, b) ? a : b)
+export const strictest = (a: Mode, b: Mode): Mode => stricterMode(a, b)
 
 export const REQUEST_KINDS = LOOP.team.request.kinds as ToolClass[]
 

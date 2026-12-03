@@ -112,6 +112,12 @@ All notable changes to LLeMbas CLI. The format follows
   and `/decide` said "/trust creates it", and it did not — and says `/reload` loads the
   project's config (it said to restart).
 - A command that could not be started says why instead of "stopped (SIGTERM)".
+- **One name for the server.** Texts said "LLeMbas instance" in some places and "LLeMbas server"
+  in others — one screen used both — and still spoke of 1.x's "connections" and "webui
+  connections". They now say "LLeMbas server" and "sign-in"; `lembas logout [name]`. "Forge" is
+  gone from what a person reads. `lembas remote --help` lists `files_that_run_code` in its JSON.
+- A folder named like `..cache` in the project is shown relative to the project in the prompt,
+  in approvals and in the editor, as any other folder.
 - **In a LLeMbas terminal an answer is bound to the approval it was given for.** What the display
   asks now carries a short id (`approval yn #k3f9 …`); `/approve #k3f9`, `/always`, `/deny` and
   `/answer` with an id decide only that approval or question, and an answer meant for one that

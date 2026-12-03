@@ -116,7 +116,7 @@ test("an older server that lets only an app's token in: said plainly; not logged
   server({ appOnly: true })
   await expect(listSchedules()).rejects.toThrow("does not let a linked computer manage schedules")
   clean()
-  await expect(listSchedules()).rejects.toThrow("not logged in")
+  await expect(listSchedules()).rejects.toThrow("not signed in")
 })
 
 test("findSchedule: by id, by a title's start when only one fits, else says why", () => {

@@ -1,5 +1,6 @@
 // Wiring shared by every front end: load config, find the project, resolve the model, and build
 // an Engine. The TUI and `run` both start here.
+import { stricterMode } from "./permission/modes.ts"
 import { existsSync, mkdirSync, readFileSync } from "node:fs"
 import { join, relative } from "node:path"
 import { capacityRefusal, capacityBeside } from "./session/capacity.ts"
@@ -273,10 +274,7 @@ const PENDING_META = "terminal_pending"
 /** session_meta: the command the agent placed at the person's prompt that was not seen run or dismissed. */
 const PLACED_META = "terminal_placed"
 
-const MODE_RANK: Record<Mode, number> = { auto: 0, edit: 1, manual: 2, plan: 3 }
-export function stricterMode(a: Mode | undefined, b: Mode): Mode {
-  return a !== undefined && MODE_RANK[a] > MODE_RANK[b] ? a : b
-}
+export { stricterMode }
 
 export function createApp(o: AppOptions): App {
   const project = findProject(o.cwd)

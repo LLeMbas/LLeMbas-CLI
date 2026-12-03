@@ -54,4 +54,4 @@ ssh-keygen -Y verify -f allowed -I lembas-release -n lembas-release -s SHA256SUM
 sha256sum -c --ignore-missing SHA256SUMS
 ```
 
-Tags and commits are signed too (SSH signatures, shown as verified on the forge).
+Tags and commits are signed too (SSH signatures, shown as verified where the repository is hosted).

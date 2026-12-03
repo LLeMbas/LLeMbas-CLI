@@ -95,7 +95,7 @@ export function pickInstance(name?: string): Instance {
     return one
   }
   const list = Object.values(all)
-  if (!list.length) throw new LinkError("not logged in to any LLeMbas instance — lembas login <address>", "not_logged_in")
+  if (!list.length) throw new LinkError("not signed in to a LLeMbas server — lembas login <address>", "not_logged_in")
   if (list.length > 1) throw new LinkError(`logged in to several instances; name one: ${Object.keys(all).join(", ")}`, "not_logged_in")
   return list[0]!
 }
@@ -187,7 +187,7 @@ type Outcome =
  *  `roots: []` and can tell a device that allows no folder yet from one that is not running, and a
  *  `lembas remote add` or `enable` makes it serve, without a restart. */
 export async function runLink(o: LinkOptions = {}): Promise<LinkStatus> {
-  const local = refusedLocally("the link to a LLeMbas instance (lembas service, /remote)")
+  const local = refusedLocally("the link to the LLeMbas server (lembas service, /remote)")
   if (local) throw new LinkError(local, "disabled")
   const limits = limitsFromConfig({ sharedOnly: o.sharedOnly })
   const poll = o.pollMs ?? 2000

@@ -2,13 +2,13 @@
 // first" — and it changes the setting, with the user's approval (settings_tool: ask, the default).
 // Only what config/settings.ts marks for the agent; never permission rules, the hardline, MCP,
 // connections, updates, or this tool's own gate. A less strict mode is asked about every time.
+import { MODE_RANK } from "../permission/modes.ts"
 import { z } from "zod"
 import { describe, findSetting, parseValue, show, type Entry } from "../config/settings.ts"
 import type { Mode } from "../config/schema.ts"
 import { defineTool, ToolError, type ToolContext } from "./tool.ts"
 import { described } from "../harness.ts"
 
-const MODE_RANK: Record<Mode, number> = { auto: 0, edit: 1, manual: 2, plan: 3 }
 
 const line = (e: Entry) =>
   `${e.def.key} = ${show(e.value) || "(unset)"} [${e.source}]${e.def.values ? ` — ${e.def.values.join(" | ")}` : ""}${e.def.agent ? "" : " — user only"}${e.def.reload ? " — after a restart" : ""}`

@@ -52,27 +52,27 @@ Usage:
   lembas config schema [--link]
                                   write JSON Schemas for editors (--link: point the files at them)
   lembas login [address] [--ca file] [--default] [--keep-services] [--json]
-                                  sign in to a LLeMbas instance: its models, voice and search
+                                  sign in to a LLeMbas server: its models, voice and search
                                   (again: read them now; --default pins its default model;
                                   --json: one JSON object per line, for a program to read)
   … | lembas login --token-stdin --server <url> [--ca file] [--json]
                                   sign in with a token a program already holds (lmb_…, read
                                   from stdin only), checked against the server first
-  lembas logout [connection]      sign out of one, and remove what login wrote
+  lembas logout [name]            sign out, and remove what login wrote
   lembas serve --stdio            an ACP agent on stdin/stdout, for an editor that speaks ACP
   lembas service install | uninstall | status | logs [-f] | run
-                                  work from a LLeMbas instance as a background service (remote:)
+                                  work from the LLeMbas server as a background service (remote:)
   lembas service scheduled [on|off]
                                   Accept scheduled work: your schedules may run here as agent
                                   turns (remote.scheduled, off by default)
   lembas remote list | add <dir>… | remove <dir>… | enable | disable
          | mode <manual|edit|auto|plan> | terminal <on|off> | scheduled <on|off>
          | files-that-run-code <on|off>  [--json]
-                                  what the instance may do here (remote:): the directories it may
+                                  what the server may do here (remote:): the directories it may
                                   work in (add turns remote work on), the most permissive mode,
                                   terminals; a running service applies a change within seconds
                                   (--json: one object, {enabled, roots, max_mode, terminal,
-                                  scheduled})
+                                  scheduled, files_that_run_code})
   lembas mcp [list]               connect the MCP servers and list their tools and prompts
   lembas mcp auth <server>        sign in to a remote MCP server (OAuth)
   lembas mcp logout <server>      forget a server's stored sign-in
@@ -170,9 +170,9 @@ async function loginCommand(cmd: "login" | "logout", args: string[]) {
     }
     if (cmd === "logout") {
       const name = positionals[0] ?? (Object.keys(known).length === 1 ? Object.keys(known)[0]! : "")
-      if (!name) fail(Object.keys(known).length ? `which one? lembas logout <${Object.keys(known).join("|")}>` : "not logged in to any instance", 2)
+      if (!name) fail(Object.keys(known).length ? `which one? lembas logout <${Object.keys(known).join("|")}>` : "not logged in to a LLeMbas server", 2)
       const r = await logout(name)
-      console.log(`Signed out of ${name}${r.revoked ? "" : " here (the instance could not be told — revoke it under User → Security → Devices there)"}; its connection is removed.`)
+      console.log(`Signed out of ${name}${r.revoked ? "" : " here (the server could not be told — revoke it under User → Security → Devices there)"}; its sign-in is removed here.`)
       if (r.modelLeft) console.log(`config.yaml still starts on ${r.modelLeft}: choose another with lembas config set model <id>.`)
       return
     }
@@ -190,7 +190,7 @@ async function loginCommand(cmd: "login" | "logout", args: string[]) {
         // and "run login again" would send the person straight back here. Sign in afresh instead;
         // the new login replaces the old one.
         if (!(e instanceof SignInRejected)) throw e
-        if (!json) console.error("The instance no longer accepts the sign-in kept here: signing in again.")
+        if (!json) console.error("The LLeMbas server no longer accepts the sign-in kept here: signing in again.")
         address = again.base_url
       }
     }
@@ -198,8 +198,8 @@ async function loginCommand(cmd: "login" | "logout", args: string[]) {
     // again, at the address it had.
     if (again && !address) address = again.base_url
     if (!address) {
-      if (!process.stdin.isTTY || json) fail("usage: lembas login <instance address>", 2)
-      process.stdout.write("LLeMbas instance address: ")
+      if (!process.stdin.isTTY || json) fail("usage: lembas login <server address>", 2)
+      process.stdout.write("LLeMbas server address: ")
       for await (const line of console) {
         address = line.trim()
         break
@@ -364,7 +364,7 @@ async function main() {
       }
       process.exit(remoteCommand(["scheduled", ...argv.slice(2)]))
     }
-    fail("usage: lembas service install | uninstall | status | logs [-f] | run [connection] | scheduled [on|off]", 2)
+    fail("usage: lembas service install | uninstall | status | logs [-f] | run [name] | scheduled [on|off]", 2)
   }
 
   if (cmd === "run") {

@@ -13,6 +13,7 @@
 // block: a directory outside `roots` is refused, a mode beyond `max_mode` is lowered to it, an
 // untrusted project is refused, and an approval nobody answers in time is a denial. The hardline
 // applies in every mode, as everywhere.
+import { clampMode, MODE_RANK } from "../permission/modes.ts"
 import { within } from "../within.ts"
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync, statSync } from "node:fs"
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path"
@@ -183,10 +184,7 @@ export function effortOf(v: unknown): Level | undefined {
   return isLevel(v) ? v : undefined
 }
 
-const MODE_RANK: Record<Mode, number> = { auto: 0, edit: 1, manual: 2, plan: 3 }
-export function clampMode(wanted: Mode, max: Mode): Mode {
-  return MODE_RANK[wanted] < MODE_RANK[max] ? max : wanted
-}
+export { clampMode }
 
 export function underRoots(dir: string, roots: string[]): boolean {
   // Symlinks followed (realPath), so a link inside a root that points out of it is outside.

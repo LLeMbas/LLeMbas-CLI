@@ -15,7 +15,7 @@
           "type": {
             "type": "string",
             "const": "webui",
-            "description": "A LLeMbas instance: its models, their settings, its voice and its web search."
+            "description": "A LLeMbas server: its models, their settings, its voice and its web search."
           },
           "url": {
             "type": "string",
