@@ -180,9 +180,10 @@ export async function terminalCommand(args: string[]): Promise<number> {
   const hold = holdWindow(window)
   if ("taken" in hold) return err(fillPrompt(S.texts.taken, { window, pid: String(hold.taken) })), S.exit.taken
   process.once("exit", () => hold.release())
+  // A context that is refused does not keep the display from starting (spec 3.15.0): it starts and
+  // says so, as /terminal-context in a running one does.
   const shown = values["terminal-context"] !== undefined ? contextFromFlag(values["terminal-context"], env) : undefined
-  if (shown && "refused" in shown) return hold.release(), err(shown.refused), S.exit.usage
   await (await import("../lembas/webui.ts")).refreshWebui({ timeoutMs: 3000 })
   const { runSurface } = await import("../tui/terminal_surface.tsx")
-  return runSurface({ cwd: process.cwd(), window, terminal: env, ...(pane !== undefined ? { pane } : {}), ...(values.model ? { model: values.model } : {}), ...(mode ? { mode } : {}), ...(values.new ? { fresh: true } : {}), ...(shown ? { terminalContext: shown.context } : {}) }, hold)
+  return runSurface({ cwd: process.cwd(), window, terminal: env, ...(pane !== undefined ? { pane } : {}), ...(values.model ? { model: values.model } : {}), ...(mode ? { mode } : {}), ...(values.new ? { fresh: true } : {}), ...(shown && "context" in shown ? { terminalContext: shown.context } : {}), ...(shown && "refused" in shown ? { contextRefused: shown.refused } : {}) }, hold)
 }

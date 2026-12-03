@@ -6,7 +6,7 @@ import { openUnder } from "../src/acp/agent.ts"
 import { alwaysPatterns, alwaysRules, toRules, evaluate, judgeNewRule, ruleAction, DEFAULT_RULES, type PermissionRequest, type Rule } from "../src/permission/evaluate.ts"
 import { terminalEnv } from "../src/terminal/env.ts"
 import { contextPercent, plainValue, stateOf, userVar } from "../src/terminal/uservars.ts"
-import { chip, judgeFile, parseContext, terminalBlock, TerminalContextError } from "../src/terminal/context.ts"
+import { chip, emptyContext, judgeFile, parseContext, terminalBlock, TerminalContextError } from "../src/terminal/context.ts"
 import { readArgv, readLines, readResult, sendArgv, typedCommand } from "../src/terminal/pane.ts"
 import { recentCommands, shellPrompt, suggestion, typedLine, type Shell } from "../src/terminal/complete.ts"
 import { SurfaceInput, surfaceMode, type Expecting } from "../src/terminal/input.ts"
@@ -106,7 +106,7 @@ export const AREAS: Record<string, (c: Case) => unknown> = {
         return dir
       }
       try {
-        return { open: judgeFile(c.path as string, { cwd: c.cwd as string, roots: c.roots as string[], facts: { real, stat: (p) => files[p], uid: c.uid as number } }) }
+        return { open: judgeFile(c.path as string, { cwd: c.cwd as string, roots: c.roots as string[], own: (c.own ?? []) as string[], facts: { real, stat: (p) => files[p], uid: c.uid as number } }) }
       } catch (e) {
         if (e instanceof TerminalContextError) return { refused: e.reason }
         throw e
@@ -115,7 +115,7 @@ export const AREAS: Record<string, (c: Case) => unknown> = {
     if (c.kind === "context") {
       try {
         const ctx = parseContext("raw" in c ? (c.raw as string) : JSON.stringify(c.file), (c.limits ?? {}) as Record<string, number>)
-        return { block: terminalBlock(ctx, c.root as string, c.home as string), chip: chip(ctx) }
+        return { block: emptyContext(ctx) ? null : terminalBlock(ctx, c.root as string, c.home as string), chip: chip(ctx) }
       } catch (e) {
         if (e instanceof TerminalContextError) return { refused: e.reason, message: e.message }
         throw e

@@ -142,6 +142,16 @@ page *Harness-parity* in LLeMbas CLI's wiki.
   `external_directory` rule for each such path as well, for the session only and never saved to
   a project. **Both implementations**: before, "always" on a file outside the project left the
   next identical call asked.
+- **Device files open regular files only** (`acp.md`, `_lembas/fs/read`): a named pipe, a device
+  or a socket is refused `not_a_file` without being opened — opening a pipe waited for a writer
+  and stopped the service. **Both implementations** (the server's file manager reads its own
+  files the same way).
+- **A terminal context is removed only once it reads as one, and never from the CLI's own
+  directories** (`acp.md`, *Terminal context*; `loop.json` `terminal.context.refusals.own`,
+  the other refusals now say the file is left where it is; `conformance/terminal.json` `kind:
+  file` takes `own`). **A context with no command and no screen is valid**, nothing attached
+  (`texts.chip_empty`; `refusals.empty` is gone). **`lembas terminal` starts with a refused
+  context** and says so. The CLI's alone.
 - **One answer to "inside a directory"** (`conformance/paths.json`, `op: within`): by whole names;
   a child named `..cache` is a child.
 - Conformance: every case of `conformance/terminal.json` is in the new names; cases of `env`,

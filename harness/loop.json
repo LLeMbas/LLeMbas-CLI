@@ -1212,6 +1212,7 @@
         "seen_one": "(1 command you have already seen left out)",
         "yours": "[You ran this with terminal_run: its output is in that call's result.]",
         "chip_nothing": "terminal context: nothing new in the terminal since the last question",
+        "chip_empty": "terminal context: nothing to add — the terminal sent no command and no screen",
         "chip_new": "terminal context: {{what}}{{pane}}, new since the last question"
       },
       "refusals": {
@@ -1223,12 +1224,12 @@
         "not_file": "terminal context: {{path}} is not a regular file — not read, and left where it is",
         "not_yours": "terminal context: {{path}} belongs to somebody else — not read, and left where it is",
         "writable": "terminal context: others may write to {{path}} — not read, and left where it is",
-        "too_large": "terminal context: the file is larger than {{max}} KiB — not used",
-        "not_json": "terminal context: the file is not JSON — not used",
-        "not_object": "terminal context: the file does not hold a context — not used",
-        "version": "terminal context: the file is version {{version}} of the format, and this LLeMbas CLI reads versions {{known}} — update the older of the terminal and the CLI",
-        "no_version": "terminal context: the file names no version of the format (this LLeMbas CLI reads versions {{known}}) — not used",
-        "empty": "terminal context: the file holds no command and no screen — nothing to attach"
+        "too_large": "terminal context: the file is larger than {{max}} KiB — not used, and left where it is",
+        "not_json": "terminal context: the file is not JSON — not used, and left where it is",
+        "not_object": "terminal context: the file does not hold a context — not used, and left where it is",
+        "version": "terminal context: the file is version {{version}} of the format, and this LLeMbas CLI reads versions {{known}} — not used, and left where it is; update the older of the terminal and the CLI",
+        "no_version": "terminal context: the file names no version of the format (this LLeMbas CLI reads versions {{known}}) — not used, and left where it is",
+        "own": "terminal context: {{path}} is one of LLeMbas CLI's own files — not read, and left where it is"
       },
       "versions": [
         1,

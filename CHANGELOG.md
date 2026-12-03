@@ -64,6 +64,14 @@ All notable changes to LLeMbas CLI. The format follows
 - **`get.sh` refuses a signed release list that does not name its version**, as the updater
   does: an older release's signed files could be served under a newer tag and its binary run
   before the mismatch was noticed. Both now follow one rule, tested against the same cases.
+- **A named pipe in an allowed folder can no longer stop the service.** Asking the web file
+  manager to open one made the service wait for a writer — every session and the link with it.
+  Only regular files are opened now; anything else is refused as not a file.
+- **`--terminal-context` and `/terminal-context` no longer delete what they refuse.** A file was
+  removed once read, whatever it held, and the accepted folders took in the CLI's own data —
+  a wrong path could delete the session database. A file is now removed only once it has read as
+  a terminal context; one that does not is left where it is, and the CLI's own folders are
+  refused outright.
 - A folder whose name begins with two dots (`..cache`) inside an allowed folder is inside it.
 - **The force-push floor reads the push.** It refused any forced push with "main" somewhere in
   it (`feature/main-menu`) and missed deleting the branch (`git push origin :main`,

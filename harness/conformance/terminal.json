@@ -604,6 +604,90 @@
       }
     },
     {
+      "about": "Spec 3.15.0: inside an allowed directory but one of the CLI's own — its session database: refused, not read and not removed.",
+      "path": "/home/user/.local/share/lembas/sessions.db",
+      "files": {
+        "/home/user/.local/share/lembas/sessions.db": {
+          "kind": "file",
+          "uid": 1000,
+          "mode": 33152
+        }
+      },
+      "kind": "file",
+      "cwd": "/home/user/project",
+      "roots": [
+        "/run/user/1000",
+        "/tmp",
+        "/home/user/.local/state",
+        "/home/user/.local/share"
+      ],
+      "own": [
+        "/home/user/.config/lembas",
+        "/home/user/.local/share/lembas",
+        "/home/user/.local/state/lembas"
+      ],
+      "uid": 1000,
+      "expect": {
+        "refused": "own"
+      }
+    },
+    {
+      "about": "Its state directory too.",
+      "path": "/home/user/.local/state/lembas/update.json",
+      "files": {
+        "/home/user/.local/state/lembas/update.json": {
+          "kind": "file",
+          "uid": 1000,
+          "mode": 33152
+        }
+      },
+      "kind": "file",
+      "cwd": "/home/user/project",
+      "roots": [
+        "/run/user/1000",
+        "/tmp",
+        "/home/user/.local/state",
+        "/home/user/.local/share"
+      ],
+      "own": [
+        "/home/user/.config/lembas",
+        "/home/user/.local/share/lembas",
+        "/home/user/.local/state/lembas"
+      ],
+      "uid": 1000,
+      "expect": {
+        "refused": "own"
+      }
+    },
+    {
+      "about": "The terminal's own directory beside it is not the CLI's: read.",
+      "path": "/home/user/.local/state/llembas-term/ctx-3.json",
+      "files": {
+        "/home/user/.local/state/llembas-term/ctx-3.json": {
+          "kind": "file",
+          "uid": 1000,
+          "mode": 33152
+        }
+      },
+      "kind": "file",
+      "cwd": "/home/user/project",
+      "roots": [
+        "/run/user/1000",
+        "/tmp",
+        "/home/user/.local/state",
+        "/home/user/.local/share"
+      ],
+      "own": [
+        "/home/user/.config/lembas",
+        "/home/user/.local/share/lembas",
+        "/home/user/.local/state/lembas"
+      ],
+      "uid": 1000,
+      "expect": {
+        "open": "/home/user/.local/state/llembas-term/ctx-3.json"
+      }
+    },
+    {
       "about": "Everything said: one block, each line in its place; the chip names the commands and the pane.",
       "file": {
         "version": 1,
@@ -763,7 +847,7 @@
       "home": "/home/user",
       "expect": {
         "refused": "no_version",
-        "message": "terminal context: the file names no version of the format (this LLeMbas CLI reads versions 1 and 2) — not used"
+        "message": "terminal context: the file names no version of the format (this LLeMbas CLI reads versions 1 and 2) — not used, and left where it is"
       }
     },
     {
@@ -782,7 +866,7 @@
       "home": "/home/user",
       "expect": {
         "refused": "version",
-        "message": "terminal context: the file is version \"1\" of the format, and this LLeMbas CLI reads versions 1 and 2 — update the older of the terminal and the CLI"
+        "message": "terminal context: the file is version \"1\" of the format, and this LLeMbas CLI reads versions 1 and 2 — not used, and left where it is; update the older of the terminal and the CLI"
       }
     },
     {
@@ -793,7 +877,7 @@
       "home": "/home/user",
       "expect": {
         "refused": "not_json",
-        "message": "terminal context: the file is not JSON — not used"
+        "message": "terminal context: the file is not JSON — not used, and left where it is"
       }
     },
     {
@@ -804,11 +888,11 @@
       "home": "/home/user",
       "expect": {
         "refused": "not_object",
-        "message": "terminal context: the file does not hold a context — not used"
+        "message": "terminal context: the file does not hold a context — not used, and left where it is"
       }
     },
     {
-      "about": "Nothing to attach: no block with a command, no screen.",
+      "about": "Spec 3.15.0: no block with a command and no screen is a valid context with nothing in it — accepted, nothing attached.",
       "file": {
         "version": 1,
         "pane": 7,
@@ -828,8 +912,8 @@
       "root": "/home/user/project",
       "home": "/home/user",
       "expect": {
-        "refused": "empty",
-        "message": "terminal context: the file holds no command and no screen — nothing to attach"
+        "block": null,
+        "chip": "terminal context: nothing to add — the terminal sent no command and no screen"
       }
     },
     {
@@ -3062,7 +3146,7 @@
       },
       "expect": {
         "refused": "version",
-        "message": "terminal context: the file is version 3 of the format, and this LLeMbas CLI reads versions 1 and 2 — update the older of the terminal and the CLI"
+        "message": "terminal context: the file is version 3 of the format, and this LLeMbas CLI reads versions 1 and 2 — not used, and left where it is; update the older of the terminal and the CLI"
       }
     },
     {

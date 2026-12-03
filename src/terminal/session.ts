@@ -1,7 +1,7 @@
 // A session's side of a LLeMbas terminal (harness/acp.md, *A terminal as the client*): the
 // context the person sent that still waits for their next message, and the pane they showed —
 // the one pane terminal_run and terminal_read act on.
-import { chip, parseContext, takeFile, terminalBlock, TerminalContextError, type TerminalContext } from "./context.ts"
+import { chip, emptyContext, takeContext, terminalBlock, TerminalContextError, type TerminalContext } from "./context.ts"
 import { LOOP } from "../harness.ts"
 import { namesOf, type TerminalEnv } from "./env.ts"
 import { increment, typedByAgent, type Seen } from "./increment.ts"
@@ -38,15 +38,18 @@ export class TerminalSession {
     private root: string,
   ) {}
 
-  /** Read a context file (once; it is removed), keep it for the next message, and answer the
-   *  transcript's line. Throws TerminalContextError with the sentence when it is not used. */
+  /** Read a context file (once; removed once it read as a context), keep it for the next message,
+   *  and answer the transcript's line. Throws TerminalContextError with the sentence when it is
+   *  not used. */
   receive(path: string, o: { cwd?: string; next?: boolean } = {}): string {
-    const context = parseContext(takeFile(path, { cwd: o.cwd }))
+    const context = takeContext(path, { cwd: o.cwd })
     return this.accept(context, o)
   }
 
   /** A context already read (the command line read it before the session existed). */
   accept(context: TerminalContext, o: { next?: boolean } = {}): string {
+    // No command and no screen: a valid context with nothing in it (spec 3.15.0). Nothing waits.
+    if (emptyContext(context)) return chip(context)
     if (context.pane !== undefined) this.shown = { pane: context.pane, ...(context.cwd ? { cwd: context.cwd } : {}) }
     else if (context.cwd && this.shown) this.shown = { ...this.shown, cwd: context.cwd }
     if (this.seen) {
@@ -184,7 +187,7 @@ export class TerminalSession {
 export function contextFromFlag(path: string, env: TerminalEnv | undefined, cwd = process.cwd()): { context: TerminalContext } | { refused: string } {
   if (!env) return { refused: LOOP.terminal.context.refusals.not_terminal }
   try {
-    return { context: parseContext(takeFile(path, { cwd })) }
+    return { context: takeContext(path, { cwd }) }
   } catch (e) {
     if (e instanceof TerminalContextError) return { refused: e.message }
     throw e

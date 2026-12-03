@@ -107,6 +107,21 @@ test("stat and read: a file's size, time and hash; a large file in parts", async
   expect((await refusal(c.request("_lembas/fs/read", { path: "a.txt" }))).reason).toBe("invalid")
 })
 
+test("a named pipe under a root is refused as not a file, and never opened (it would wait for a writer)", async () => {
+  const pipe = join(root, "pipe")
+  expect(Bun.spawnSync(["mkfifo", pipe]).exitCode).toBe(0)
+  const { c } = await link()
+  expect((await refusal(c.request("_lembas/fs/read", { path: pipe }))).reason).toBe("not_a_file")
+  // stat says what it is, with no hash.
+  expect(await c.request("_lembas/fs/stat", { path: pipe, hash: true })).toMatchObject({ kind: "other" })
+  expect(((await c.request("_lembas/fs/stat", { path: pipe, hash: true })) as any).hash).toBeUndefined()
+  // A device too (outside the roots it is refused anyway; the rule itself, here).
+  const { openRegular } = await import("../src/acp/files.ts")
+  expect(openRegular("/dev/null")).toBe("not_a_file")
+  expect(openRegular(pipe)).toBe("not_a_file")
+  expect(openRegular(join(root, "nope"))).toBeUndefined()
+})
+
 test("write: the base is what the client last saw — written, refused when changed, created with null", async () => {
   const { c } = await link()
   const file = join(root, "a.txt")

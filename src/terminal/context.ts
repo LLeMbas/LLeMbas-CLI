@@ -5,6 +5,7 @@
 // Everything in the file is somebody's screen: text a program printed, which may be anything.
 // It is made plain here, cut to the spec's limits, and told to the model as data. Nothing is
 // done because of it.
+import { ownDirs } from "../config/paths.ts"
 import { within } from "../within.ts"
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync, unlinkSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
@@ -97,7 +98,7 @@ const diskFacts = (): FileFacts => ({
 
 /** Whether the file may be read (and then removed) — or the refusal, which leaves it where it is
  *  (`kind: file`). Answers the path to open: the real directory and the file's own name. */
-export function judgeFile(path: string, o: { cwd: string; roots: string[]; facts?: FileFacts }): string {
+export function judgeFile(path: string, o: { cwd: string; roots: string[]; own?: string[]; facts?: FileFacts }): string {
   const facts = o.facts ?? diskFacts()
   const said = path.trim()
   if (!said) throw new TerminalContextError("no_path")
@@ -107,6 +108,9 @@ export function judgeFile(path: string, o: { cwd: string; roots: string[]; facts
   const at = join(dir, basename(abs))
   const roots = o.roots.map((r) => facts.real(r)).filter((r): r is string => r !== undefined && r !== "/")
   if (!roots.some((r) => inside(dir, r))) throw new TerminalContextError("outside", { path: abs })
+  // Never one of the CLI's own files (its sessions, its sign-in), which lie inside those roots.
+  const own = (o.own ?? []).flatMap((d) => [d, facts.real(d)]).filter((d): d is string => d !== undefined && d !== "/")
+  if (own.some((d) => inside(at, d) || inside(abs, d))) throw new TerminalContextError("own", { path: abs })
   const st = facts.stat(at)
   if (!st) throw new TerminalContextError("missing", { path: abs })
   if (st.kind === "link") throw new TerminalContextError("symlink", { path: abs })
@@ -116,19 +120,17 @@ export function judgeFile(path: string, o: { cwd: string; roots: string[]; facts
   return at
 }
 
-/** Read the file once and remove it: its text, or the refusal. A path that may not be read is
- *  left where it is; one that was opened is removed whatever it held. */
-export function takeFile(path: string, o: { cwd?: string; roots?: string[] } = {}): string {
-  const at = judgeFile(path, { cwd: o.cwd ?? process.cwd(), roots: o.roots ?? contextRoots() })
+/** Read the file once: its text, and the path it was read at — or the refusal. Nothing is
+ *  removed here: `takeContext` removes a file only once it has read as a context. */
+export function readContextFile(path: string, o: { cwd?: string; roots?: string[]; own?: string[] } = {}): { text: string; at: string } {
+  const at = judgeFile(path, { cwd: o.cwd ?? process.cwd(), roots: o.roots ?? contextRoots(), own: o.own ?? ownDirs() })
   let fd: number
   try {
-    // Not through a link put there since it was looked at.
-    fd = openSync(at, constants.O_RDONLY | constants.O_NOFOLLOW)
+    // Not through a link put there since it was looked at, and not waiting on a pipe.
+    fd = openSync(at, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
   } catch {
     throw new TerminalContextError("missing", { path: at })
   }
-  let text: string
-  let tooLarge = false
   try {
     // The file opened is the file judged: a regular one of the person's own.
     const s = fstatSync(fd)
@@ -142,18 +144,27 @@ export function takeFile(path: string, o: { cwd?: string; roots?: string[] } = {
       n += got
       if (n >= buf.length) break
     }
-    tooLarge = n > C.max_bytes
-    text = buf.subarray(0, n).toString("utf8")
+    if (n > C.max_bytes) throw new TerminalContextError("too_large", { max: String(C.max_bytes / 1024) })
+    return { text: buf.subarray(0, n).toString("utf8"), at }
   } finally {
     closeSync(fd)
   }
-  // Read once: what a screen showed does not stay on disk.
+}
+
+/** Read the file, check it is a context, and only then remove it (spec 3.15.0): what a screen
+ *  showed does not stay on disk, and a file that is not a context — a wrong path, somebody's own
+ *  file — is never deleted. Throws TerminalContextError with the sentence otherwise. */
+export function takeContext(path: string, o: { cwd?: string; roots?: string[]; own?: string[] } = {}): TerminalContext {
+  const { text, at } = readContextFile(path, o)
+  const context = parseContext(text)
   try {
     unlinkSync(at)
   } catch {}
-  if (tooLarge) throw new TerminalContextError("too_large", { max: String(C.max_bytes / 1024) })
-  return text
+  return context
 }
+
+/** A context that names no command and no screen: valid, and nothing to add. */
+export const emptyContext = (c: TerminalContext) => !c.blocks.length && !c.screen
 
 // ── what the file says ──────────────────────────────────────────────────────────────────────
 
@@ -229,7 +240,6 @@ export function parseContext(text: string, limits: Partial<Pick<typeof C, "block
   const dropped = Math.max(0, blocks.length - L.blocks_max)
   const screenText = typeof f.screen === "string" ? plainText(f.screen) : ""
   const screen = screenText ? tail(screenText, L.screen_max_lines, L.screen_max_chars).text : ""
-  if (!blocks.length && !screen) throw new TerminalContextError("empty")
   // A host is said only by version 2 (a file of version 1 that names one is as it always was).
   const v2 = f.version === 2
   return {
@@ -289,6 +299,7 @@ export function chip(c: TerminalContext, o: { next?: boolean; replaced?: boolean
   const n = c.blocks.length
   const parts = [n === 1 ? TX.chip_command : n > 1 ? fillPrompt(TX.chip_commands, { count: String(n) }) : "", c.screen ? TX.chip_screen : ""].filter(Boolean)
   if (c.increment && !parts.length) return TX.chip_nothing
+  if (!parts.length) return TX.chip_empty
   const said = fillPrompt(c.increment && !c.increment.first ? TX.chip_new : TX.chip, { what: parts.join(TX.chip_and), pane: c.pane !== undefined ? fillPrompt(TX.chip_pane, { pane: String(c.pane) }) : "" })
   return said + (o.next ? TX.chip_next : "") + (o.replaced ? TX.chip_replaced : "")
 }

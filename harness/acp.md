@@ -1278,8 +1278,11 @@ terminal does not know; `output` the end of what the command printed. `screen` i
 visible screen, for a terminal that has no command blocks to offer or a person who chose the
 screen.
 
-**The CLI reads the file once and removes it** — whatever it then makes of the content — so what
-a screen showed does not stay on disk. Before it opens it (`kind: file`):
+**The CLI reads the file once, and removes it once it has read as a context** — the format's
+`version` known, the rest whatever it holds — so what a screen showed does not stay on disk. A
+file that does not read as one (too large, not JSON, another version) is not used **and left
+where it is**: a wrong path is never a way to delete a file (spec 3.15.0; before, a file was
+removed whatever it held). Before it opens it (`kind: file`):
 
 - the path is made absolute (from the working directory) and must lie, with links in its
   directories followed, inside one of the person's own **runtime, temporary, state or data
@@ -1288,6 +1291,8 @@ a screen showed does not stay on disk. Before it opens it (`kind: file`):
   last because a terminal's runtime directory is there on a system without `XDG_RUNTIME_DIR`.
   A path anywhere else is refused: **not read and not removed**, so the option cannot be turned
   into a way to delete a file of the person's;
+- **nor one of the CLI's own directories** — its configuration, data and state (`own`, spec
+  3.15.0): its session database and sign-in lie inside the data and state directories above;
 - the file itself must be **a regular file, not a link**, **owned by the person**, and writable
   by nobody else. Refused otherwise, and left where it is.
 
@@ -1312,11 +1317,15 @@ byte, and removed. What was read is checked (`kind: context`):
   out of every text, then every control character but the line break and the tab; a carriage
   return ends its line like a line break; lines lose the white space at their end, and blank
   lines at the end of a text are dropped;
-- unknown fields are ignored; a file with no block and no screen left is refused as empty.
+- unknown fields are ignored. **A file with no block and no screen left is a context with
+  nothing in it** (spec 3.15.0; it was refused as empty): accepted and removed, nothing is
+  attached, and the transcript says `chip_empty`.
 
 Each refusal is one sentence (`terminal.context.refusals`). On the command line it ends the
-command with status 2 before anything is started; in a running TUI it is a warning line and the
-session goes on.
+command with status 2 before anything is started — except `lembas terminal`, the display, which
+starts all the same and shows the sentence as a warning (spec 3.15.0): a context the terminal got
+wrong never leaves it without its display. In a running TUI it is a warning line and the session
+goes on.
 
 **What is done with it.** The context is attached to the **next message the person sends** —
 the prompt of `lembas run`; in the TUI the next message that starts a turn — as **one
@@ -2154,7 +2163,7 @@ as above. A part file of an upload under way is never listed or found.
 |---|---|---|
 | `_lembas/fs/list` | `{ path?, hidden?: boolean }` | without `path`: `{ path: "", entries }`, the roots. With one: `{ path, parent, entries: Entry[], truncated? }` — directories first, then by name; names starting with a dot only with `hidden: true`; at most `files.list_max` (`truncated: true` beyond). `parent` is `""` at a root |
 | `_lembas/fs/stat` | `{ path, hash?: boolean }` | `Entry`, with `hash` (`sha256:` and the hex digest of the content) for a file when asked |
-| `_lembas/fs/read` | `{ path, offset?, length? }` | `{ path, size, mtime, offset, data: <base64>, eof, hash? }` — at most `files.chunk_max_bytes` an answer (the default `length`); `hash` when the answer is the whole file. A client reads a large file by `offset` until `eof`, and checks `size` and `mtime` stayed the same |
+| `_lembas/fs/read` | `{ path, offset?, length? }` | `{ path, size, mtime, offset, data: <base64>, eof, hash? }` — at most `files.chunk_max_bytes` an answer (the default `length`); `hash` when the answer is the whole file. A client reads a large file by `offset` until `eof`, and checks `size` and `mtime` stayed the same. Only a regular file is read: anything else — a named pipe, a device, a socket — is refused `not_a_file` without being opened (spec 3.15.0: opening a named pipe waited for a writer and stopped the device's service). The same for `hash` in `fs/stat` and for the file a `base` is checked against |
 | `_lembas/fs/write` | `{ path, data: <base64>, base?: string \| null, overwrite?: boolean, more?: boolean }`, then `{ upload, data, more? }` | the last or only part: `{ path, size, mtime, hash }`; a part with `more: true`: `{ upload, received }` |
 | `_lembas/fs/mkdir` | `{ path }` | `{ path }` — parents made; a directory already there is done |
 | `_lembas/fs/move` | `{ from, to, overwrite?: boolean }` | `{ path }` — `exists` when `to` is there and `overwrite` is not said; a directory is never overwritten |

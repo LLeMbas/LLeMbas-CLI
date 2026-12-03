@@ -78,6 +78,11 @@ export function ownFile(f: string) {
   } catch {}
 }
 
+/** The CLI's own directories: its configuration, data and state — the user's, and local mode's. */
+export function ownDirs(): string[] {
+  return [...new Set([paths.config, paths.data, paths.state, globalPaths.config, globalPaths.data, globalPaths.state])]
+}
+
 export function expandHome(p: string): string {
   if (p === "~") return homedir()
   if (p.startsWith("~/")) return join(homedir(), p.slice(2))

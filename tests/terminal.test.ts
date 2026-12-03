@@ -12,7 +12,7 @@ import { Bus, type AskReply, type Asker, type Event } from "../src/bus/index.ts"
 import { paths } from "../src/config/paths.ts"
 import { LOOP, TOOL_SPECS } from "../src/harness.ts"
 import { completeCommand } from "../src/terminal/complete.ts"
-import { contextRoots, parseContext, takeFile, TerminalContextError } from "../src/terminal/context.ts"
+import { contextRoots, readContextFile, takeContext, TerminalContextError } from "../src/terminal/context.ts"
 import { terminalCommands, receiveContext } from "../src/terminal/command.ts"
 import { TERMINAL_VARIABLES, terminalEnv, terminalNames, versionJson } from "../src/terminal/env.ts"
 import { contextFromFlag, TerminalSession } from "../src/terminal/session.ts"
@@ -68,22 +68,37 @@ const refusal = (fn: () => unknown): string => {
 
 test("a context file is read once and removed", () => {
   const f = contextFile()
-  const ctx = parseContext(takeFile(f))
+  const ctx = takeContext(f)
   expect(ctx).toMatchObject({ pane: 7, shell: "zsh", blocks: [{ command: "make test", exit: 2 }] })
   expect(existsSync(f)).toBe(false)
   // Once: the second reader finds nothing.
-  expect(refusal(() => takeFile(f))).toBe("missing")
+  expect(refusal(() => takeContext(f))).toBe("missing")
 })
 
-test("a file that is read is removed whatever it holds: a wrong version, not JSON, too large", () => {
-  for (const [content, reason] of [[{ version: 3, blocks: [{ command: "ls" }] }, "version"], ["not json", "not_json"], [{ version: 1 }, "empty"]] as const) {
+test("a file that does not read as a context is left where it is: a wrong version, not JSON, too large (spec 3.15.0)", () => {
+  for (const [content, reason] of [[{ version: 3, blocks: [{ command: "ls" }] }, "version"], ["not json", "not_json"], [{ blocks: [] }, "no_version"]] as const) {
     const f = contextFile(content)
-    expect(refusal(() => parseContext(takeFile(f)))).toBe(reason)
-    expect(existsSync(f)).toBe(false)
+    expect(refusal(() => takeContext(f))).toBe(reason)
+    expect(existsSync(f)).toBe(true)
   }
   const big = contextFile(JSON.stringify({ version: 1, screen: "x".repeat(LOOP.terminal.context.max_bytes) }))
-  expect(refusal(() => takeFile(big))).toBe("too_large")
-  expect(existsSync(big)).toBe(false)
+  expect(refusal(() => takeContext(big))).toBe("too_large")
+  expect(existsSync(big)).toBe(true)
+  // One with nothing in it is a context: taken, and removed.
+  const empty = contextFile({ version: 1 })
+  expect(takeContext(empty)).toMatchObject({ blocks: [] })
+  expect(existsSync(empty)).toBe(false)
+})
+
+test("one of the CLI's own files is refused and left where it is, though it lies in an allowed directory", () => {
+  const dataDir = tmp("lembas-tty-")
+  const own = join(dataDir, "lembas")
+  mkdirSync(own)
+  const db = join(own, "sessions.db")
+  writeFileSync(db, JSON.stringify(CONTEXT), { mode: 0o600 })
+  expect(refusal(() => takeContext(db, { roots: [dataDir], own: [own] }))).toBe("own")
+  expect(existsSync(db)).toBe(true)
+  expect(refusal(() => readContextFile(db, { roots: [dataDir], own: [own] }))).toBe("own")
 })
 
 test("a path that may not be read is refused and left where it is", () => {
@@ -91,27 +106,27 @@ test("a path that may not be read is refused and left where it is", () => {
   const real = contextFile()
   const link = join(tmp("lembas-tty-"), "link.json")
   symlinkSync(real, link)
-  expect(refusal(() => takeFile(link))).toBe("symlink")
+  expect(refusal(() => takeContext(link))).toBe("symlink")
   expect(existsSync(real)).toBe(true)
   // A directory.
-  expect(refusal(() => takeFile(tmp("lembas-tty-")))).toBe("not_file")
+  expect(refusal(() => takeContext(tmp("lembas-tty-")))).toBe("not_file")
   // Others may write to it.
   const loose = contextFile(CONTEXT, 0o666)
-  expect(refusal(() => takeFile(loose))).toBe("writable")
+  expect(refusal(() => takeContext(loose))).toBe("writable")
   expect(existsSync(loose)).toBe(true)
   // Outside the runtime, temporary, state and data directories: a file of a project.
   const project = tmp("ph-term-")
   writeFileSync(join(project, "package.json"), JSON.stringify(CONTEXT), { mode: 0o600 })
-  expect(refusal(() => takeFile("package.json", { cwd: project, roots: [join(project, "nowhere")] }))).toBe("outside")
+  expect(refusal(() => takeContext("package.json", { cwd: project, roots: [join(project, "nowhere")] }))).toBe("outside")
   expect(readFileSync(join(project, "package.json"), "utf8")).toContain("make test")
   // A directory inside an allowed one that is a link out of it: judged where it really is.
   const allowed = tmp("lembas-tty-")
   symlinkSync(project, join(allowed, "out"))
-  expect(refusal(() => takeFile(join(allowed, "out", "package.json"), { roots: [allowed] }))).toBe("outside")
+  expect(refusal(() => takeContext(join(allowed, "out", "package.json"), { roots: [allowed] }))).toBe("outside")
   expect(existsSync(join(project, "package.json"))).toBe(true)
   // No such file; no name.
-  expect(refusal(() => takeFile(join(allowed, "gone.json"), { roots: [allowed] }))).toBe("missing")
-  expect(refusal(() => takeFile(" "))).toBe("no_path")
+  expect(refusal(() => takeContext(join(allowed, "gone.json"), { roots: [allowed] }))).toBe("missing")
+  expect(refusal(() => takeContext(" "))).toBe("no_path")
 })
 
 test("the allowed directories are the person's runtime, temporary, state and data directories", () => {
@@ -584,12 +599,12 @@ test("lembas --version is unchanged; --version --json is one object; run --termi
   expect(no.status).toBe(2)
   expect(no.err).toBe(`lembas: ${LOOP.terminal.context.refusals.not_terminal}\n`)
   expect(existsSync(f)).toBe(true)
-  // In one, a file that is not a context: refused in words, and removed (it was read).
+  // In one, a file that is not a context: refused in words, and left where it is (spec 3.15.0).
   writeFileSync(f, JSON.stringify({ version: 9, blocks: [] }))
   const bad = cli(["run", "--terminal-context", f, "why did it fail?"], { [TN.version]: "1.0.0" })
   expect(bad.status).toBe(2)
   expect(bad.err).toContain("the file is version 9 of the format, and this LLeMbas CLI reads versions 1 and 2")
-  expect(existsSync(f)).toBe(false)
+  expect(existsSync(f)).toBe(true)
   // The sessions a terminal offers to resume: one array on one line, each with an id.
   const listed = cli(["sessions", "--json"], {})
   expect(listed.status).toBe(0)

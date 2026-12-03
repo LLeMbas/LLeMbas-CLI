@@ -5,12 +5,12 @@
 // read-only where the device allows plan mode only. conformance/device_files.json.
 import { projectRunsCode } from "../runs-code.ts"
 import { within } from "../within.ts"
-import { closeSync, existsSync, fstatSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, renameSync, rmSync, statSync, writeFileSync, writeSync, chmodSync } from "node:fs"
+import { closeSync, constants, existsSync, fstatSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, renameSync, rmSync, statSync, writeFileSync, writeSync, chmodSync } from "node:fs"
 import { cp, rm } from "node:fs/promises"
 import { createHash } from "node:crypto"
 import { homedir } from "node:os"
 import { basename, dirname, isAbsolute, join, resolve } from "node:path"
-import { expandHome, globalPaths, ownDir, paths } from "../config/paths.ts"
+import { expandHome, globalPaths, ownDir, ownDirs, paths } from "../config/paths.ts"
 import type { Mode } from "../config/schema.ts"
 import { LOOP } from "../harness.ts"
 import { realPath } from "../permission/evaluate.ts"
@@ -133,10 +133,7 @@ const refuse = (reason: FsReason, path: string, message?: string, extra: Record<
   throw new RpcError(INVALID_PARAMS, message ?? SENTENCES[reason]?.(path) ?? `${path}: ${reason}`, { reason, ...extra })
 }
 
-/** The CLI's own directories: its configuration, data and state — the user's, and local mode's. */
-export function ownDirs(): string[] {
-  return [...new Set([paths.config, paths.data, paths.state, globalPaths.config, globalPaths.data, globalPaths.state])]
-}
+export { ownDirs }
 
 const guarded = (p: string) => protectedPath(p) !== undefined
 
@@ -158,9 +155,34 @@ export async function hashFd(fd: number): Promise<string> {
   return `sha256:${h.digest("hex")}`
 }
 
+/** Open a regular file to read, and nothing else. A named pipe opened for reading blocks until a
+ *  writer comes — on the service's only thread, every session with it — and a device may do
+ *  anything on open: what is not a regular file is never opened, and the open does not wait
+ *  (O_NONBLOCK), so one swapped in between the look and the open is found by fstat and closed.
+ *  Undefined when there is nothing there; `not_a_file` for anything else. */
+export function openRegular(abs: string): number | undefined | "not_a_file" {
+  let st
+  try {
+    st = statSync(abs)
+  } catch {
+    return undefined
+  }
+  if (!st.isFile()) return "not_a_file"
+  let fd: number
+  try {
+    fd = openSync(abs, constants.O_RDONLY | constants.O_NONBLOCK)
+  } catch {
+    return undefined
+  }
+  if (fstatSync(fd).isFile()) return fd
+  closeSync(fd)
+  return "not_a_file"
+}
+
 /** The same for a path this process chose itself (the show tool's file). */
 export async function hashFile(abs: string): Promise<string> {
-  const fd = openSync(abs, "r")
+  const fd = openRegular(abs)
+  if (typeof fd !== "number") throw new Error(`${abs}: ${fd === undefined ? "no such file" : "not a regular file"}`)
   try {
     return await hashFd(fd)
   } finally {
@@ -422,7 +444,9 @@ export class DeviceFiles {
     const e = this.entry(abs)
     if (p?.hash !== true || e.kind !== "file") return e
     // Opened in the same breath as it was judged: the hash is of that file.
-    const fd = openSync(abs, "r")
+    const fd = openRegular(abs)
+    if (fd === undefined) return refuse("missing", said)
+    if (fd === "not_a_file") return refuse("not_a_file", said)
     try {
       return { ...e, hash: await hashFd(fd) }
     } finally {
@@ -433,15 +457,11 @@ export class DeviceFiles {
   read(p: any) {
     const said = String(p?.path ?? "")
     const abs = this.judge("read", p?.path)
-    let fd: number
-    try {
-      fd = openSync(abs, "r")
-    } catch {
-      return refuse("missing", said)
-    }
+    const fd = openRegular(abs)
+    if (fd === undefined) return refuse("missing", said)
+    if (fd === "not_a_file") return refuse("not_a_file", said)
     try {
       const st = fstatSync(fd)
-      if (!st.isFile()) return refuse("not_a_file", said)
       const offset = Number.isInteger(p?.offset) && p.offset > 0 ? (p.offset as number) : 0
       const length = Math.max(0, Math.min(F.chunk_max_bytes, Number.isInteger(p?.length) && p.length >= 0 ? (p.length as number) : F.chunk_max_bytes))
       const buf = Buffer.alloc(Math.max(0, Math.min(length, st.size - offset)))
@@ -463,14 +483,10 @@ export class DeviceFiles {
 
   /** The hash of the file at `abs` now, or null when there is none. */
   private async current(abs: string): Promise<string | null> {
-    let fd: number
+    const fd = openRegular(abs)
+    if (typeof fd !== "number") return null
     try {
-      fd = openSync(abs, "r")
-    } catch {
-      return null
-    }
-    try {
-      return fstatSync(fd).isFile() ? await hashFd(fd) : null
+      return await hashFd(fd)
     } finally {
       closeSync(fd)
     }

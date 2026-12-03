@@ -47,6 +47,8 @@ export interface SurfaceOptions {
   fresh?: boolean
   terminal: TerminalEnv
   terminalContext?: TerminalContext
+  /** The sentence a context named on the command line was refused with: said, and the display runs. */
+  contextRefused?: string
   store?: Store | false
   /** false: the conversation is named from its first question only (tests). */
   modelTitles?: false
@@ -83,6 +85,7 @@ export function openSurface(o: SurfaceOptions, view: View, bus: Bus): { app: App
   } else if (o.model && app.store && app.engine.sessionId) app.store.setMeta(app.engine.sessionId, MODEL_META, app.engine.model.ref)
   if (app.engine.sessionId) setWindowSession(o.window, app.engine.sessionId)
   if (o.terminalContext && app.terminal) view.info(app.terminal.accept(o.terminalContext, { next: true }))
+  if (o.contextRefused) view.info(o.contextRefused, "warn")
   return { app, resumed: existing !== undefined }
 }
 
