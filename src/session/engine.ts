@@ -8,7 +8,7 @@ import { isAbsolute, relative } from "node:path"
 import type { Asker, AttachmentInfo, Bus } from "../bus/index.ts"
 import type { Mode } from "../config/schema.ts"
 import type { Level } from "../provider/effort.ts"
-import { evaluate, judgeNewRule, ruleAction, shadowsDeny, type Context as PermContext, type PermissionRequest, type Rule } from "../permission/evaluate.ts"
+import { alwaysRules, evaluate, judgeNewRule, ruleAction, shadowsDeny, type Context as PermContext, type PermissionRequest, type Rule } from "../permission/evaluate.ts"
 import { ProviderError, type Client, type ImagePart, type Message, type ResolvedModel, type ToolCallPart, type Usage } from "../provider/types.ts"
 import type { Plan } from "../plan/plan.ts"
 import { LOOP } from "../harness.ts"
@@ -1381,13 +1381,18 @@ export class Engine {
         edited = line
       }
       if (reply.kind === "session" || reply.kind === "project") {
-        for (const pattern of decision.always) {
-          // Learned: an approval never overrides a deny somebody wrote (see evaluate).
-          const rule: Rule = { permission: request.permission, pattern, action: "allow", learned: true }
+        // Learned: an approval never overrides a deny somebody wrote (see evaluate). A path outside
+        // the project gets its external_directory rule too, for this session only (rules.md §3).
+        for (const { rule, save } of alwaysRules(request, decision)) {
           this.sessionRules.push(rule)
           // Written to the project, it would come back as an ordinary rule and win over such a
           // deny by coming last; it stays for this session only instead.
-          if (reply.kind === "project" && !shadowsDeny(rule, this.o.perm.rules)) this.o.persistRule?.({ permission: rule.permission, pattern, action: "allow" })
+          // A project file that cannot be written (a link, read-only) keeps the rule for the session:
+          // the approved call still runs.
+          if (reply.kind === "project" && save && !shadowsDeny(rule, this.o.perm.rules))
+            try {
+              this.o.persistRule?.({ permission: rule.permission, pattern: rule.pattern, action: "allow" })
+            } catch {}
         }
       }
     }

@@ -58,6 +58,21 @@ export interface Decision {
   reason: string
   /** Suggested "always allow" patterns for this request. */
   always: string[]
+  /** The paths outside the project that the call is asked about (`external_directory`): an
+   *  "always" answer makes a rule for each of them too (rules.md §3), or it would change nothing. */
+  outside?: string[]
+}
+
+/** The rules an "always" answer to `d` makes (permission/rules.md §3, spec 3.15.0): one per
+ *  offered pattern under the call's permission, and one `external_directory` rule per path outside
+ *  the project the call was asked about. `save`: whether it may be written to a project's
+ *  configuration — never for a path outside the project (a machine's paths are not the project's). */
+export function alwaysRules(req: Pick<PermissionRequest, "permission">, d: Decision): { rule: Rule; save: boolean }[] {
+  const made = d.always.map((pattern) => ({ rule: { permission: req.permission, pattern, action: "allow" as const, learned: true }, save: true }))
+  // Without a rule of its permission, an outside path stays asked whatever was remembered for the call.
+  if (!made.length) return []
+  for (const pattern of d.outside ?? []) made.push({ rule: { permission: "external_directory", pattern, action: "allow" as const, learned: true }, save: false })
+  return made
 }
 
 // The rules every session starts from: the harness spec's (harness/permission/defaults.json).
@@ -364,7 +379,7 @@ function evaluateRules(req: PermissionRequest, ctx: Context): Decision {
 function withExternal(ruled: Action, ext: Action, external: string[], always: string[]): Decision {
   const action = strictest(ruled, ext)
   const reason = action === "allow" ? "allowed by rules" : ext !== "allow" ? `outside the project: ${external.join(", ")}` : "needs approval"
-  return { action, reason, always }
+  return { action, reason, always, ...(action === "ask" && ext === "ask" && always.length ? { outside: external } : {}) }
 }
 
 /** Commands that run another command, or can: approving one with `*` would approve anything. */

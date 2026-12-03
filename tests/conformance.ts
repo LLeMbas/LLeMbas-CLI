@@ -3,7 +3,7 @@
 // this with each case's `expect`; `bun run harness record` fills in an `expect` a new case lacks.
 import { within } from "../src/within.ts"
 import { openUnder } from "../src/acp/agent.ts"
-import { alwaysPatterns, toRules, evaluate, judgeNewRule, ruleAction, DEFAULT_RULES, type PermissionRequest, type Rule } from "../src/permission/evaluate.ts"
+import { alwaysPatterns, alwaysRules, toRules, evaluate, judgeNewRule, ruleAction, DEFAULT_RULES, type PermissionRequest, type Rule } from "../src/permission/evaluate.ts"
 import { terminalEnv } from "../src/terminal/env.ts"
 import { contextPercent, plainValue, stateOf, userVar } from "../src/terminal/uservars.ts"
 import { chip, judgeFile, parseContext, terminalBlock, TerminalContextError } from "../src/terminal/context.ts"
@@ -401,6 +401,17 @@ export const AREAS: Record<string, (c: Case) => unknown> = {
     if (c.set) {
       const j = judgeNewRule(c.set as Rule, written, [...written, ...made])
       return j.result === "made" ? { result: "made", still: j.still.map(bare) } : j.result === "refused" ? { result: "refused", by: bare(j.by) } : { result: "unchanged" }
+    }
+    if (c.call) {
+      // A file tool's call, answered "always" (rules.md §3): what it makes, and the call again.
+      const k = c.call as { permission: string; class: PermissionRequest["class"]; path: string; mode: Mode }
+      const pattern = k.path.startsWith("/project/") ? k.path.slice("/project/".length) : k.path
+      const req: PermissionRequest = { permission: k.permission, class: k.class, patterns: [pattern], paths: [k.path] }
+      const ctx = { mode: k.mode, hardline: BUILTIN_HARDLINE, root: "/project", planDir: "/project/.agent/plans", projectDir: "/project/.agent" }
+      const first = evaluate(req, { ...ctx, rules: [...written, ...made] })
+      const answer = first.action === "ask" && c.answer === "always" ? alwaysRules(req, first) : []
+      const then = evaluate(req, { ...ctx, rules: [...written, ...made, ...answer.map((a) => a.rule)] })
+      return { first: first.action, made: answer.map((a) => ({ permission: a.rule.permission, pattern: a.rule.pattern, save: a.save })), then: then.action }
     }
     const q = c.request as { permission: string; pattern: string }
     return ruleAction(q.permission, q.pattern, [...written, ...made]) ?? null

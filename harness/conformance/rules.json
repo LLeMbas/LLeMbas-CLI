@@ -1,5 +1,5 @@
 {
-  "about": "Which permission rule decides (permission/rules.md, spec 3.8.0; rule 2's set-aside 3.9.0). The rules by layer: `defaults` true — permission/defaults.json as the `default` layer; `user` and `project` — a configuration's permission map (a key's value an action, or a map of pattern → action, read in the order written); `made` — rules made during the session, in order, each `by` an `always` answer or a `menu`. With `request` (`permission`, `pattern`: what one call asks for): expect the action that decides, or null where no rule matches. With `set` (a rule a person makes now, by a menu): expect `result` — `unchanged` (the action is already in force), `refused` with the rule in its way as `by`, or `made` with `still`, the stricter narrower rules that still apply, in the order read. The same answers for a rule typed into a file as for one a menu wrote. LLeMbas: security/permission rules; CLI: src/permission/evaluate.ts. Spec 3.15.0: a user-only permission (defaults.json `user_only`) is decided by the defaults and the user layer alone.",
+  "about": "Which permission rule decides (permission/rules.md, spec 3.8.0; rule 2's set-aside 3.9.0). The rules by layer: `defaults` true — permission/defaults.json as the `default` layer; `user` and `project` — a configuration's permission map (a key's value an action, or a map of pattern → action, read in the order written); `made` — rules made during the session, in order, each `by` an `always` answer or a `menu`. With `request` (`permission`, `pattern`: what one call asks for): expect the action that decides, or null where no rule matches. With `set` (a rule a person makes now, by a menu): expect `result` — `unchanged` (the action is already in force), `refused` with the rule in its way as `by`, or `made` with `still`, the stricter narrower rules that still apply, in the order read. The same answers for a rule typed into a file as for one a menu wrote. LLeMbas: security/permission rules; CLI: src/permission/evaluate.ts. Spec 3.15.0: a user-only permission (defaults.json `user_only`) is decided by the defaults and the user layer alone. With `call` (spec 3.15.0; a file tool's call in `mode`, the project root /project, `path` absolute) and `answer: always`: expect `first` (the action before), `made` (the rules the answer makes, each with `save`) and `then` (the same call after).",
   "cases": [
     {
       "about": "The defaults alone: a file is read, a .env asks.",
@@ -762,6 +762,76 @@
         "pattern": "get mode"
       },
       "expect": "allow"
+    },
+    {
+      "about": "Always on a file outside the project makes the outside path's rule too, never saved to the project; the same call is then allowed.",
+      "defaults": true,
+      "call": {
+        "permission": "read",
+        "class": "read",
+        "path": "/srv/notes/todo.txt",
+        "mode": "manual"
+      },
+      "answer": "always",
+      "expect": {
+        "first": "ask",
+        "made": [
+          {
+            "permission": "read",
+            "pattern": "/srv/notes/todo.txt",
+            "save": true
+          },
+          {
+            "permission": "external_directory",
+            "pattern": "/srv/notes/todo.txt",
+            "save": false
+          }
+        ],
+        "then": "allow"
+      }
+    },
+    {
+      "about": "Inside the project only the call's own rule.",
+      "defaults": true,
+      "call": {
+        "permission": "read",
+        "class": "read",
+        "path": "/project/.env",
+        "mode": "manual"
+      },
+      "answer": "always",
+      "expect": {
+        "first": "ask",
+        "made": [
+          {
+            "permission": "read",
+            "pattern": ".env",
+            "save": true
+          }
+        ],
+        "then": "allow"
+      }
+    },
+    {
+      "about": "A written deny of the outside path still holds: nothing is asked, nothing made.",
+      "defaults": true,
+      "user": {
+        "external_directory": {
+          "/srv/*": "deny"
+        }
+      },
+      "call": {
+        "permission": "read",
+        "class": "read",
+        "path": "/srv/notes/todo.txt",
+        "mode": "manual"
+      },
+      "answer": "always",
+      "expect": {
+        "first": "deny",
+        "made": [],
+        "then": "deny"
+      }
     }
   ]
 }

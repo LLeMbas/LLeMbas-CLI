@@ -84,6 +84,12 @@ When a person makes a rule — an "always" answer, or one set in a menu:
   trusted project's configuration) — saved as a `project` rule. Because §2 treats `made` and
   `project` alike, the session it was made in and the next start from the saved file decide
   every call the same way.
+- **An "always" answer makes what the card asked about** (spec 3.15.0). A call asked about
+  because it reaches outside the project (`external_directory`) is remembered with an
+  `external_directory` rule for each such path besides the rule for the call's own permission —
+  the latter alone left the next identical call asked. That path rule is made for the session
+  and never saved to a project's file: a machine's paths are not the project's. Where the card
+  offers no "always", none is made.
 - The person is told what it did: where it holds, whether it was saved, and **which stricter
   rules still apply** — every rule of the `default`, `user` or `project` layer that is narrower
   than the new rule and stricter than it. (A rule set aside for every call it could decide is

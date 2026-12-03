@@ -137,6 +137,11 @@ page *Harness-parity* in LLeMbas CLI's wiki.
   `remote.files_that_run_code` off, `_lembas/fs/*` wrote `.lembas/config.yaml` and its commands.
   The CLI's edit mode reads the same list (one definition). **Both implementations; the key was
   renamed**, so a reader of `project_dir` must read `project_dirs`.
+- **"Always" makes what the card asked about** (`permission/rules.md` §3; `conformance/rules.json`
+  `call`): a call asked about because it reaches outside the project is remembered with an
+  `external_directory` rule for each such path as well, for the session only and never saved to
+  a project. **Both implementations**: before, "always" on a file outside the project left the
+  next identical call asked.
 - **One answer to "inside a directory"** (`conformance/paths.json`, `op: within`): by whole names;
   a child named `..cache` is a child.
 - Conformance: every case of `conformance/terminal.json` is in the new names; cases of `env`,

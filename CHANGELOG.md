@@ -93,6 +93,11 @@ All notable changes to LLeMbas CLI. The format follows
   and `/decide` said "/trust creates it", and it did not — and says `/reload` loads the
   project's config (it said to restart).
 - A command that could not be started says why instead of "stopped (SIGTERM)".
+- **"Always" on a file outside the project now holds.** It remembered the file for its tool but
+  not that the file may be reached outside the project, so the next identical call asked again.
+  The outside path is now remembered too, for the session only — it is never written into the
+  project's configuration. "Always in this project" no longer fails the approved call when the
+  project's configuration cannot be written; the rule then holds for the session.
 - **The updater never moves to a new major version by itself.** The newest release of the
   version's own major is installed; a later major (which may need a newer LLeMbas server) is
   named — in `lembas update` and once an hour at most in the TUI — and installed only when you
