@@ -1166,6 +1166,140 @@
       "expect": {
         "refused": "changed"
       }
+    },
+    {
+      "about": "Spec 3.15.0: the project's agent directory by its other name, .lembas — its config names MCP servers to run.",
+      "kind": "path",
+      "roots": [
+        "/home/user"
+      ],
+      "home": "/home/user",
+      "own": [
+        "/home/user/.config/lembas"
+      ],
+      "protected": [
+        "/home/user/.ssh"
+      ],
+      "enabled": true,
+      "max_mode": "auto",
+      "links": {},
+      "op": "write",
+      "path": "/home/user/work/app/.lembas/config.yaml",
+      "expect": {
+        "refused": "runs_code"
+      }
+    },
+    {
+      "kind": "path",
+      "roots": [
+        "/home/user"
+      ],
+      "home": "/home/user",
+      "own": [
+        "/home/user/.config/lembas"
+      ],
+      "protected": [
+        "/home/user/.ssh"
+      ],
+      "enabled": true,
+      "max_mode": "auto",
+      "links": {},
+      "op": "write",
+      "path": "/home/user/work/app/.lembas/commands/deploy.md",
+      "expect": {
+        "refused": "runs_code"
+      }
+    },
+    {
+      "kind": "path",
+      "roots": [
+        "/home/user"
+      ],
+      "home": "/home/user",
+      "own": [
+        "/home/user/.config/lembas"
+      ],
+      "protected": [
+        "/home/user/.ssh"
+      ],
+      "enabled": true,
+      "max_mode": "auto",
+      "links": {},
+      "op": "remove",
+      "path": "/home/user/work/app/.lembas",
+      "expect": {
+        "refused": "runs_code"
+      }
+    },
+    {
+      "about": "Its documents are documents.",
+      "kind": "path",
+      "roots": [
+        "/home/user"
+      ],
+      "home": "/home/user",
+      "own": [
+        "/home/user/.config/lembas"
+      ],
+      "protected": [
+        "/home/user/.ssh"
+      ],
+      "enabled": true,
+      "max_mode": "auto",
+      "links": {},
+      "op": "write",
+      "path": "/home/user/work/app/.lembas/plans/next.md",
+      "expect": {
+        "ok": true,
+        "real": "/home/user/work/app/.lembas/plans/next.md"
+      }
+    },
+    {
+      "about": "Read, as any file.",
+      "kind": "path",
+      "roots": [
+        "/home/user"
+      ],
+      "home": "/home/user",
+      "own": [
+        "/home/user/.config/lembas"
+      ],
+      "protected": [
+        "/home/user/.ssh"
+      ],
+      "enabled": true,
+      "max_mode": "auto",
+      "links": {},
+      "op": "read",
+      "path": "/home/user/work/app/.lembas/config.yaml",
+      "expect": {
+        "ok": true,
+        "real": "/home/user/work/app/.lembas/config.yaml"
+      }
+    },
+    {
+      "about": "With the device's setting on they are changed like any file.",
+      "kind": "path",
+      "roots": [
+        "/home/user"
+      ],
+      "home": "/home/user",
+      "own": [
+        "/home/user/.config/lembas"
+      ],
+      "protected": [
+        "/home/user/.ssh"
+      ],
+      "enabled": true,
+      "max_mode": "auto",
+      "links": {},
+      "op": "write",
+      "path": "/home/user/work/app/.lembas/config.yaml",
+      "files_that_run_code": true,
+      "expect": {
+        "ok": true,
+        "real": "/home/user/work/app/.lembas/config.yaml"
+      }
     }
   ]
 }

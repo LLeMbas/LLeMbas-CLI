@@ -48,6 +48,14 @@ All notable changes to LLeMbas CLI. The format follows
 - **Over the link, only sessions the web UI was shown or that lie in the allowed folders can be
   listed, asked about or renamed.** A list of the whole machine's sessions, the plan and jobs of
   any session by its id, and a rename of any session were answered, with remote work off too.
+- **A project cannot open the settings tool by a rule that merely matches its name.** Only a
+  project rule keyed exactly `settings` was ignored; a trusted project's `sett*` or a rule for
+  every tool let the model change your settings without asking. Only your own configuration
+  decides that tool now.
+- **The web file manager treats `.lembas/` like `.agent/`.** Where `.agent` is somebody else's
+  directory the project's agent directory is `.lembas`, and with `remote files-that-run-code`
+  off the web could still write its config (MCP servers), commands, agents and skills. Edit mode
+  and the file manager now read one list of the files that run code.
 - A folder whose name begins with two dots (`..cache`) inside an allowed folder is inside it.
 - **The force-push floor reads the push.** It refused any forced push with "main" somewhere in
   it (`feature/main-menu`) and missed deleting the branch (`git push origin :main`,

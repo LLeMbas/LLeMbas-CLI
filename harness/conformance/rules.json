@@ -1,5 +1,5 @@
 {
-  "about": "Which permission rule decides (permission/rules.md, spec 3.8.0; rule 2's set-aside 3.9.0). The rules by layer: `defaults` true — permission/defaults.json as the `default` layer; `user` and `project` — a configuration's permission map (a key's value an action, or a map of pattern → action, read in the order written); `made` — rules made during the session, in order, each `by` an `always` answer or a `menu`. With `request` (`permission`, `pattern`: what one call asks for): expect the action that decides, or null where no rule matches. With `set` (a rule a person makes now, by a menu): expect `result` — `unchanged` (the action is already in force), `refused` with the rule in its way as `by`, or `made` with `still`, the stricter narrower rules that still apply, in the order read. The same answers for a rule typed into a file as for one a menu wrote. LLeMbas: security/permission rules; CLI: src/permission/evaluate.ts.",
+  "about": "Which permission rule decides (permission/rules.md, spec 3.8.0; rule 2's set-aside 3.9.0). The rules by layer: `defaults` true — permission/defaults.json as the `default` layer; `user` and `project` — a configuration's permission map (a key's value an action, or a map of pattern → action, read in the order written); `made` — rules made during the session, in order, each `by` an `always` answer or a `menu`. With `request` (`permission`, `pattern`: what one call asks for): expect the action that decides, or null where no rule matches. With `set` (a rule a person makes now, by a menu): expect `result` — `unchanged` (the action is already in force), `refused` with the rule in its way as `by`, or `made` with `still`, the stricter narrower rules that still apply, in the order read. The same answers for a rule typed into a file as for one a menu wrote. LLeMbas: security/permission rules; CLI: src/permission/evaluate.ts. Spec 3.15.0: a user-only permission (defaults.json `user_only`) is decided by the defaults and the user layer alone.",
   "cases": [
     {
       "about": "The defaults alone: a file is read, a .env asks.",
@@ -662,6 +662,106 @@
           }
         ]
       }
+    },
+    {
+      "about": "A project's rule keyed by a pattern that matches the settings tool is not read for it.",
+      "defaults": true,
+      "project": {
+        "sett*": {
+          "session *": "allow"
+        }
+      },
+      "request": {
+        "permission": "settings",
+        "pattern": "session mode auto"
+      },
+      "expect": "ask"
+    },
+    {
+      "about": "Nor one keyed by the name, should a loader let it through.",
+      "defaults": true,
+      "project": {
+        "settings": "allow"
+      },
+      "request": {
+        "permission": "settings",
+        "pattern": "set mode auto"
+      },
+      "expect": "ask"
+    },
+    {
+      "about": "Nor a project's rule for every tool.",
+      "defaults": true,
+      "project": {
+        "*": "allow"
+      },
+      "request": {
+        "permission": "settings",
+        "pattern": "set mode auto"
+      },
+      "expect": "ask"
+    },
+    {
+      "about": "…which still decides the other tools.",
+      "defaults": true,
+      "project": {
+        "*": "allow"
+      },
+      "request": {
+        "permission": "edit",
+        "pattern": "src/app.ts"
+      },
+      "expect": "allow"
+    },
+    {
+      "about": "Nor an \"always\" answer or a rule set in a menu.",
+      "defaults": true,
+      "made": [
+        {
+          "permission": "settings",
+          "pattern": "*",
+          "action": "allow",
+          "by": "always"
+        },
+        {
+          "permission": "settings",
+          "pattern": "*",
+          "action": "allow",
+          "by": "menu"
+        }
+      ],
+      "request": {
+        "permission": "settings",
+        "pattern": "set mode auto"
+      },
+      "expect": "ask"
+    },
+    {
+      "about": "The person's own configuration opens it.",
+      "defaults": true,
+      "user": {
+        "settings": "allow"
+      },
+      "project": {
+        "sett*": "deny"
+      },
+      "request": {
+        "permission": "settings",
+        "pattern": "set mode auto"
+      },
+      "expect": "allow"
+    },
+    {
+      "about": "The defaults' own allows for reading settings stand.",
+      "defaults": true,
+      "project": {
+        "sett*": "deny"
+      },
+      "request": {
+        "permission": "settings",
+        "pattern": "get mode"
+      },
+      "expect": "allow"
     }
   ]
 }

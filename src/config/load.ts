@@ -1,3 +1,4 @@
+import { match as wildcardMatch } from "../permission/wildcard.ts"
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { isScalar, parse, parseDocument } from "yaml"
@@ -235,9 +236,13 @@ export function loadConfig(opts: { projectConfigDir?: string; trusted?: boolean 
       for (const at of placeholders) warnings.push(`${projectFile}: ${at} uses {env:} or {file:}, which only the global config may; ignored`)
       files.push(projectFile)
       // The settings tool's gate is global-only (settings_tool); a project rule for it would open it.
-      if (project.permission && "settings" in project.permission) {
-        delete project.permission.settings
-        warnings.push(`${projectFile}: permission.settings is honoured only in the global config (settings_tool); ignored`)
+      // By any key that names it: `settings`, or a pattern that matches the name (`sett*`). A key
+      // that takes in every tool (`*`) stays, and is simply not read for this one
+      // (permission/evaluate.ts, defaults.json `user_only`).
+      for (const key of Object.keys(project.permission ?? {})) {
+        if (key === "*" || !wildcardMatch("settings", key)) continue
+        delete project.permission![key]
+        warnings.push(`${projectFile}: permission.${key} names the settings tool, whose rules are honoured only in the global config (settings_tool); ignored`)
       }
       if (project.permission) permissions.push(project.permission), permissionSources.push("project")
       // A project may make the starting mode stricter than the user's, never looser.

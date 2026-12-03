@@ -1,5 +1,6 @@
 // Permission evaluation: rules (OpenCode's shape — last match wins), modes (LLeMbas CLI's four),
 // and the hardline floor (Hermes) underneath everything.
+import { projectRunsCode } from "../runs-code.ts"
 import { within } from "../within.ts"
 import { lstatSync, readlinkSync, realpathSync } from "node:fs"
 import { homedir } from "node:os"
@@ -62,6 +63,8 @@ export interface Decision {
 // The rules every session starts from: the harness spec's (harness/permission/defaults.json).
 // A key the spec still writes under a former name (defaults.json says `todo`) is read as the key
 // it is now, as a user's config is.
+const USER_ONLY = new Set<string>(DEFAULTS.user_only)
+
 export const DEFAULT_RULES = renamePermissionKeys(DEFAULTS.rules) as PermissionConfig
 
 export function toRules(config: PermissionConfig, source?: Rule["source"]): Rule[] {
@@ -108,7 +111,11 @@ export function ruleAction(permission: string, pattern: string, rules: Rule[]): 
  *  answer (their config's last matching rule, of any breadth); and, for an "always" answer, a
  *  written deny. A candidate from the defaults or the person's own config decides as it is. */
 function lookupRule(permission: string, pattern: string, rules: Rule[]): Rule | undefined {
-  const matches = (r: Rule) => match(permission, r.permission) && match(pattern, r.pattern)
+  // A user-only permission (defaults.json `user_only`: the settings tool) is decided by the
+  // defaults and the person's own config alone: no project's rule and none made in a session is
+  // read for it, by whatever key it matches (`sett*`, `*`).
+  const own = USER_ONLY.has(permission)
+  const matches = (r: Rule) => !(own && (r.source === "project" || r.learned || r.source === undefined)) && match(permission, r.permission) && match(pattern, r.pattern)
   const hit = rules.findLast(matches)
   if (!hit || !(hit.source === "project" || hit.learned)) return hit
   // A narrower rule that a later one narrows again is set aside (spec 3.9.0): `read *.env.*: ask`
@@ -116,8 +123,8 @@ function lookupRule(permission: string, pattern: string, rules: Rule[]): Rule | 
   const narrower = rules.filter((r) => r !== hit && !r.learned && matches(r) && narrowerThan(r, hit))
   // …or writes again: the same permission and pattern, later, is the rule as it stands now.
   const floors: Rule[] = narrower.filter((r, i) => !narrower.slice(i + 1).some((later) => narrowerThan(later, r) || (later.permission === r.permission && later.pattern === r.pattern)))
-  const own = rules.findLast((r) => r.source === "global" && !r.learned && matches(r))
-  if (own) floors.push(own)
+  const mine = rules.findLast((r) => r.source === "global" && !r.learned && matches(r))
+  if (mine) floors.push(mine)
   if (hit.learned) {
     const written = rules.findLast((r) => !r.learned && matches(r))
     if (written?.action === "deny") floors.push(written)
@@ -202,10 +209,7 @@ export function realPath(p: string, depth = 0): string {
 /** Files edit mode does not change unasked: git's own (config and hooks run programs) and the
  *  project's config, agents, commands and skills (they change what LLeMbas CLI itself does). */
 function guardedEdit(p: string, projectDir?: string): boolean {
-  if (p.split("/").includes(".git")) return true
-  if (!projectDir || !inside(p, projectDir)) return false
-  const rel = relative(projectDir, p)
-  return rel.endsWith("config.yaml") || /^(agents|commands|skills)(\/|$)/.test(rel)
+  return projectRunsCode(p, projectDir)
 }
 
 export function evaluate(req: PermissionRequest, ctx: Context): Decision {

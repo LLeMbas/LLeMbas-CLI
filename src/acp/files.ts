@@ -3,6 +3,7 @@
 // What bounds them is this device: only inside `remote.roots` with remote work on; a path judged
 // where it really is, symlinks followed first; never the CLI's own files, never a protected path;
 // read-only where the device allows plan mode only. conformance/device_files.json.
+import { projectRunsCode } from "../runs-code.ts"
 import { within } from "../within.ts"
 import { closeSync, existsSync, fstatSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, renameSync, rmSync, statSync, writeFileSync, writeSync, chmodSync } from "node:fs"
 import { cp, rm } from "node:fs/promises"
@@ -77,14 +78,7 @@ export function judgePath(o: Judging): { ok: true; real: string } | { refused: F
  *  device's user. `_lembas/fs/*` reads them and never changes them: a path that is one, is under
  *  one, or — for the project's and the home's — holds one. */
 export function runsCode(p: string, home: string, R: typeof F.runs_code = F.runs_code): boolean {
-  const parts = p.split("/")
-  if (parts.some((x) => R.segments.includes(x))) return true
-  const at = parts.lastIndexOf(R.project_dir)
-  if (at >= 0) {
-    const rest = parts.slice(at + 1)
-    // The directory itself (moved or copied into place it brings all of them), or one of its names.
-    if (!rest.length || R.project.includes(rest[0]!)) return true
-  }
+  if (projectRunsCode(p, undefined, R)) return true
   return R.home.some((h) => {
     const g = join(home, h)
     return inside(p, g) || (p !== home && inside(g, p) && inside(p, home))

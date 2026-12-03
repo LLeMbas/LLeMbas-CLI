@@ -21,6 +21,11 @@ anything), and `allow`, `ask` or `deny`. Every rule has a **layer**, by where it
 
 Within a layer, rules are read in the order they are written.
 
+**User-only permissions** (spec 3.15.0; `defaults.json` `user_only`: `settings`). For a call of
+one of these, only the `default` and `user` layers are read. A `project` or `made` rule is not
+read for it by any key — its name, a pattern that matches its name (`sett*`), or `*`. A loader
+that drops such a key from a project's file says so; the rule holds without the loader.
+
 ## 2. The rule that decides
 
 For a call's permission and what it asks for, among the rules that match both:

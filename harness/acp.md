@@ -2132,7 +2132,7 @@ Which paths they are is data, in one place — `loop.json` `files.runs_code`:
 | Key | What it names |
 |---|---|
 | `segments` (`.git`) | any path with a directory of that name in it: git's own directory and all in it. A repository as a whole is a folder like any other |
-| `project_dir` (`.agent`) and `project` (`config.yaml`, `agents`, `commands`, `skills`) | those names under a project's agent directory — its rules, its MCP servers, its commands, agents and skills — and the directory itself, which moved or copied into place would bring them all. Its other files (plans, notes) are documents |
+| `project_dirs` (`.agent`, `.lembas`) and `project` (`config.yaml`, `agents`, `commands`, `skills`) | those names under a project's agent directory — whichever of the names it goes by (spec 3.15.0: `.lembas` was not among them) — its rules, its MCP servers, its commands, agents and skills — and the directory itself, which moved or copied into place would bring them all. Its other files (plans, notes) are documents |
 | `home` | those paths under the home directory of the device's user: the shells' start-up files, the session's and git's own configuration, autostart entries. Also a folder that holds one |
 
 Judged on the path given and on where it really is, like everything else. The list cannot be

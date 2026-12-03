@@ -126,6 +126,17 @@ page *Harness-parity* in LLeMbas CLI's wiki.
   client was never shown and that lie outside the roots are out of reach of `sessions/list`,
   `session/status` and `session/title`. The device's alone; the server sees refusals it did not
   see before, and `_lembas/terminal/exit` may carry `code: null` with a `reason`.
+- **The settings tool is the person's alone** (`permission/rules.md` §1, `defaults.json`
+  `user_only`; `conformance/rules.json`): for a call of a user-only permission only the
+  `default` and `user` layers are read. A project's key that matches it — `settings`, `sett*`,
+  `*` — and a rule made in the session are not read for it. **Both implementations**: before,
+  a trusted project's `sett*: {"session *": allow}` opened it.
+- **Files that run code: both names of the project's directory** (`loop.json`
+  `files.runs_code.project_dirs`, was `project_dir`; `acp.md`, *Files that run code*;
+  `conformance/device_files.json`): `.lembas` as well as `.agent`. With
+  `remote.files_that_run_code` off, `_lembas/fs/*` wrote `.lembas/config.yaml` and its commands.
+  The CLI's edit mode reads the same list (one definition). **Both implementations; the key was
+  renamed**, so a reader of `project_dir` must read `project_dirs`.
 - **One answer to "inside a directory"** (`conformance/paths.json`, `op: within`): by whole names;
   a child named `..cache` is a child.
 - Conformance: every case of `conformance/terminal.json` is in the new names; cases of `env`,

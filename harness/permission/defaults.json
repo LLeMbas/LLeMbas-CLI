@@ -1,5 +1,9 @@
 {
   "about": "The rules every session starts from, before the user's own. Keys are permission keys (a tool's access), values an action or a map of pattern → action; for a pattern the last matching rule wins, across patterns the strictest. Permission keys are tool names, except `plan`, which covers plan_write and plan_update together (the former `todo` key is read as `plan`).",
+  "user_only": [
+    "settings"
+  ],
+  "user_only_about": "Spec 3.15.0 (rules.md §2): permissions whose rules are read from the `default` and `user` layers only. A rule of the `project` or `made` layer is not read for a call of one of them, whatever its key — `settings`, `sett*` or `*` — so a project cannot open the tool that changes the person's settings by a key that merely matches it.",
   "rules": {
     "*": "ask",
     "read": {

@@ -315,7 +315,7 @@ export const LOOP: {
     search_max: number
     upload_max_bytes: number
     indexes_max: number
-    runs_code: { segments: string[]; project_dir: string; project: string[]; home: string[] }
+    runs_code: { segments: string[]; project_dirs: string[]; project: string[]; home: string[] }
     show: { text_max_bytes: number; media_max_bytes: number; media_wait_seconds: number }
   }
   /** A terminal as the client (spec 3.12.0, harness/acp.md): the environment, the user vars, the

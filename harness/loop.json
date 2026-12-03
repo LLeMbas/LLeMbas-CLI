@@ -1038,7 +1038,7 @@
     }
   },
   "files": {
-    "about": "Spec 3.11.0 (acp.md, *Device files* and `_lembas/show`): the most one answer or one part carries, decoded; entries a listing names; uploads open on a link, the most one may carry in all, and how long one waits for its next part; the folders whose names a device keeps listed for a search; content matches a search answers. `show`: the most a text file and a file that is not text may be to be shown, and how long the client has to fetch one. conformance/device_files.json, show.json. `runs_code` (acp.md, *Files that run code*): what `_lembas/fs/*` reads, and writes, moves, copies onto, makes or deletes only on a device whose `remote.files_that_run_code` is on (off by default) — `segments`: a path with a directory of that name anywhere in it; `project`: those names under a project's `.agent` directory, and that directory itself; `home`: those paths under the home directory of the device's user. A path that is one of them, is under one, or (for `project` and `home`) holds one, is refused with the reason `runs_code` while the setting is off.",
+    "about": "Spec 3.11.0 (acp.md, *Device files* and `_lembas/show`): the most one answer or one part carries, decoded; entries a listing names; uploads open on a link, the most one may carry in all, and how long one waits for its next part; the folders whose names a device keeps listed for a search; content matches a search answers. `show`: the most a text file and a file that is not text may be to be shown, and how long the client has to fetch one. conformance/device_files.json, show.json. `runs_code` (acp.md, *Files that run code*): what `_lembas/fs/*` reads, and writes, moves, copies onto, makes or deletes only on a device whose `remote.files_that_run_code` is on (off by default) — `segments`: a path with a directory of that name anywhere in it; `project`: those names under a project's agent directory — a directory named one of `project_dirs` (`.agent`, or `.lembas` where `.agent` is somebody else's; spec 3.15.0) — and that directory itself; `home`: those paths under the home directory of the device's user. A path that is one of them, is under one, or (for `project` and `home`) holds one, is refused with the reason `runs_code` while the setting is off.",
     "chunk_max_bytes": 1048576,
     "list_max": 2000,
     "uploads_max": 4,
@@ -1055,7 +1055,10 @@
       "segments": [
         ".git"
       ],
-      "project_dir": ".agent",
+      "project_dirs": [
+        ".agent",
+        ".lembas"
+      ],
       "project": [
         "config.yaml",
         "agents",
