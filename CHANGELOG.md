@@ -6,6 +6,8 @@ All notable changes to LLeMbas CLI. The format follows
 
 ## Unreleased
 
+## [2.0.0-beta.22] — 2026-12-04
+
 ### Changed
 
 - **A new look for the conversation.** The prompt is a shaded block with a bar in the prompt's
