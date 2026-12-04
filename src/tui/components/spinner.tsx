@@ -70,7 +70,7 @@ export function Spinner() {
     return "waiting for the model"
   }
   return (
-    <box paddingLeft={1} height={1}>
+    <box paddingLeft={2} height={1}>
       <text wrapMode="none" truncate>
         <span style={{ fg: theme().colors.accent }}>{pick(sp().frames, 1)} </span>
         <span style={{ fg: theme().colors.muted }}>{what()}{view.state.now ? " · " : "… "}</span>
@@ -91,7 +91,7 @@ export function Queued() {
   return (
     <For each={view.state.queued.texts}>
       {(text) => (
-        <box paddingLeft={1} height={1}>
+        <box paddingLeft={2} height={1}>
           <text wrapMode="none" truncate>
             <span style={{ fg: theme().colors.accent }}>↳ queued </span>
             <span style={{ fg: theme().colors.text }}>{text.split("\n")[0]}</span>

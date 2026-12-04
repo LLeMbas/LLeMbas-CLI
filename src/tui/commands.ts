@@ -95,8 +95,8 @@ const HELP_KEYS = [
   "esc stop the model · ctrl+g continue (after a stop, or to keep going) · ctrl+c clear, twice to quit · ctrl+d (empty box) quit",
   "/jobs background jobs: enter opens one (a subagent: esc back, type to message it), k stops it · ctrl+b moves the running command to the background",
   "shift+tab cycle mode (manual → edit → plan) · ctrl+r show reasoning · ctrl+o expand tool output",
-  "alt+d the display (beside the conversation; on a narrow terminal in its place) · alt+↑/↓ its tab (live/files/changes/bash/images) · alt+←/→ entry · alt+pgup/pgdn scroll it · click a tab, wheel over it",
-  "alt+t transcript full ↔ compact (compact: a round of tool calls is one line, the detail in the display)",
+  "alt+d (or a click on the view chip at the status bar's end) the display (beside the conversation; on a narrow terminal in its place) · alt+↑/↓ its tab (live/files/changes/bash/images) · alt+←/→ entry · alt+pgup/pgdn scroll it · click a tab, wheel over it",
+  "alt+t transcript full ↔ compact (a round of tool calls is one line in both; full adds each change's diff, compact leaves it to the display)",
   "pgup/pgdn scroll half a screen · ctrl+↑/↓ three lines · the mouse wheel · ↑ in an empty box takes back a message waiting to go in",
 ]
 
@@ -221,7 +221,7 @@ export const COMMANDS: Command[] = [
   {
     name: "transcript",
     args: "[auto|full|compact]",
-    description: "the conversation in full, or compact (a round of tool calls as one line) — auto: compact beside the display",
+    description: "the conversation in full (each change's diff under its round) or compact (the diffs in the display) — auto: compact beside the display",
     run(c, arg) {
       if (!c.setTranscript) return c.view.info("the transcript cannot be switched here", "warn")
       const a = arg.trim().toLowerCase()

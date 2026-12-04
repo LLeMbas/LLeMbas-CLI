@@ -162,8 +162,9 @@ export function Root(p: { app: Runtime; view: View; theme: Theme; onQuit: () => 
       if (!bottom) {
         const top = box.content.getChildren().find((r) => r.id.startsWith("row-") && r.height > 0 && r.y + r.height > box.viewport.y)
         const id = top?.id.slice(4)
-        // A call inside a round is found again as its round, and a round as its first call.
-        if (id) target = toCompact ? (rowIdOf(groupRounds(view.state.items, { showReasoning: view.state.showReasoning })).get(id) ?? id) : id
+        // Both transcripts draw the same rows (a round's id is its first call's): the row is found
+        // again by its id, a call folded into a round as its round.
+        if (id) target = rowIdOf(groupRounds(view.state.items, { showReasoning: view.state.showReasoning })).get(id) ?? id
       }
     }
     setCompact(toCompact)
@@ -873,6 +874,8 @@ export function Root(p: { app: Runtime; view: View; theme: Theme; onQuit: () => 
                 mcp={() => (rev(), mcpWord(app.mcp.servers.values()))}
                 short={() => placement().left < STATUS_FULL_WIDTH}
                 hint={() => (placement().mode === "tucked" ? "alt+d display" : "")}
+                view={() => ({ display: showDisplays(), transcript: compact() ? "compact" : "full" })}
+                onView={() => flash(toggleDisplay())}
               />
             </box>
           </box>

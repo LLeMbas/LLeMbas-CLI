@@ -41,7 +41,7 @@ test("a long paste shows as a placeholder; the text itself is sent, and the tran
   expect(await t.until("Read it.")).toBe(true)
   expect(sent()).toContain("look: first line\\nsecond line\\nthird line\\nfourth line thanks")
   expect(sent()).not.toContain("[Pasted text")
-  expect(t.frame()).toContain("┃ look: [Pasted text 4 lines] thanks")
+  expect(t.frame()).toContain("▎ look: [Pasted text 4 lines] thanks")
   expect(a.plainText).toBe("")
 })
 
@@ -209,7 +209,7 @@ test("a pasted path to an image is [Image N], numbered after the highest in the 
   expect(a.plainText).toBe("[Image 2] [Image 3] ")
   t.input.pressEnter()
   expect(await t.until("Seen.")).toBe(true)
-  expect(t.frame()).toContain("┃ [Image 2] [Image 3]")
+  expect(t.frame()).toContain("▎ [Image 2] [Image 3]")
   expect(sent()).toContain(`@${two} @${one.replace(/ /g, "\\\\ ")}`)
   expect(t.frame()).toContain("attached")
 })
@@ -451,7 +451,7 @@ test("a session whose first prompt is a paste is titled by its words, and the pr
   t.input.pressEnter()
   expect(await t.until("ok")).toBe(true)
   await t.settle(200)
-  expect(t.frame()).toContain("┃ [Pasted text 4 lines]")
+  expect(t.frame()).toContain("▎ [Pasted text 4 lines]")
   expect(prompts[0]!.text).toBe(pasted)
   const title = t.app.store!.session(t.app.engine.sessionId!)!.title
   expect(title).toStartWith("Please review this function carefully")

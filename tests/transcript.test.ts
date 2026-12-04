@@ -1,7 +1,7 @@
-// The compact transcript's grouping (src/tui/transcript.ts): a pure view over the items.
+// The transcript's grouping (src/tui/transcript.ts): a pure view over the items.
 import { expect, test } from "bun:test"
 import type { Item } from "../src/tui/state.ts"
-import { groupRounds, patchStats, roundLine, roundTrouble, rowIdOf, summarize, type Round } from "../src/tui/transcript.ts"
+import { changeWords, groupRounds, liveCall, patchStats, roundLine, roundTrouble, rowIdOf, summarize, type Round } from "../src/tui/transcript.ts"
 
 const tool = (id: string, name: string, o: Partial<Extract<Item, { kind: "tool" }>> = {}): Item => ({ kind: "tool", id, name, args: {}, status: "done", ...o })
 const text = (id: string): Item => ({ kind: "assistant", id, text: "words", streaming: false })
@@ -17,8 +17,10 @@ test("the calls between two pieces of text are one round; text, a prompt, a noti
   expect(JSON.stringify(items)).toBe(before)
 })
 
-test("a finished thought between two calls is folded into the round; one before it, after it, or still streaming is a row", () => {
-  expect(shape([thought("r0"), tool("t1", "read"), thought("r1"), tool("t2", "bash"), thought("r2"), text("a1")])).toEqual(["r0", "[t1,t2|r1]", "r2", "a1"])
+test("a finished thought before a call is folded into its round; one after the last call, or still streaming, is a row", () => {
+  expect(shape([thought("r0"), tool("t1", "read"), thought("r1"), tool("t2", "bash"), thought("r2"), text("a1")])).toEqual(["[t1,t2|r0,r1]", "r2", "a1"])
+  // Text between ends the round: a thought after it opens the next.
+  expect(shape([tool("t1", "read"), text("a1"), thought("r1"), tool("t2", "bash")])).toEqual(["[t1]", "a1", "[t2|r1]"])
   // Thinking now: the round ends where the thought begins, and the thought shows.
   expect(shape([tool("t1", "read"), thought("r1", true)])).toEqual(["[t1]", "r1"])
   // Opened with ctrl+r, every thought is a row of its own.
@@ -41,7 +43,7 @@ const DIFF = "--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1,1 +1,2 @@\n-old\n+new\n+more
 
 test("a round's line: the count, the kinds in order with ×n, the time together", () => {
   const s = summarize(round([tool("1", "read", { ms: 400 }), tool("2", "bash", { ms: 9000 }), tool("3", "read", { ms: 100 }), tool("4", "edit", { ms: 2500, diff: DIFF, title: "src/a.ts" }), tool("5", "read", { ms: 0 }), tool("6", "bash", { ms: 1000 }), tool("7", "edit", { ms: 1000, diff: DIFF, title: "src/b.ts" })]))
-  expect(roundLine(s)).toBe("7 tools · read ×3 · bash ×2 · edit ×2 · 14.0s")
+  expect(roundLine(s)).toBe("7 tools · read ×3 · bash ×2 · edit ×2 · +4 −2 in 2 files · 14.0s")
   expect(s.changes).toEqual([
     { id: "4", path: "src/a.ts", added: 2, removed: 1 },
     { id: "7", path: "src/b.ts", added: 2, removed: 1 },
@@ -74,6 +76,24 @@ test("the line fits the columns it is given: the count and the time stay, the ki
   expect(roundLine(s, 20)).toBe("5 tools · … · 14.0s")
   expect(roundLine(s, 16)).toBe("5 tools · 14.0s")
   for (let width = 16; width <= 80; width++) expect(Bun.stringWidth(roundLine(s, width))).toBeLessThanOrEqual(width)
+})
+
+test("a running round's line follows the call running now, and a subagent's own step", () => {
+  const r = round([tool("1", "read", { title: "a.ts" }), tool("2", "bash", { title: "bun test", status: "running" }), tool("3", "grep", { title: "x" })])
+  expect(liveCall(r)).toEqual({ name: "bash", title: "bun test" })
+  // Between two calls (none running): the newest.
+  expect(liveCall(round([tool("1", "read", { title: "a.ts" }), tool("2", "grep", { title: "x" })]))).toEqual({ name: "grep", title: "x" })
+  const sub = tool("1", "task", { title: "find the bug", status: "running", children: [{ name: "read", title: "src/a.ts" }] as never })
+  expect(liveCall(round([sub]))).toEqual({ name: "task", title: "find the bug", child: "read src/a.ts" })
+  expect(liveCall(round([]))).toBeUndefined()
+})
+
+test("a round's changes together: +added −removed, the files counted when more than one", () => {
+  expect(changeWords(summarize(round([tool("1", "read")])))).toBe("")
+  expect(changeWords(summarize(round([tool("1", "edit", { diff: DIFF, title: "src/a.ts" })])))).toBe("+2 −1")
+  expect(changeWords(summarize(round([tool("1", "edit", { diff: DIFF, title: "a" }), tool("2", "edit", { diff: DIFF, title: "b" })])))).toBe("+4 −2 in 2 files")
+  // A change that failed changed nothing.
+  expect(changeWords(summarize(round([tool("1", "edit", { diff: DIFF, status: "error" })])))).toBe("")
 })
 
 test("a multi-file patch as stat lines", () => {

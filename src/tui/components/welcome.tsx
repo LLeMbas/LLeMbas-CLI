@@ -10,17 +10,19 @@ export function Welcome() {
   const c = () => theme().colors
   return (
     <box border borderStyle="rounded" borderColor={c().border} flexDirection="column" paddingLeft={1} paddingRight={1} marginTop={1} flexShrink={0}>
-      <text fg={c().title} attributes={TextAttributes.BOLD}>
-        {theme().branding.agentName} <span style={{ fg: c().dim, attributes: 0 }}>{VERSION}</span>
+      <text fg={c().title} attributes={TextAttributes.BOLD} wrapMode="none" truncate>
+        {theme().branding.responseMark} {theme().branding.agentName}
+        <span style={{ fg: c().dim, attributes: 0 }}>{`  ${VERSION}`}</span>
       </text>
+      {/* The labels in one column: known widths, so the values line up whatever they say. */}
       <text fg={c().text} wrapMode="none" truncate>
-        <span style={{ fg: c().label }}>model </span>
+        <span style={{ fg: c().dim }}>{"model    "}</span>
         {app.engine.model.ref}
       </text>
       <text fg={c().text} wrapMode="none" truncate>
-        <span style={{ fg: c().label }}>project </span>
+        <span style={{ fg: c().dim }}>{"project  "}</span>
         {app.project.root}
-        <span style={{ fg: c().dim }}>{app.project.gitRoot ? " (git)" : " (no git)"}</span>
+        <span style={{ fg: c().dim }}>{app.project.gitRoot ? " · git" : " · no git"}</span>
       </text>
       <Show when={!app.trusted}>
         <text fg={c().warn} wrapMode="word">

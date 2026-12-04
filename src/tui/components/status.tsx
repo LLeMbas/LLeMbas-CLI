@@ -1,4 +1,5 @@
 import { basename } from "node:path"
+import { TextAttributes } from "@opentui/core"
 import { Show } from "solid-js"
 import { isLocal } from "../../config/paths.ts"
 import { useTui } from "../context.ts"
@@ -40,13 +41,25 @@ export function contextWords(state: { usage?: { input: number; output: number; e
  *  keeps what must stay in sight (the jobs, how full the context is, `local`) and leaves the rest
  *  to the pane's header and the welcome box. `hint`: a word of the display's (a narrow terminal:
  *  that there is one, and the key that opens it). */
-export function StatusBar(p: { mode: () => string; model: () => string; effort: () => string; branch?: string; voice?: () => string; flash?: () => string | undefined; remote?: () => string; spend?: () => string; team?: () => string; mcp?: () => { text: string; warn: boolean }; short?: () => boolean; hint?: () => string }) {
+/** From this many columns inside the bar, the view chip says its view and key in words. */
+export const CHIP_WORDS_WIDTH = 118
+
+/** The view chip at the bar's end: which view is drawn — the display beside the transcript, or
+ *  the transcript alone, full or compact — and, clicked, the other (alt+d). */
+export function viewChip(o: { display: boolean; transcript: "full" | "compact"; short: boolean }): string {
+  const what = o.display ? "◧ display" : `▤ ${o.transcript}`
+  return o.short ? (o.display ? "◧" : "▤") : `${what} · alt+d`
+}
+
+export function StatusBar(p: { mode: () => string; model: () => string; effort: () => string; branch?: string; voice?: () => string; flash?: () => string | undefined; remote?: () => string; spend?: () => string; team?: () => string; mcp?: () => { text: string; warn: boolean }; short?: () => boolean; hint?: () => string; view?: () => { display: boolean; transcript: "full" | "compact" }; onView?: () => void }) {
   const { theme, view, app, dims } = useTui()
   const c = () => theme().colors
   /** The bar's columns inside its padding. A flash never runs past them, and takes the whole bar
    *  when the two sides would not both fit. */
   const room = () => Math.max(1, dims().width - 2)
   const flashOnly = () => !!p.flash?.() && Bun.stringWidth(p.flash()!) + 22 > room()
+  // Its words only where the bar has room to spare: at 80 columns they would cut the model's name.
+  const chip = () => (p.view ? viewChip({ ...p.view(), short: short() || room() < CHIP_WORDS_WIDTH }) : "")
   const modeColor = () => ({ manual: c().statusText, edit: c().statusGood, auto: c().statusCritical, plan: c().info })[p.mode() as keyof typeof MODE_LABEL] ?? c().statusText
   const short = () => p.short?.() === true
   const ctx = () => {
@@ -57,13 +70,15 @@ export function StatusBar(p: { mode: () => string; model: () => string; effort: 
   return (
     <box height={1} flexDirection="row" justifyContent="space-between" backgroundColor={c().panel} paddingLeft={1} paddingRight={1}>
       <text wrapMode="none" truncate visible={!flashOnly()}>
-        <span style={{ fg: modeColor() }}>{MODE_LABEL[p.mode() as keyof typeof MODE_LABEL] ?? p.mode()}</span>
-        <span style={{ fg: c().statusDim }}> · </span>
+        {/* The mode as a chip: the one word on the bar that changes what the agent may do. */}
+        <span style={{ fg: c().panel, bg: modeColor(), attributes: TextAttributes.BOLD }}>{` ${MODE_LABEL[p.mode() as keyof typeof MODE_LABEL] ?? p.mode()} `}</span>
+        <span style={{ fg: c().statusDim }}> </span>
         <span style={{ fg: c().statusStrong }}>{p.model()}</span>
         <span style={{ fg: c().statusDim }}>{p.effort() ? ` · ${p.effort()}` : ""}</span>
         <span style={{ fg: p.voice?.().startsWith("●") ? c().statusCritical : c().statusText }}>{p.voice?.() ? ` · ${p.voice()}` : ""}</span>
         <span style={{ fg: c().info }}>{p.remote?.() ? ` · ${p.remote()}` : ""}</span>
       </text>
+      <box flexDirection="row" flexShrink={0}>
       <Show
         when={p.flash?.()}
         fallback={
@@ -84,6 +99,15 @@ export function StatusBar(p: { mode: () => string; model: () => string; effort: 
           {clipEnd(p.flash?.() ?? "", room())}
         </text>
       </Show>
+      <Show when={chip() && !flashOnly()}>
+        {/* Clicked: the other view, as alt+d. */}
+        <box flexShrink={0} marginLeft={1} onMouseDown={() => p.onView?.()}>
+          <text wrapMode="none">
+            <span style={{ fg: p.view?.().display ? c().panel : c().statusText, bg: p.view?.().display ? c().accent : c().selection }}>{` ${chip()} `}</span>
+          </text>
+        </box>
+      </Show>
+      </box>
     </box>
   )
 }

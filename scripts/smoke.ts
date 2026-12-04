@@ -140,7 +140,7 @@ for (const [cols, rows] of [
     `firstRun=${firstRun} drawn=${drawn} asked=${asked} answered=${answered} file=${JSON.stringify(file)} exit=${code}\n${screen.join("\n")}`,
   )
   check(`TUI ${cols}x${rows}: nothing wider than the terminal`, wrapped.length === 0, `wrapped rows: ${wrapped.join(", ")}`)
-  check(`TUI ${cols}x${rows}: status bar on the last row`, (screen[rows - 1] ?? "").includes("manual · fake/coder"), screen[rows - 1] ?? "")
+  check(`TUI ${cols}x${rows}: status bar on the last row`, (screen[rows - 1] ?? "").includes("manual  fake/coder"), screen[rows - 1] ?? "")
 }
 
 // 3a. too narrow for two columns (70×24): the display is not silently absent — the status bar
@@ -164,7 +164,7 @@ for (const [cols, rows] of [
   const opened = (await d.waitFor("Recent activity")) && (await d.waitFor("alt+d transcript"))
   await Bun.sleep(200)
   const zoom = d.screen()
-  const inPlace = !zoom.some((l) => l.includes("It says hello.")) && (zoom[22] ?? "").includes("❯") && (zoom[23] ?? "").includes("manual · fake/coder") && d.cell(0, 0) !== "│"
+  const inPlace = !zoom.some((l) => l.includes("It says hello.")) && (zoom[22] ?? "").includes("❯") && (zoom[23] ?? "").includes("manual  fake/coder") && d.cell(0, 0) !== "│"
   const wrapped = d.wrapped()
   await d.key("\x1bd")
   const back = (await d.waitFor("It says hello.")) && !d.screen().some((l) => l.includes("Recent activity"))
@@ -201,14 +201,15 @@ for (const [cols, rows] of [
   await d.key("\r")
   const answered = await d.waitFor("Both say hello.")
   const left = () => d.screen().map((l) => l.slice(0, 68))
-  const compact = (await d.waitFor("▸ 2 tools · read · grep")) && !left().some((l) => /read +hello\.txt/.test(l))
+  const compact = (await d.waitFor("✓ 2 tools · read · grep")) && !left().some((l) => /read +hello\.txt/.test(l))
   await d.key("\x1bt")
   await d.waitFor("transcript: full")
   await Bun.sleep(300)
-  const full = left().some((l) => /read +hello\.txt/.test(l)) && left().some((l) => /grep +hello/.test(l)) && !left().some((l) => l.includes("2 tools"))
+  // The full transcript draws the round as one line too (it adds diffs, and these calls have none).
+  const full = left().some((l) => l.includes("✓ 2 tools · read · grep")) && !left().some((l) => /read +hello\.txt/.test(l))
   const fullScreen = d.screen()
   await d.key("\x1bt")
-  const again = await d.waitFor("▸ 2 tools · read · grep")
+  const again = await d.waitFor("✓ 2 tools · read · grep")
   await d.type("@shot.png what is this ")
   await d.key("\r")
   const noted = await d.waitFor("A picture, noted.")
@@ -225,7 +226,7 @@ for (const [cols, rows] of [
   const modes = d.modes()
   f.stop()
   check(
-    "TUI 120x40: beside the display a tool round is one line; alt+t shows every call and back",
+    "TUI 120x40: a tool round is one line beside the display and, after alt+t, in the full transcript too; and back",
     answered && compact && full && again,
     `answered=${answered} compact=${compact} full=${full} again=${again}\n${fullScreen.join("\n")}`,
   )

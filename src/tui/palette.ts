@@ -60,7 +60,8 @@ export interface Theme {
     type: string
     comment: string
   }
-  branding: { agentName: string; responseLabel: string; promptSymbol: string; toolPrefix: string }
+  /** `responseMark`: the mark before each of the reply's blocks, which sets it apart from the prompt and the tools. */
+  branding: { agentName: string; responseLabel: string; responseMark: string; promptSymbol: string; toolPrefix: string }
   /** The line while the model works: a frame every tick, a verb while it thinks. */
   spinner: { verbs: string[]; frames: string[] }
   toolEmoji: Record<string, string>
@@ -111,7 +112,7 @@ export const HERMES: Theme = {
     type: "#DAA520",
     comment: "#C0C0C0",
   },
-  branding: { agentName: "LLeMbas", responseLabel: " LLeMbas ", promptSymbol: "❯", toolPrefix: "┊" },
+  branding: { agentName: "LLeMbas", responseLabel: " LLeMbas ", responseMark: "◆", promptSymbol: "❯", toolPrefix: "┊" },
   spinner: {
     verbs: ["pondering", "contemplating", "musing", "cogitating", "ruminating", "deliberating", "mulling", "reflecting", "reasoning", "analyzing", "synthesizing", "formulating"],
     frames: ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"],

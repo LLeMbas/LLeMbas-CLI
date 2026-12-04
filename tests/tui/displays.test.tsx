@@ -43,7 +43,7 @@ test("the pane stands at the right over the terminal's full height — beside th
   expect(borderOnEveryRow(at)).toBe(true)
   // The session header at the top, the key line on the last row — beside the status bar.
   expect(rows[0]!.slice(at)).toContain("fake/coder · manual · low")
-  expect(rows[34]!.slice(0, at)).toContain("manual · fake/coder")
+  expect(rows[34]!.slice(0, at)).toContain("manual  fake/coder")
   expect(rows[34]!.slice(at)).toContain("alt+d hide")
   expect(rows[33]!.slice(0, at)).toContain("Ask · / commands")
   expect(t.frame()).toContain("Files (1)")
@@ -72,7 +72,7 @@ test("at 80 columns the pane is still beside the conversation, and each column h
   expect(borderOnEveryRow(45)).toBe(true)
   // The tab bar in its narrow form, every tab there; the short status bar keeps mode, model, context.
   expect(rows.some((r) => / L +F1 +C1 +B2 +I /.test(r.slice(45)))).toBe(true)
-  expect(rows[23]!.slice(0, 45)).toMatch(/AUTO · fake\/coder · low +ctx 37% $/)
+  expect(rows[23]!.slice(0, 45)).toMatch(/AUTO  fake\/coder · low +ctx 37% +◧ *$/)
   expect(rows[23]!.slice(45)).toContain("d hide")
   // The prompt box is one row: nothing of it wrapped in the narrow column.
   expect(rows[22]!.slice(0, 45)).toContain("❯ Ask")
@@ -99,7 +99,7 @@ test("too narrow for two columns: the status bar says there is a display, alt+d 
   expect(rows[0]).toContain("fake/coder · auto · low")
   expect(rows.some((r) => r.includes("alt+d transcript"))).toBe(true)
   expect(rows[22]).toContain("❯ Ask")
-  expect(rows[23]).toContain("AUTO · fake/coder")
+  expect(rows[23]).toContain("AUTO  fake/coder")
 
   t.input.pressKey("d", { meta: true })
   expect(await t.until("Let me look.")).toBe(true)
@@ -124,43 +124,45 @@ test("beside the display the transcript is compact: a round is one line, failure
   await t.settle(200)
   const left = () => lines().map((r) => r.slice(0, 68)).join("\n")
   // One line for the round: count, kinds, time — the failures and the refusal counted beside it…
-  expect(left()).toMatch(/▸ 5 tools · bash ×2 · grep · .*\d+\.\ds · 1 failed · 1 denied/)
+  // (the kinds give way first: the count, the change, the time and the trouble stay)
+  expect(left()).toMatch(/✗ 5 tools · bash ×2 · .*\+2 −1 · \d+\.\ds · 1 failed · 1 denied/)
   // …and each said in a line of its own; the change that went through as its stat.
   expect(left()).toMatch(/✗ bash exit 3 · exit 3 · \d+\.\ds/)
   expect(left()).toMatch(/⊘ bash git push origin main · Denied/)
-  expect(left()).toMatch(/ hello\.txt \+2 −1/)
+  expect(left()).toMatch(/✗ 5 tools · .*\+2 −1/)
   expect(left()).not.toContain("hello there")
   // No call that went well has a line of its own.
   expect(left()).not.toMatch(/grep +hello · 1 hit/)
 
-  // alt+t: the full transcript, every call on its line.
+  // alt+t: the full transcript — the round still one line, the change's diff under it.
   t.input.pressKey("t", { meta: true })
   expect(await t.until("transcript: full")).toBe(true)
   await t.settle(200)
-  expect(left()).toMatch(/grep +hello · 1 hit · \d+\.\ds/)
-  expect(left()).toMatch(/bash +exit 3 · exit 3 · \d+\.\ds ✗/)
-  expect(left()).not.toContain("5 tools")
+  expect(left()).toContain("✗ 5 tools")
+  expect(left()).toContain("hello there")
+  expect(left()).toMatch(/✗ bash exit 3 · exit 3 · \d+\.\ds/)
+  expect(left()).not.toMatch(/grep +hello · 1 hit/)
 
   // /transcript auto: compact again, since the display is beside it.
   await t.input.typeText("/transcript auto")
   t.input.pressEnter()
   expect(await t.until("transcript: auto — compact now")).toBe(true)
   await t.settle(200)
-  expect(left()).toContain("▸ 5 tools")
+  expect(left()).toContain("✗ 5 tools")
 
   // ctrl+o opens the round into its calls.
   t.input.pressKey("o", { ctrl: true })
   await t.settle(200)
-  expect(left()).toContain("▸ 5 tools")
+  expect(left()).toContain("✗ 5 tools")
   expect(left()).toMatch(/grep +hello · 1 hit · \d+\.\ds/)
   t.input.pressKey("o", { ctrl: true })
   await t.settle(200)
 
-  // The display hidden: auto is the full transcript.
+  // The display hidden: auto is the full transcript — the change's diff under the round.
   t.input.pressKey("d", { meta: true })
   await t.settle(300)
-  expect(t.frame()).not.toContain("5 tools")
-  expect(t.frame()).toMatch(/grep +hello · 1 hit · \d+\.\ds/)
+  expect(t.frame()).toContain("✗ 5 tools")
+  expect(t.frame()).toContain("hello there")
   // Nothing ran again for any of it.
   expect(t.fake.requests.length).toBe(2)
 })

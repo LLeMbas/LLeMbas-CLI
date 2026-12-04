@@ -94,7 +94,7 @@
       ]
     },
     "transcript": {
-      "description": "How the conversation is drawn: full — every tool call on its own line, a change with its diff; compact — a round of tool calls as one line (count, kinds, time; failures and refusals always said), a change as a stat line, the detail in the display pane; auto (default) — compact while the display pane stands beside it, full otherwise. Alt+T or /transcript switches.",
+      "description": "How the conversation is drawn: both draw a round of tool calls as one line that follows the call running and then says what the round did (count, kinds, changes, time; failures and refusals always said, each on a line of its own); full adds each change's diff under its round, compact leaves the detail to the display pane; auto (default) — compact while the display pane stands beside it, full otherwise. Alt+T or /transcript switches.",
       "type": "string",
       "enum": [
         "auto",

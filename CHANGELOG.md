@@ -6,6 +6,42 @@ All notable changes to LLeMbas CLI. The format follows
 
 ## Unreleased
 
+### Changed
+
+- **A new look for the conversation.** The prompt is a shaded block with a bar in the prompt's
+  colour; each piece of the reply starts with a leaf mark (`◆`, `responseMark` in a theme's
+  `branding`); the tools sit indented under them in quieter colours. Prompt, reply and tools
+  are told apart at a glance.
+- **A round of tool calls is one line, in the full transcript and the compact one alike.** While
+  it runs the line follows it — a spinner, the call running now and its title (for a subagent,
+  what it is doing itself), how many calls the round has made; once it is done it says what the
+  round did: `✓ 7 tools · read ×3 · bash ×2 · edit ×2 · +12 −3 in 2 files · 14.0s`. A thought
+  that led to a call is folded into its round instead of standing as a line of its own. Each
+  failure and refusal still gets a line under the round. The full transcript adds each change's
+  diff under its round; the compact one leaves it to the display. Ctrl+O opens a round into its
+  calls, every one in full, as before.
+- **Your prompt is drawn as markdown**, as a reply is: `**bold**` and `` `code` `` no longer show
+  their marks. A paste or image placeholder keeps its brackets.
+- **The status bar**: the mode is a coloured chip, and a view chip at its end shows whether the
+  display stands beside the conversation (`◧`) or the transcript is alone (`▤`, with `full` or
+  `compact` and the key on a wide terminal). **Clicking it switches the display**, as alt+d does.
+- The welcome box carries the mark, the version beside the name, and its labels in one column.
+
+### Fixed
+
+- **A reply no longer flickers while it streams.** Markdown read halfway was drawn as it stood: an
+  unclosed `**`, `` ` `` or `*` showed its marks until the closing one came and then lost them, a
+  heading showed its `##`, a fence's first backtick stood alone and the block below blanked for a
+  moment, and a table showed its pipes before turning into a table — every one a jump of the
+  text. The reply is now drawn steady while it streams: what is open is closed, and what may
+  still become something else (a fence, a table header, a heading) waits for the line that
+  decides it. What is copied and stored is the text as it came.
+- A reply that holds a page block rebuilt every one of its pieces on every redraw while it
+  streamed; the pieces are now updated in place.
+- **Square brackets that are not a link keep them**: `[1]`, `[Image 2]`, `[Pasted text 40 lines]`
+  were drawn without their brackets (the markdown renderer reads them as links with nowhere to
+  go). They are drawn as code now; links, references and task boxes (`- [ ]`) are as before.
+
 ## [2.0.0-beta.21] — 2026-12-03
 
 ### Security

@@ -1,16 +1,17 @@
 import { TextAttributes } from "@opentui/core"
-import { createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
+import { createEffect, createMemo, createSignal, For, Index, Match, onCleanup, Show, Switch } from "solid-js"
 import { duration } from "../../duration.ts"
 import { estimateTokens } from "../../provider/tokens.ts"
 import { useTui } from "../context.ts"
 import type { Item } from "../state.ts"
 import { clipDiff } from "../diffclip.ts"
-import { callTitle } from "../../session/display.ts"
+import { callTitle, diffCounts } from "../../session/display.ts"
 import { num } from "../locale.ts"
 import { NOTICES } from "../notices.ts"
 import { pageNote, splitPages } from "../../pages/fence.ts"
-import { callAfter, groupRounds, patchStats, roundLine, roundTrouble, summarize, undrawn, type Round } from "../transcript.ts"
+import { callAfter, groupRounds, liveCall, patchStats, roundLine, roundTrouble, summarize, undrawn, type Round } from "../transcript.ts"
 import { clipEnd } from "../layout.ts"
+import { keepBrackets, steadyMarkdown } from "../steady.ts"
 
 /** A row's id in the scrollbox, so the same place can be found again when the view changes. */
 export const rowId = (id: string) => `row-${id}`
@@ -18,51 +19,65 @@ export const rowId = (id: string) => `row-${id}`
 const FILETYPES: Record<string, string> = { ts: "typescript", tsx: "typescript", js: "javascript", jsx: "javascript", mjs: "javascript", md: "markdown", zig: "zig" }
 export const filetypeOf = (diff: string) => FILETYPES[/^\+\+\+ \S*\.(\w+)/m.exec(diff)?.[1] ?? ""]
 
+const BAR = { vertical: "▎", topLeft: "", topRight: "", bottomLeft: "", bottomRight: "", horizontal: "", topT: "", bottomT: "", leftT: "", rightT: "", cross: "" }
+
+/** What the person sent: a shaded block with a bar in the prompt's colour, drawn as markdown as a
+ *  reply is — the prompt and the reply are told apart by the block, never by one showing its marks. */
 function UserMessage(p: { item: Extract<Item, { kind: "user" }> }) {
-  const { theme } = useTui()
+  const { theme, md } = useTui()
+  const c = () => theme().colors
   return (
-    <box border={["left"]} borderColor={theme().colors.userBar} customBorderChars={{ vertical: "┃", topLeft: "", topRight: "", bottomLeft: "", bottomRight: "", horizontal: "", topT: "", bottomT: "", leftT: "", rightT: "", cross: "" } as never} paddingLeft={1} marginTop={1}>
-      <box flexDirection="column">
-        <Show when={p.item.mid}>
-          <text fg={theme().colors.dim} wrapMode="none" truncate>
-            ↳ sent while it worked
-          </text>
-        </Show>
-        <text fg={theme().colors.text} wrapMode="word">
-          {p.item.text}
+    <box marginTop={1} flexShrink={0} border={["left"]} borderColor={c().userBar} customBorderChars={BAR as never} backgroundColor={c().panel} paddingLeft={1} paddingRight={1} flexDirection="column">
+      <Show when={p.item.mid}>
+        <text fg={c().dim} wrapMode="none" truncate>
+          ↳ sent while it worked
         </text>
-      </box>
+      </Show>
+      <markdown content={keepBrackets(p.item.text.trim())} syntaxStyle={md()} fg={c().text} bg={c().panel} conceal />
     </box>
   )
 }
 
-/** A reply as markdown — except a finished page fence (harness pages.md): a terminal cannot show
- *  a page, so the note stands in its place, with where the page was saved (state.ts); while it
- *  still streams it is the code block it is so far. */
+/** A reply as markdown, after the reply's mark — except a finished page fence (harness pages.md):
+ *  a terminal cannot show a page, so the note stands in its place, with where the page was saved
+ *  (state.ts); while it still streams it is the code block it is so far. While it streams it is
+ *  drawn steady (steady.ts): nothing half-read shows marks that would vanish a moment later. */
 function AssistantMessage(p: { item: Extract<Item, { kind: "assistant" }> }) {
   const { theme, md } = useTui()
+  const c = () => theme().colors
+  const drawn = (text: string, streaming: boolean) => keepBrackets(streaming ? steadyMarkdown(text) : text).trim()
   const segments = () => (p.item.text.includes("```") || p.item.text.includes("~~~") ? splitPages(p.item.text) : [])
   const whole = () => !segments().some((s) => s.kind === "page")
   return (
-    <box paddingLeft={2} marginTop={1} flexDirection="column">
-      <Show when={!whole()} fallback={<markdown content={p.item.text.trim()} syntaxStyle={md()} streaming={p.item.streaming} fg={theme().colors.text} conceal />}>
-        <For each={segments()}>
-          {(seg, i) => {
-            const saved = () => (seg.kind === "page" && seg.closed ? (p.item.pages?.[seg.start] ?? { title: seg.title }) : undefined)
-            const last = () => i() === segments().length - 1
-            return (
-              <Show
-                when={saved()}
-                fallback={<markdown content={(seg.kind === "text" ? seg.text : seg.raw).trim()} syntaxStyle={md()} streaming={p.item.streaming && last()} fg={theme().colors.text} conceal />}
-              >
-                <text fg={theme().colors.muted} wrapMode="word">
-                  {`${pageNote(saved()!.title)}${saved()!.path ? ` — saved to ${saved()!.path}` : ""}`}
-                </text>
-              </Show>
-            )
-          }}
-        </For>
-      </Show>
+    <box marginTop={1} flexDirection="row" flexShrink={0}>
+      <text fg={c().title} width={2} flexShrink={0} wrapMode="none">
+        {theme().branding.responseMark}
+      </text>
+      <box flexDirection="column" flexGrow={1} flexShrink={1}>
+        <Show when={!whole()} fallback={<markdown content={drawn(p.item.text, p.item.streaming)} syntaxStyle={md()} streaming={p.item.streaming} fg={c().text} conceal />}>
+          {/* By place, not by object: the segments are made anew on every flush, and a keyed list
+              would build every block again thirty times a second. */}
+          <Index each={segments()}>
+            {(seg, i) => {
+              const saved = () => {
+                const s = seg()
+                return s.kind === "page" && s.closed ? (p.item.pages?.[s.start] ?? { title: s.title }) : undefined
+              }
+              const streaming = () => p.item.streaming && i === segments().length - 1
+              return (
+                <Show
+                  when={saved()}
+                  fallback={<markdown content={drawn(seg().kind === "text" ? (seg() as { text: string }).text : (seg() as { raw: string }).raw, streaming())} syntaxStyle={md()} streaming={streaming()} fg={c().text} conceal />}
+                >
+                  <text fg={c().muted} wrapMode="word">
+                    {`${pageNote(saved()!.title)}${saved()!.path ? ` — saved to ${saved()!.path}` : ""}`}
+                  </text>
+                </Show>
+              )
+            }}
+          </Index>
+        </Show>
+      </box>
     </box>
   )
 }
@@ -88,13 +103,13 @@ function Reasoning(p: { item: Extract<Item, { kind: "reasoning" }>; tight?: bool
   const dots = () => ".".repeat(1 + (Math.floor((now() - p.item.started) / 400) % 3))
   const line = () => (p.item.streaming ? `Thinking${dots()}` : p.item.ms !== undefined ? `Thought for ${duration(p.item.ms)} · ${tokens()}` : `Thought · ${tokens()}`)
   return (
-    <box paddingLeft={2} marginTop={p.tight ? 0 : 1} flexDirection="column">
+    <box paddingLeft={2} marginTop={1} flexDirection="column">
       <text fg={theme().colors.reasoning} attributes={TextAttributes.ITALIC} wrapMode="none" truncate>
         {line()}
       </text>
       <Show when={view.state.showReasoning && !p.item.streaming}>
         <box paddingLeft={2}>
-          <code filetype="markdown" content={p.item.text.trim()} syntaxStyle={thought()} drawUnstyledText conceal />
+          <code filetype="markdown" content={keepBrackets(p.item.text.trim())} syntaxStyle={thought()} drawUnstyledText conceal />
         </box>
       </Show>
     </box>
@@ -108,7 +123,7 @@ export function jobWords(j: { state: string; started: number; ended?: number; ex
   return `${j.state}${j.state !== "lost" && j.exit !== undefined && j.exit !== null && j.exit !== 0 ? ` (exit ${j.exit})` : ""} · ${took}`
 }
 
-/** `brief` (the compact transcript): the call's line alone — no diff and no output under it
+/** One call in full (a round opened with ctrl+o). `brief`: the call's line alone — no diff and no output under it
  *  unless ctrl+o opened them, and of a subagent's lines only the newest. */
 function ToolLine(p: { item: Extract<Item, { kind: "tool" }>; brief?: boolean }) {
   const { theme, view } = useTui()
@@ -125,7 +140,7 @@ function ToolLine(p: { item: Extract<Item, { kind: "tool" }>; brief?: boolean })
   // Short in the transcript, whole with ctrl+o; always a diff the renderer can parse.
   const shown = () => (view.state.expandTools ? { diff: p.item.diff ?? "", hidden: 0 } : clipDiff(p.item.diff ?? "", 24))
   return (
-    <box flexDirection="column" paddingLeft={1}>
+    <box flexDirection="column" paddingLeft={2}>
       <text wrapMode="none" truncate>
         <span style={{ fg: c().dim }}>{theme().branding.toolPrefix} </span>
         {emoji()}{" "}
@@ -238,7 +253,7 @@ function Notice(p: { item: Extract<Item, { kind: "notice" }> }) {
   // One table says what each kind of line looks like (tui/notices.ts).
   const kind = () => NOTICES[p.item.level]
   return (
-    <box paddingLeft={1}>
+    <box paddingLeft={2}>
       <text fg={theme().colors[kind().color]} wrapMode="word">
         {kind().glyph} {p.item.text}
       </text>
@@ -249,7 +264,7 @@ function Notice(p: { item: Extract<Item, { kind: "notice" }> }) {
 function ErrorLine(p: { item: Extract<Item, { kind: "error" }> }) {
   const { theme } = useTui()
   return (
-    <box paddingLeft={1} marginTop={1}>
+    <box paddingLeft={2} marginTop={1}>
       <text fg={theme().colors[NOTICES.error.color]} wrapMode="word">
         {NOTICES.error.glyph} {p.item.text}
       </text>
@@ -262,7 +277,7 @@ function EndLine(p: { item: Extract<Item, { kind: "end" }> }) {
   const { theme } = useTui()
   const fg = () => (p.item.failed ? theme().colors.error : theme().colors.muted)
   return (
-    <box paddingLeft={1} marginTop={p.item.failed ? 1 : 0} flexDirection="column">
+    <box paddingLeft={2} marginTop={p.item.failed ? 1 : 0} flexDirection="column">
       <text fg={fg()} wrapMode="word">
         {p.item.failed ? `${NOTICES.error.glyph} ` : "■ "}
         {p.item.line}
@@ -315,7 +330,7 @@ export function ItemRow(p: { item: Item; compact?: boolean }) {
   )
 }
 
-/** A multi-file diff in the compact transcript: its title and a stat line per file. */
+/** A multi-file diff (/diff) in the compact transcript: its title and a stat line per file. */
 function DiffStats(p: { item: Extract<Item, { kind: "diff" }> }) {
   const { theme } = useTui()
   const c = () => theme().colors
@@ -330,12 +345,12 @@ function DiffStats(p: { item: Extract<Item, { kind: "diff" }> }) {
 }
 
 /** `path +12 −3`: a change without its diff (display.md §2's facts; the minus is U+2212). */
-function StatLine(p: { path: string; added: number; removed: number }) {
+function StatLine(p: { path: string; added: number; removed: number; indent?: string }) {
   const { theme } = useTui()
   const c = () => theme().colors
   return (
     <text wrapMode="none" truncate>
-      <span style={{ fg: c().dim }}>{"    "}</span>
+      <span style={{ fg: c().dim }}>{p.indent ?? "    "}</span>
       <span style={{ fg: c().text }}>{p.path}</span>
       <span style={{ fg: c().diffAddedSign }}>{` +${num(p.added)}`}</span>
       <span style={{ fg: c().diffRemovedSign }}>{` −${num(p.removed)}`}</span>
@@ -343,86 +358,130 @@ function StatLine(p: { path: string; added: number; removed: number }) {
   )
 }
 
-/** The most stat lines a round shows before it says how many more there are. */
-const ROUND_CHANGES = 4
-
-/** A tool round in the compact transcript. One call is its own line. Several are one line —
- *  `▸ 7 tools · read ×3 · bash ×2 · edit ×2 · 14.0s` — and under it only what must not be missed:
- *  every failure and every refusal with its first line, every call still running, each change as
- *  a stat line. Ctrl+O opens the round into its calls as the full transcript draws them. */
-function RoundRow(p: { round: () => Round | undefined }) {
+/** A tool round: one line, in both transcripts. While it runs the line follows it — a spinner,
+ *  the call running now and what it is doing, how many calls the round has made — and once it is
+ *  done it says what the round did: `✓ 7 tools · read ×3 · bash ×2 · edit ×2 · +12 −3 in 2 files ·
+ *  14.0s`; a round of one call is that call's own line (`✓ read src/app.ts · 1–40 of 120 · 0.1s`).
+ *  Under it only what must not be missed: each failure and refusal with its first line, and a
+ *  background job still running. `full` (the full transcript, where nothing stands beside it) adds
+ *  each change's diff, clipped. Ctrl+O opens the round into its calls, every one in full. */
+function RoundRow(p: { round: () => Round | undefined; full?: boolean }) {
   const { theme, view, dims } = useTui()
   const c = () => theme().colors
-  /** The columns a line of the row has: the column it stands in, less the transcript's own
-   *  padding and scrollbar and the row's indent — known, so nothing is cut in the middle. */
-  const width = () => Math.max(8, dims().width - 3)
-  const trouble = () => roundTrouble(sum())
-  const troubleWidth = () => (trouble().failed ? trouble().failed.length + 3 : 0) + (trouble().denied ? trouble().denied.length + 3 : 0)
   const tools = () => p.round()?.tools ?? []
   const sum = createMemo(() => summarize({ tools: tools() }))
+  const running = () => sum().running.length > 0
+  const [tick, setTick] = createSignal(0)
+  createEffect(() => {
+    if (!running()) return
+    const t = setInterval(() => setTick((n) => n + 1), 100)
+    onCleanup(() => clearInterval(t))
+  })
+  /** The columns the line has: the column it stands in, less the transcript's padding and
+   *  scrollbar, the row's indent and its mark — known, so nothing is cut in the middle. */
+  const width = () => Math.max(8, dims().width - 6)
+  const trouble = () => roundTrouble(sum())
+  const troubleText = () => `${trouble().failed ? ` · ${trouble().failed}` : ""}${trouble().denied ? ` · ${trouble().denied}` : ""}`
   const title = (t: Extract<Item, { kind: "tool" }>) => t.title ?? callTitle(t.args) ?? ""
+  const one = () => (tools().length === 1 ? tools()[0] : undefined)
+  const mark = () => {
+    const s = sum()
+    if (s.running.length) return { glyph: theme().spinner.frames[tick() % theme().spinner.frames.length] ?? "…", fg: c().accent }
+    if (s.failed.length) return { glyph: NOTICES.error.glyph, fg: c().error }
+    if (s.denied.length === s.count) return { glyph: "⊘", fg: c().warn }
+    return { glyph: NOTICES.success.glyph, fg: c().ok }
+  }
+  /** The line in three parts — a tool's name, what it works on, the facts — fitted to the width:
+   *  the words give way first, from their end. */
+  const line = createMemo(() => {
+    const s = sum()
+    const w = width()
+    if (s.running.length) {
+      const live = liveCall({ tools: tools() })
+      const facts = s.count > 1 ? `${s.count} tools` : ""
+      const words = [live?.title, live?.child].filter(Boolean).join(" · ")
+      const name = live?.name ?? ""
+      return { name, words: clipEnd(words, w - Bun.stringWidth(name) - 1 - (facts ? facts.length + 3 : 0)), facts, trouble: "" }
+    }
+    const t = one()
+    if (t) {
+      // A failure's or refusal's first line is in the facts already: nothing under the line.
+      const facts = callAfter(t)
+      const room = w - Bun.stringWidth(t.name) - 1 - (facts ? Bun.stringWidth(facts) + 3 : 0)
+      return { name: t.name, words: clipEnd(title(t), Math.max(8, room)), facts, trouble: "" }
+    }
+    return { name: "", words: roundLine(s, w - troubleText().length), facts: "", trouble: troubleText() }
+  })
+  const open = () => view.state.expandTools
   const jobs = () => tools().filter((t) => t.job && t.job.state === "running")
+  /** Under a round of several calls: each that failed or was refused, with its first line. */
+  const troubled = () => (one() ? [] : [...sum().failed, ...sum().denied])
+  const changed = () => tools().filter((t) => t.diff && t.status === "done")
   return (
-    <Show when={tools().length > 1} fallback={<For each={tools()}>{(t) => <ToolLine item={t} brief />}</For>}>
-      <box flexDirection="column" paddingLeft={1}>
-        <text wrapMode="none" truncate>
-          <span style={{ fg: sum().running.length ? c().accent : c().dim }}>{sum().running.length ? "◐ " : "▸ "}</span>
-          <span style={{ fg: c().label }}>{roundLine(sum(), width() - 2 - troubleWidth())}</span>
-          <span style={{ fg: c().error }}>{trouble().failed ? ` · ${trouble().failed}` : ""}</span>
-          <span style={{ fg: c().warn }}>{trouble().denied ? ` · ${trouble().denied}` : ""}</span>
-        </text>
-        <Show
-          when={!view.state.expandTools}
-          fallback={
-            <box flexDirection="column" paddingLeft={1}>
-              <For each={tools()}>{(t) => <ToolLine item={t} />}</For>
-            </box>
-          }
-        >
-          <For each={sum().changes.slice(0, ROUND_CHANGES)}>{(ch) => <StatLine path={ch.path} added={ch.added} removed={ch.removed} />}</For>
-          <Show when={sum().changes.length > ROUND_CHANGES}>
-            <text fg={c().muted} wrapMode="none" truncate>
-              {`    … ${sum().changes.length - ROUND_CHANGES} more change${sum().changes.length - ROUND_CHANGES === 1 ? "" : "s"} (ctrl+o)`}
+    <box flexDirection="column" paddingLeft={2} marginTop={1} flexShrink={0}>
+      <text wrapMode="none" truncate>
+        <span style={{ fg: mark().fg }}>{`${mark().glyph} `}</span>
+        <span style={{ fg: running() ? c().label : one()?.status === "denied" ? c().warn : c().muted, attributes: one()?.status === "denied" ? TextAttributes.STRIKETHROUGH : 0 }}>{line().name}</span>
+        <span style={{ fg: running() ? c().text : one()?.status === "error" ? c().error : c().dim }}>{`${line().name && line().words ? " " : ""}${line().words}`}</span>
+        <span style={{ fg: one()?.status === "error" ? c().error : one()?.status === "denied" ? c().warn : c().dim }}>{line().facts ? ` · ${line().facts}` : ""}</span>
+        <span style={{ fg: trouble().failed ? c().error : c().warn }}>{line().trouble}</span>
+      </text>
+      <Show
+        when={!open()}
+        fallback={
+          <box flexDirection="column">
+            <For each={tools()}>{(t) => <ToolLine item={t} />}</For>
+          </box>
+        }
+      >
+        <For each={troubled()}>
+          {(t) => (
+            <text wrapMode="none">
+              <span style={{ fg: t.status === "denied" ? c().warn : c().error }}>{t.status === "denied" ? "  ⊘ " : `  ${NOTICES.error.glyph} `}</span>
+              <span style={{ fg: c().muted }}>{t.name}</span>
+              <span style={{ fg: t.status === "denied" ? c().warn : c().error }}>{clipEnd(`${title(t) ? ` ${title(t)}` : ""}${callAfter(t) ? ` · ${callAfter(t)}` : ""}`, width() - 4 - t.name.length)}</span>
             </text>
-          </Show>
-          <For each={[...sum().failed, ...sum().denied]}>
-            {(t) => (
-              <text wrapMode="none">
-                <span style={{ fg: t.status === "denied" ? c().warn : c().error }}>{t.status === "denied" ? "    ⊘ " : "    ✗ "}</span>
-                <span style={{ fg: c().label }}>{t.name}</span>
-                <span style={{ fg: t.status === "denied" ? c().warn : c().error }}>{clipEnd(`${title(t) ? ` ${title(t)}` : ""}${callAfter(t) ? ` · ${callAfter(t)}` : ""}`, width() - 6 - t.name.length)}</span>
-              </text>
-            )}
-          </For>
-          <For each={sum().running}>
-            {(t) => (
-              <text wrapMode="none" truncate>
-                <span style={{ fg: c().accent }}>{"    ◐ "}</span>
-                <span style={{ fg: c().label }}>{t.name}</span>
-                <span style={{ fg: c().text }}>{title(t) ? ` ${title(t)}` : ""}</span>
-                <span style={{ fg: c().dim }}>{t.children?.length ? ` · ${t.children[t.children.length - 1]!.name} ${t.children[t.children.length - 1]!.title}` : " …"}</span>
-              </text>
-            )}
-          </For>
-          <For each={jobs()}>
-            {(t) => (
-              <text wrapMode="none" truncate>
-                <span style={{ fg: c().dim }}>{"    → "}</span>
-                <span style={{ fg: c().label }}>{t.job!.id}</span>
-                <span style={{ fg: c().muted }}>{` (${t.job!.agent ? `${t.job!.agent}: ` : ""}${t.job!.description})`}</span>
-                <span style={{ fg: c().accent }}>{` ${jobWords(t.job!)}`}</span>
-              </text>
-            )}
+          )}
+        </For>
+        <For each={jobs()}>
+          {(t) => (
+            <text wrapMode="none" truncate>
+              <span style={{ fg: c().dim }}>{"  → "}</span>
+              <span style={{ fg: c().label }}>{t.job!.id}</span>
+              <span style={{ fg: c().muted }}>{` (${t.job!.agent ? `${t.job!.agent}: ` : ""}${t.job!.description})`}</span>
+              <span style={{ fg: c().accent }}>{` ${jobWords(t.job!)}`}</span>
+            </text>
+          )}
+        </For>
+        <Show when={p.full}>
+          <For each={changed()}>
+            {(t) => {
+              const shown = () => clipDiff(t.diff ?? "", 24)
+              return (
+                <box flexDirection="column" paddingLeft={2} paddingRight={1}>
+                  <Show when={!one()}>
+                    <StatLine path={title(t) || t.name} added={diffCounts(t.diff!).added} removed={diffCounts(t.diff!).removed} indent="" />
+                  </Show>
+                  <WrappedDiff patch={shown().diff} filetype={filetypeOf(t.diff!)} />
+                  <Show when={shown().hidden > 0}>
+                    <text fg={c().muted}>{`… ${shown().hidden} more line${shown().hidden === 1 ? "" : "s"} (ctrl+o)`}</text>
+                  </Show>
+                </box>
+              )
+            }}
           </For>
         </Show>
-      </box>
-    </Show>
+      </Show>
+    </box>
   )
 }
 
-/** The compact transcript: the same items, tool rounds grouped (transcript.ts). */
-function CompactMessages() {
-  const { view } = useTui()
+/** The conversation (`compact` of the context: the `transcript` setting, and whether the display
+ *  pane stands beside it). Both transcripts draw the same rows — a tool round is one line in
+ *  each; the full one adds each change's diff under its round, which the compact one leaves to
+ *  the display. */
+export function Messages() {
+  const { view, compact } = useTui()
   const rows = createMemo(() => groupRounds(view.state.items, { showReasoning: view.state.showReasoning }))
   const rounds = createMemo(() => new Map(rows().flatMap((r) => (r.kind === "round" ? [[r.id, r] as const] : []))))
   // One object per round for as long as it exists, so a round that grows is updated, not redrawn.
@@ -437,43 +496,20 @@ function CompactMessages() {
       return ref
     })
   })
+  const full = () => !compact?.()
   return (
     <For each={list()}>
       {(row) =>
         "round" in row ? (
           <box id={rowId(row.round)} flexDirection="column" flexShrink={0}>
-            <RoundRow round={() => rounds().get(row.round)} />
+            <RoundRow round={() => rounds().get(row.round)} full={full()} />
           </box>
         ) : (
           <box id={rowId(row.id)} flexDirection="column" flexShrink={0}>
-            <ItemRow item={row} compact />
+            <ItemRow item={row} compact={!full()} />
           </box>
         )
       }
     </For>
-  )
-}
-
-function FullMessages() {
-  const { view } = useTui()
-  return (
-    <For each={view.state.items}>
-      {(item) => (
-        <box id={rowId(item.id)} flexDirection="column" flexShrink={0}>
-          <ItemRow item={item} />
-        </box>
-      )}
-    </For>
-  )
-}
-
-/** The conversation, full or compact (`compact` of the context: the `transcript` setting, and
- *  whether the display pane stands beside it). Both are views over the same items. */
-export function Messages() {
-  const { compact } = useTui()
-  return (
-    <Show when={compact?.()} fallback={<FullMessages />}>
-      <CompactMessages />
-    </Show>
   )
 }

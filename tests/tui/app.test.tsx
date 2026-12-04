@@ -31,9 +31,9 @@ test("a prompt runs; a bash call asks; y allows it; the answer renders as markdo
   expect(await t.until("Wrote out.txt.")).toBe(true)
   const f = t.frame()
   expect(f).toContain("❯ Ask") // the y that answered did not also land in the prompt
-  expect(f).toContain("┃ make a file")
+  expect(f).toContain("▎ make a file")
   // The call's one title — the command — and, finished, how long it took (spec 3.7.0 display.md).
-  expect(f).toMatch(/┊ 💻 bash   echo hi > out\.txt · \d+\.\ds/)
+  expect(f).toMatch(/✓ bash echo hi > out\.txt · \d+\.\ds/)
   expect(f).not.toContain("## Done") // heading marker concealed
   expect(f).toContain("ctx 12k/33k 37%")
   expect(await Bun.file(`${t.cwd}/out.txt`).text()).toBe("hi\n")
@@ -41,12 +41,12 @@ test("a prompt runs; a bash call asks; y allows it; the answer renders as markdo
 
 test("shift+tab cycles manual → edit → plan → manual; the status bar follows", async () => {
   t = await tui([])
-  expect(t.frame()).toContain(" manual · fake/coder · low")
+  expect(t.frame()).toContain(" manual  fake/coder · low")
   for (const want of ["edit", "plan", "manual"] as const) {
     t.input.pressTab({ shift: true })
     await t.settle()
     expect(t.app.engine.mode).toBe(want)
-    expect(t.frame()).toContain(` ${want} · fake/coder`)
+    expect(t.frame()).toContain(` ${want}  fake/coder`)
   }
 })
 
@@ -64,7 +64,8 @@ test("deny with a reason sends the reason to the model", async () => {
   t.input.pressEnter()
   expect(await t.until("Leaving it.")).toBe(true)
   expect(t.fake.requests[1].messages.at(-1).content).toContain("keep the file")
-  expect(t.frame()).toContain("⛔")
+  // Refused: its own mark and colour, the name struck through (display.md §2).
+  expect(t.frame()).toContain("⊘ bash rm hello.txt")
 })
 
 test("e edits the command before allowing it: the edited line runs, and the model is told", async () => {
@@ -292,7 +293,7 @@ test("/ fuzzy-lists commands; a custom command sends its expanded body", async (
   t.input.pressEnter()
   expect(await t.until("A greeting.")).toBe(true)
   expect(t.fake.requests[0].messages.at(-1).content).toContain("Explain hello.txt in one line.")
-  expect(t.frame()).toContain("┃ /explain hello.txt")
+  expect(t.frame()).toContain("▎ /explain hello.txt")
 })
 
 test("!command runs at once and its output goes with the next prompt", async () => {
@@ -353,10 +354,10 @@ test("the plan card: the plan shown with its ids; a approves and the status bar 
   expect(card).toContain("Two changes.")
   expect(card).toContain("p1 Changes (pending)")
   expect(card).toContain("[t1] [ ] one thing")
-  expect(f).toContain(" plan · fake/coder")
+  expect(f).toContain(" plan  fake/coder")
   await t.input.typeText("a")
   expect(await t.until("Implementing now.")).toBe(true)
-  expect(t.frame()).toContain(" edit · fake/coder")
+  expect(t.frame()).toContain(" edit  fake/coder")
 })
 
 test("thinking is one line — its text is not shown; the provider's count of it is; ctrl+r opens it", async () => {
@@ -447,7 +448,7 @@ test("/review sends the session's diff with the review brief in plan mode, then 
   expect(user).toContain("<session-note>\nThe permission mode is now plan:\nPermission mode: plan.")
   expect(user).toContain("Findings first, ordered by severity")
   expect(user).toContain("+hello there")
-  expect(t.frame()).toContain("┃ /review")
+  expect(t.frame()).toContain("▎ /review")
   expect(t.app.engine.mode).toBe("edit")
 })
 
@@ -536,7 +537,7 @@ test("MCP: a server's prompt is a /server:prompt command; /mcp lists the server;
   t.input.pressEnter()
   expect(await t.until("Greeted.")).toBe(true)
   expect(t.fake.requests[0].messages.at(-1).content).toContain("Say hello to Jaro.")
-  expect(t.frame()).toContain("🔌")
+  expect(t.frame()).toMatch(/✓ mcp__fix__echo · echo: hi · \d+\.\ds/)
   for (const line of t.frame().split("\n")) expect(Bun.stringWidth(line)).toBeLessThanOrEqual(80)
   await t.input.typeText("/mcp")
   t.input.pressEnter()
@@ -692,6 +693,9 @@ test("/icons plain swaps every picture for a one-column symbol, and is saved", a
   expect(await t.until("icons: plain")).toBe(true)
   await t.input.typeText("go")
   t.input.pressEnter()
+  expect(await t.until("ok")).toBe(true)
+  // The round is one line; opened, each call has its picture — now the plain one.
+  t.input.pressKey("o", { ctrl: true })
   expect(await t.until("┊ » read")).toBe(true)
   expect(t.frame()).not.toContain("📖")
   const { readFileSync } = await import("node:fs")

@@ -26,17 +26,25 @@ test("a call keeps one title; done shows its facts and how long it took, failed 
   t.input.pressEnter()
   expect(await t.until("All done.")).toBe(true)
   const f = t.frame()
-  // A search is titled by its pattern, and says its hits.
-  expect(f).toMatch(/grep   hello · 1 hit · \d+\.\ds/)
-  // An edit: the path, +added −removed, the time.
-  expect(f).toMatch(/edit   hello\.txt · \+2 −1 · \d+\.\ds/)
-  // A command that failed: its own line as the title (not its description), the exit code.
-  expect(f).toMatch(/bash   exit 3 · exit 3 · \d+\.\ds ✗/)
+  // The round is one line — its calls, its change, its time, and what went wrong said beside it.
+  expect(f).toMatch(/✗ 4 tools · bash ×2 · grep · edit · \+2 −1 · \d+\.\ds · 1 failed · 1 denied/)
+  // A command that failed: a line of its own, its own line as the title (not its description),
+  // the exit code, the time.
+  expect(f).toMatch(/✗ bash exit 3 · exit 3 · \d+\.\ds/)
   // Denied: the same title, the reason, and no duration — it never ran.
   const denied = f.split("\n").find((l) => l.includes("git push origin main"))!
-  expect(denied).toContain("git push origin main · ")
+  expect(denied).toContain("⊘ bash git push origin main · ")
   expect(denied).not.toMatch(/\d+\.\ds/)
   expect(denied).not.toContain("✗")
+  // Opened, every call in its state.
+  t.input.pressKey("o", { ctrl: true })
+  await t.settle(200)
+  const o = t.frame()
+  // A search is titled by its pattern, and says its hits.
+  expect(o).toMatch(/grep   hello · 1 hit · \d+\.\ds/)
+  // An edit: the path, +added −removed, the time.
+  expect(o).toMatch(/edit   hello\.txt · \+2 −1 · \d+\.\ds/)
+  expect(o).toMatch(/bash   exit 3 · exit 3 · \d+\.\ds ✗/)
 })
 
 test("a reply that fails ends with the spec's line, once; one stopped by esc says Stopped: by you", async () => {
@@ -123,7 +131,7 @@ test("a call whose result never came is drawn failed when the session is shown a
     ["c1", "error", "make all"],
     ["c2", "done", "a.txt"],
   ])
-  expect(t.frame()).toMatch(/bash   make all.*✗/)
+  expect(t.frame()).toMatch(/✗ bash make all/)
   // A `!` command still running when a turn ends stays running: it was never part of the turn.
   const own = t.view.shellStart("sleep 30")
   await t.input.typeText("go")

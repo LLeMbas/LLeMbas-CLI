@@ -56,7 +56,7 @@ test("first run: read-only skips the project dir; a file named .agent sends it t
   setup!.mockInput.pressEnter()
   const f = await b.frame()
   expect(f).toContain("opened read-only")
-  expect(f).toContain(" plan · fake/m")
+  expect(f).toContain(" plan  fake/m")
   expect(existsSync(join(cwd, ".lembas"))).toBe(false)
   b.fake.stop()
 
