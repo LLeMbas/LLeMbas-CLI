@@ -6,6 +6,13 @@ All notable changes to LLeMbas CLI. The format follows
 
 ## Unreleased
 
+### Fixed
+
+- **A character typed at the right edge of the prompt box no longer goes invisible.** With the
+  display pane on the right, a word that reached the edge pushed the cursor out of the box, then
+  shifted the row and hid one character until the word wrapped. The prompt symbol now keeps its
+  place, the text wraps inside the box, and the cursor has its own column at the end of a full row.
+
 ## [2.0.0-beta.22] — 2026-12-04
 
 ### Changed

@@ -333,7 +333,10 @@ export function Prompt(p: {
         </box>
       </Show>
       <box flexDirection="row" border={["top"]} borderColor={p.busy() ? c().dim : c().border}>
-        <text fg={p.busy() ? c().dim : c().accent}>{theme().branding.promptSymbol} </text>
+        {/* The symbol keeps its width and the textarea takes exactly what is left (basis 0): left to
+            its content width, a word at the edge widened the textarea, squeezed the symbol and ran
+            past the box, where a character was clipped out of sight. */}
+        <text flexShrink={0} fg={p.busy() ? c().dim : c().accent}>{theme().branding.promptSymbol} </text>
         <textarea
           ref={(r: TextareaRenderable) => {
             area = r
@@ -343,6 +346,8 @@ export function Prompt(p: {
           }}
           focused={p.focused()}
           flexGrow={1}
+          flexBasis={0}
+          minWidth={0}
           minHeight={1}
           maxHeight={8}
           wrapMode="word"
@@ -436,6 +441,8 @@ export function Prompt(p: {
             }
           }}
         />
+        {/* One column for the cursor: a row the text fills to the last column puts the cursor after it. */}
+        <box width={1} flexShrink={0} />
       </box>
     </box>
   )
